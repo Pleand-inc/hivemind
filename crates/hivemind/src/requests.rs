@@ -10,6 +10,7 @@ use ureq::{Agent, Body};
 use crate::address::Address;
 use crate::identifier::Identifier;
 use crate::key::Key;
+use crate::pull_request::PullRequest;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const MOST_BYTES_OF_AN_ANSWER: u64 = 1_000_000;
@@ -98,9 +99,24 @@ pub enum Reason {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum End {
+    Completed,
+    Failed,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(tag = "step", rename_all = "kebab-case")]
+pub enum SessionStep {
+    PullRequestOpened { address: PullRequest },
+    WorkCompleted,
+    WorkFailed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
     SessionStarted,
     StartFailed(Reason),
+    OfTheSession(SessionStep),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,13 +158,36 @@ impl Reason {
     }
 }
 
+impl SessionStep {
+    #[must_use]
+    pub const fn end(&self) -> Option<End> {
+        match self {
+            Self::PullRequestOpened { .. } => None,
+            Self::WorkCompleted => Some(End::Completed),
+            Self::WorkFailed => Some(End::Failed),
+        }
+    }
+
+    fn body(&self) -> String {
+        match self {
+            Self::PullRequestOpened { address } => format!(
+                r#"{{"step":"pull-request-opened","address":"{}"}}"#,
+                address.text()
+            ),
+            Self::WorkCompleted => r#"{"step":"work-completed"}"#.to_owned(),
+            Self::WorkFailed => r#"{"step":"work-failed"}"#.to_owned(),
+        }
+    }
+}
+
 impl Step {
-    fn body(self) -> String {
+    fn body(&self) -> String {
         match self {
             Self::SessionStarted => r#"{"step":"session-started"}"#.to_owned(),
             Self::StartFailed(reason) => {
                 format!(r#"{{"step":"start-failed","reason":"{}"}}"#, reason.word())
             }
+            Self::OfTheSession(step) => step.body(),
         }
     }
 }
@@ -243,7 +282,7 @@ impl Server {
         answer.work.map(work_in).transpose()
     }
 
-    pub fn tell(&self, step: Step, id: &Identifier) -> Result<Reception, Failure> {
+    pub fn tell(&self, step: &Step, id: &Identifier) -> Result<Reception, Failure> {
         let status = self
             .answer_to(&format!("/works/{}/steps", id.text()), &step.body())?
             .status();

@@ -11,6 +11,7 @@ use crate::own_folder::{self, OwnFolder};
 use crate::record::{self, Record, State};
 use crate::requests::{self, Reason, Reception, Server, Work};
 use crate::settings::{self, Agent};
+use crate::steps::Steps;
 
 const LOCK: &str = "lock";
 
@@ -190,7 +191,7 @@ impl Taking {
     }
 
     fn tell(&self, record: &mut Record) -> Result<Option<UntakenStep>, Failure> {
-        let reception = self.server.tell(record.step(), &record.id);
+        let reception = self.server.tell(&record.step_of_the_start(), &record.id);
         let told = reception.is_ok();
         if record.told != told {
             record.told = told;
@@ -230,6 +231,7 @@ impl Taking {
             asks: work.asks,
             state: State::Starting,
             told: false,
+            steps: Steps::default(),
         };
         self.keep(&record)?;
         let hold = Hold {

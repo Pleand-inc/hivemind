@@ -7,8 +7,9 @@ use std::time::Duration;
 use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
 use crate::computer::{Computer, PROGRAM};
 use crate::processes::{kill, sockets_of};
-use crate::runs::{computer_of, run_on, start};
+use crate::runs::{computer_of, run_on, start, work_command_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
+use crate::session::Session;
 use crate::work::W;
 
 #[test]
@@ -30,6 +31,19 @@ fn a_run_that_waits_for_the_server_does_not_listen() {
         assert!(sockets.contains("ESTABLISHED"), "{waits_for}: {sockets}");
         assert!(!sockets.contains("LISTEN"), "{waits_for}: {sockets}");
     }
+}
+
+#[test]
+fn a_command_that_waits_for_the_server_does_not_listen() {
+    let session = Session::with(vec![Reply::silence()]);
+    let command = start(&mut work_command_on(&session.computer, &["complete", W]));
+    session.server.next_arrival();
+
+    let sockets = sockets_of(command.process());
+
+    command.killed();
+    assert!(sockets.contains("ESTABLISHED"), "{sockets}");
+    assert!(!sockets.contains("LISTEN"), "{sockets}");
 }
 
 #[test]

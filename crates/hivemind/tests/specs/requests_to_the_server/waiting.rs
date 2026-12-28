@@ -15,21 +15,21 @@ use crate::work::{ANSWER_WITH_W, W};
 const HEAD_OF_AN_ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n";
 const LOOPBACK_ADDRESS_OF_NO_INTERFACE_ON_MACOS: &str = "127.0.0.2:4000";
 
-fn slowly(at_once: &[u8], later: Vec<u8>) -> Reply {
+pub fn slowly(at_once: &[u8], later: Vec<u8>) -> Reply {
     Reply {
         at_once: at_once.to_vec(),
         then: Then::OneByteEachSecond(later),
     }
 }
 
-fn head_without_a_body() -> Reply {
+pub fn head_without_a_body() -> Reply {
     Reply {
         at_once: HEAD_OF_AN_ANSWER.to_vec(),
         then: Then::Wait,
     }
 }
 
-fn assert_given_up_after_10_seconds(ran: &Ran) {
+pub fn assert_given_up_after_10_seconds(ran: &Ran) {
     assert!(
         (Duration::from_millis(9_900)..Duration::from_secs(12)).contains(&ran.lasted),
         "{:?}",

@@ -66,6 +66,21 @@ pub fn told_a_failed_start_of(work: &str, reason: &str) -> String {
     )
 }
 
+pub fn told_a_pull_request_of(work: &str, address: &str) -> String {
+    told_of(
+        work,
+        &format!(r#"{{"step":"pull-request-opened","address":"{address}"}}"#),
+    )
+}
+
+pub fn told_as_completed(work: &str) -> String {
+    told_of(work, r#"{"step":"work-completed"}"#)
+}
+
+pub fn told_as_failed(work: &str) -> String {
+    told_of(work, r#"{"step":"work-failed"}"#)
+}
+
 pub fn answer(status: u16, body: &str) -> Vec<u8> {
     answer_with("", status, body)
 }
@@ -104,6 +119,13 @@ impl Reply {
 
     pub fn taken() -> Self {
         Self::of(204, "")
+    }
+
+    pub fn taken_once_there_is(file: PathBuf) -> Self {
+        Self {
+            at_once: Vec::new(),
+            then: Then::OnceThereIs(file, answer(204, "")),
+        }
     }
 
     pub fn closed() -> Self {
@@ -254,6 +276,10 @@ impl TestServer {
 
     pub fn next_arrival(&self) -> String {
         self.arrivals.recv_timeout(LONGEST_WAIT).unwrap()
+    }
+
+    pub fn arrivals_since_the_last_look(&self) -> Vec<String> {
+        self.arrivals.try_iter().collect()
     }
 
     pub fn with(replies: Vec<Reply>) -> Self {

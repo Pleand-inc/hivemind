@@ -1,33 +1,18 @@
 #![cfg(test)]
 
 use std::fs;
-use std::process::{Child, Output, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::Stdio;
 
 use hivemind::key;
 use nix::pty::openpty;
 
 use crate::agent::TestAgent;
 use crate::computer::{Computer, PROGRAM, text_of};
+use crate::processes::output_before_the_longest_wait;
 use crate::runs::{computer_of, ran_on};
 use crate::server::{Reply, Seen, TestServer};
 
 const WHAT_A_KEY_IS: &str = "1 to 4,096 characters of ASCII without a space";
-const LONGEST_WAIT: Duration = Duration::from_secs(20);
-
-fn output_before_the_longest_wait(mut started: Child) -> Output {
-    let start = Instant::now();
-    while started.try_wait().unwrap().is_none() {
-        if start.elapsed() > LONGEST_WAIT {
-            started.kill().unwrap();
-            started.wait().unwrap();
-            panic!("the command waits at the terminal");
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    started.wait_with_output().unwrap()
-}
 
 fn keys_in(seen: &Seen) -> Vec<&str> {
     seen.requests

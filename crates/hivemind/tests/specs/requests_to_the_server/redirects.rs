@@ -6,7 +6,7 @@ use crate::runs::{computer_of, ran_on};
 use crate::server::{Reply, TestServer, answer_with};
 use crate::work::W;
 
-fn redirect(status: u16, address: &str) -> Reply {
+pub fn redirect(status: u16, address: &str) -> Reply {
     Reply::whole(answer_with(&format!("Location: {address}\r\n"), status, ""))
 }
 

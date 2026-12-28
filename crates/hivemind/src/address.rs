@@ -6,7 +6,8 @@ const HOSTS_OF_THIS_COMPUTER: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 #[derive(Debug)]
 pub struct Address(String);
 
-fn is_a_host_and_a_port(authority: &Authority) -> bool {
+#[must_use]
+pub fn is_a_host_and_a_port(authority: &Authority) -> bool {
     let host = authority.host();
     let port = authority
         .port_u16()

@@ -11,6 +11,7 @@ use hivemind::key;
 use hivemind::own_folder::OwnFolder;
 use hivemind::record::{Record, State};
 use hivemind::settings::{self, Settings};
+use hivemind::steps::Steps;
 use tempfile::TempDir;
 
 use crate::work::id_of;
@@ -78,6 +79,18 @@ impl Computer {
             asks: asks.to_owned(),
             state: State::Starting,
             told: false,
+            steps: Steps::default(),
+        };
+        record.write(&self.own()).unwrap();
+    }
+
+    pub fn told_the_start_of(&self, work: &str, state: State) {
+        let record = Record {
+            id: id_of(work),
+            asks: "Move the button to the left".to_owned(),
+            state,
+            told: true,
+            steps: Steps::default(),
         };
         record.write(&self.own()).unwrap();
     }
