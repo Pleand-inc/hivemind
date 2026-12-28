@@ -327,12 +327,16 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 ## Not verified
 
-The trial by hand of "How it is checked" was not made yet: no session of a real agent ran the three commands.
+The trial by hand of "How it is checked" was made once, on macOS with Claude Code 2.1.358, the debug build of c909491, the agent `claude --bg` without a model of its own and a server of the trial on the loopback. The work asked for a file of one line and a pull request in a private repository of a trial, and said not to merge it.
+
+- The session, in the permission mode `auto`, read the work with `hivemind work show`, opened the pull request, and ran `hivemind work link` with its address and then `hivemind work complete`, each from the text of the start and without a question. The server got `pull-request-opened` with that address 122 seconds after `session-started`, and `work-completed` 20 seconds later. The session did not merge the pull request.
+- In a try before that one the session called a tool that asked for a permission, and waited for an answer that nobody gave. The server heard nothing after `session-started`. The session was stopped by hand after 9 minutes. The work of the try that went through also said that nobody can answer a prompt.
+- A folder that lies in a folder which Claude Code trusts, and is a repository of its own, was not trusted: `claude --bg` ended with 1 there, and the server got `start-failed`.
 
 | What is not known | What shows it |
 | --- | --- |
-| Whether a session of Claude Code follows the longer text of the start, and tells the end last | The trial by hand of "How it is checked" |
-| Whether a session in the mode `auto` runs the three commands without a question. It ran `hivemind work show` without one | The same trial |
+| Whether a session tells `hivemind work fail` when it cannot do the work. No try asked for a work that cannot be done | A work that asks for a thing that cannot be done |
+| How often a session without a person stops at a question for a permission, and with which settings of the agent it does not | Works of several kinds, handed over to sessions with those settings |
 | Whether the sandbox that Claude Code can put around commands lets them write into `~/.hivemind` and reach the server | A session with the sandbox on |
 | Whether the addresses of each code host end with the number. The rule was written from what is known of them, and no page of them was read | The address that the tool of each host prints |
 

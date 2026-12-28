@@ -31,7 +31,7 @@ Build the program with `cargo build --release --locked`, which writes `target/re
 }
 ```
 
-`folder` is where sessions are started, and `take` turns the taking on. A session is started with `claude --bg`, unless `agent` names another program, as a list of texts. Keep the key that the server gave the computer, and take a work:
+`folder` is where sessions are started, and `take` turns the taking on. A session is started with `claude --bg`, unless `agent` names another program, as a list of texts. Claude Code starts a session only in a folder whose trust prompt the person accepted once, and a repository of its own below such a folder has a prompt of its own. Nobody answers a question of a session that was started this way: one that asks for a permission waits, and the server hears no further step of its work. Keep the key that the server gave the computer, and take a work:
 
 ```sh
 <a command that prints the key> | hivemind key set
