@@ -10,6 +10,7 @@ use hivemind::requests::Step;
 use super::certificates::Authority;
 use super::{ANSWER_WITH_W, server_at, w};
 use crate::computer::{Computer, PROGRAM};
+use crate::processes::children_of;
 use crate::server::{Reply, TestServer};
 
 const ADDRESS: &str = "HIVEMIND_TEST_ADDRESS";
@@ -127,6 +128,24 @@ fn a_program_that_waits_for_the_server_does_not_listen() {
         end(process);
 
         assert!(!sockets.contains("LISTEN"), "{sockets}");
+        assert_eq!(server.seen().requests.len(), 1);
+    }
+}
+
+#[test]
+fn no_other_program_sends_the_requests() {
+    for act in [Act::Ask, Act::Tell] {
+        let server = TestServer::with(vec![Reply::silence()]);
+        let process = process_of(&act, &server.address())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+
+        sockets_while_connected(&process);
+        let children = children_of(process.id());
+        end(process);
+
+        assert_eq!(children, "");
         assert_eq!(server.seen().requests.len(), 1);
     }
 }

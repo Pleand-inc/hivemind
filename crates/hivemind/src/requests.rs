@@ -2,8 +2,8 @@ use std::fmt;
 use std::time::Duration;
 
 use http::{Response, StatusCode};
-use serde::Deserialize;
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body};
 
@@ -88,7 +88,8 @@ pub struct Work {
     pub asks: String,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Reason {
     AgentNotStarted,
     AgentFailed,

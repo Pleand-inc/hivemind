@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -8,8 +9,11 @@ use std::process::{Command, Output, Stdio};
 
 use hivemind::key;
 use hivemind::own_folder::OwnFolder;
+use hivemind::record::{Record, State};
 use hivemind::settings::{self, Settings};
 use tempfile::TempDir;
+
+use crate::work::id_of;
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_hivemind");
 
@@ -60,6 +64,32 @@ impl Computer {
         fs::create_dir(computer.folder()).unwrap();
         fs::write(computer.settings_file(), text).unwrap();
         computer
+    }
+
+    pub fn took(&self, work: &str, asks: &str) {
+        let record = Record {
+            id: id_of(work),
+            asks: asks.to_owned(),
+            state: State::Starting,
+            told: false,
+        };
+        record.write(&self.own()).unwrap();
+    }
+
+    pub fn shown(&self, word: impl AsRef<OsStr>) -> Output {
+        self.at_home(PROGRAM)
+            .args(["work", "show"])
+            .arg(word)
+            .output()
+            .unwrap()
+    }
+
+    pub fn record_file(&self, work: &str) -> PathBuf {
+        self.folder().join("works").join(format!("{work}.json"))
+    }
+
+    pub fn home(&self) -> &Path {
+        self.home.path()
     }
 
     pub fn own(&self) -> OwnFolder {

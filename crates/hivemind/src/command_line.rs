@@ -1,10 +1,14 @@
 use std::ffi::OsString;
 
+use clap::builder::ValueParser;
 use clap::error::{ContextKind, ErrorKind};
-use clap::{ArgMatches, Error};
+use clap::{Arg, ArgMatches, Error};
+
+const IDENTIFIER: &str = "identifier";
 
 pub enum Command {
     KeySet,
+    WorkShow(OsString),
 }
 
 fn group(name: &'static str) -> clap::Command {
@@ -25,13 +29,31 @@ fn commands() -> clap::Command {
                         .about("Keep the key that is piped in, in the place of the one before"),
                 ),
         )
+        .subcommand(
+            group("work")
+                .about("The works that this computer took from the server")
+                .subcommand(
+                    clap::Command::new("show")
+                        .about("Print what a work asks, as it was handed over on the web")
+                        .arg(
+                            Arg::new(IDENTIFIER)
+                                .help("The identifier of the work")
+                                .required(true)
+                                .value_parser(ValueParser::os_string()),
+                        ),
+                ),
+        )
 }
 
 fn command_of(words: &ArgMatches) -> Option<Command> {
     let (group, words) = words.subcommand()?;
-    let (act, _) = words.subcommand()?;
+    let (act, words) = words.subcommand()?;
     match (group, act) {
         ("key", "set") => Some(Command::KeySet),
+        ("work", "show") => words
+            .get_one::<OsString>(IDENTIFIER)
+            .cloned()
+            .map(Command::WorkShow),
         _ => None,
     }
 }
