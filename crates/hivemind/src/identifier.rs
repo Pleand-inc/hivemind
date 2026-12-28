@@ -1,6 +1,6 @@
 const LENGTHS_OF_THE_PARTS: [usize; 5] = [8, 4, 4, 4, 12];
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identifier(String);
 
 fn is_written_in_lower_case(part: &str) -> bool {

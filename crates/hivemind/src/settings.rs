@@ -182,8 +182,13 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
     })
 }
 
+#[must_use]
+pub fn file_of(own: &OwnFolder) -> PathBuf {
+    own.file("settings.json")
+}
+
 pub fn of_this_computer(own: &OwnFolder) -> Result<Settings, Failure> {
-    let file = own.file("settings.json");
+    let file = file_of(own);
     let bytes = fs::read(&file).map_err(|cause| Failure::NotRead(file.clone(), cause))?;
     let written =
         serde_json::from_slice(&bytes).map_err(|cause| Failure::NoObject(file.clone(), cause))?;

@@ -1,5 +1,5 @@
 use std::fmt;
-use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::iter;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -12,6 +12,7 @@ const FILE_OF_THE_PERSON_ALONE: u32 = 0o600;
 pub enum Failure {
     NotMade(PathBuf, io::Error),
     NotWritten(PathBuf, io::Error),
+    NotLocked(PathBuf, io::Error),
 }
 
 impl fmt::Display for Failure {
@@ -28,6 +29,9 @@ impl fmt::Display for Failure {
                     "{} could not be written: {cause}",
                     file.display()
                 )
+            }
+            Self::NotLocked(file, cause) => {
+                write!(formatter, "{} could not be locked: {cause}", file.display())
             }
         }
     }
@@ -73,6 +77,21 @@ fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
     opened.sync_all()
 }
 
+fn locked(file: &Path) -> io::Result<Option<File>> {
+    let opened = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(FILE_OF_THE_PERSON_ALONE)
+        .open(file)?;
+    opened.set_permissions(Permissions::from_mode(FILE_OF_THE_PERSON_ALONE))?;
+    match opened.try_lock() {
+        Ok(()) => Ok(Some(opened)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(cause)) => Err(cause),
+    }
+}
+
 impl OwnFolder {
     #[must_use]
     pub fn of(home: &Path) -> Self {
@@ -80,6 +99,11 @@ impl OwnFolder {
             around: Vec::new(),
             path: home.join(".hivemind"),
         }
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     #[must_use]
@@ -118,5 +142,11 @@ impl OwnFolder {
         self.make()?;
         self.put_in_place(name, bytes)
             .map_err(|cause| Failure::NotWritten(self.file(name), cause))
+    }
+
+    pub fn lock_unless_held(&self, name: &str) -> Result<Option<File>, Failure> {
+        self.make()?;
+        let file = self.file(name);
+        locked(&file).map_err(|cause| Failure::NotLocked(file, cause))
     }
 }

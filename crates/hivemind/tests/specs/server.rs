@@ -2,11 +2,16 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use std::vec::IntoIter;
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
+
+use crate::processes::{LONGEST_WAIT, wait_until};
+use crate::work::{ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, answer_with_another_work};
 
 const END: &[u8; 3] = b"end";
 
@@ -15,6 +20,8 @@ pub enum Then {
     Close,
     Wait,
     OneByteEachSecond(Vec<u8>),
+    After(Duration, Vec<u8>),
+    OnceThereIs(PathBuf, Vec<u8>),
 }
 
 #[derive(Clone)]
@@ -39,6 +46,24 @@ pub struct Seen {
 pub struct TestServer {
     address: SocketAddr,
     thread: JoinHandle<Seen>,
+    arrivals: Receiver<String>,
+}
+
+pub const ASKED_FOR_A_WORK: &str = r#"POST /holds {"kinds":["session"]}"#;
+
+fn told_of(work: &str, step: &str) -> String {
+    format!("POST /works/{work}/steps {step}")
+}
+
+pub fn told_a_session_of(work: &str) -> String {
+    told_of(work, r#"{"step":"session-started"}"#)
+}
+
+pub fn told_a_failed_start_of(work: &str, reason: &str) -> String {
+    told_of(
+        work,
+        &format!(r#"{{"step":"start-failed","reason":"{reason}"}}"#),
+    )
 }
 
 pub fn answer(status: u16, body: &str) -> Vec<u8> {
@@ -63,6 +88,22 @@ impl Reply {
 
     pub fn of(status: u16, body: &str) -> Self {
         Self::whole(answer(status, body))
+    }
+
+    pub fn with_w() -> Self {
+        Self::of(200, ANSWER_WITH_W)
+    }
+
+    pub fn with_another_work() -> Self {
+        Self::of(200, &answer_with_another_work())
+    }
+
+    pub fn without_a_work() -> Self {
+        Self::of(200, ANSWER_WITHOUT_A_WORK)
+    }
+
+    pub fn taken() -> Self {
+        Self::of(204, "")
     }
 
     pub fn closed() -> Self {
@@ -90,6 +131,14 @@ impl Reply {
                     }
                     thread::sleep(Duration::from_secs(1));
                 }
+            }
+            Then::After(pause, bytes) => {
+                thread::sleep(pause);
+                assert!(stream.write_all(&bytes).is_ok(), "the run was gone");
+            }
+            Then::OnceThereIs(file, bytes) => {
+                wait_until("the file for the answer", || file.exists());
+                assert!(stream.write_all(&bytes).is_ok(), "the run was gone");
             }
         }
     }
@@ -136,6 +185,17 @@ impl Request {
             .find(|(other, _)| other == name)
             .map(|(_, value)| value.as_str())
     }
+
+    fn said(&self) -> String {
+        let line = self.line.strip_suffix(" HTTP/1.1").unwrap();
+        format!("{line} {}", self.body)
+    }
+}
+
+impl Seen {
+    pub fn said(&self) -> Vec<String> {
+        self.requests.iter().map(Request::said).collect()
+    }
 }
 
 fn is_the_end(stream: &TcpStream) -> bool {
@@ -143,19 +203,23 @@ fn is_the_end(stream: &TcpStream) -> bool {
     stream.peek(&mut start).is_ok() && start == *END
 }
 
-fn request_answered_on(
-    mut stream: impl Read + Write,
-    replies: &mut IntoIter<Reply>,
-) -> Option<Request> {
-    let request = Request::from(&mut stream)?;
-    if let Some(reply) = replies.next() {
-        reply.send(&mut stream);
-    }
-    Some(request)
+struct Desk {
+    replies: IntoIter<Reply>,
+    arrived: Sender<String>,
 }
 
-fn serve(listener: &TcpListener, replies: Vec<Reply>, tls: Option<&ServerConfig>) -> Seen {
-    let mut replies = replies.into_iter();
+impl Desk {
+    fn request_answered_on(&mut self, mut stream: impl Read + Write) -> Option<Request> {
+        let request = Request::from(&mut stream)?;
+        self.arrived.send(request.said()).unwrap();
+        if let Some(reply) = self.replies.next() {
+            reply.send(&mut stream);
+        }
+        Some(request)
+    }
+}
+
+fn serve(listener: &TcpListener, mut desk: Desk, tls: Option<&ServerConfig>) -> Seen {
     let mut seen = Seen::default();
     loop {
         let (stream, _) = listener.accept().unwrap();
@@ -164,10 +228,10 @@ fn serve(listener: &TcpListener, replies: Vec<Reply>, tls: Option<&ServerConfig>
         }
         seen.connections += 1;
         seen.requests.extend(match tls {
-            None => request_answered_on(stream, &mut replies),
+            None => desk.request_answered_on(stream),
             Some(config) => {
                 let connection = ServerConnection::new(config.clone().into()).unwrap();
-                request_answered_on(StreamOwned::new(connection, stream), &mut replies)
+                desk.request_answered_on(StreamOwned::new(connection, stream))
             }
         });
     }
@@ -176,10 +240,20 @@ fn serve(listener: &TcpListener, replies: Vec<Reply>, tls: Option<&ServerConfig>
 impl TestServer {
     fn start(replies: Vec<Reply>, tls: Option<ServerConfig>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let (arrived, arrivals) = channel();
+        let desk = Desk {
+            replies: replies.into_iter(),
+            arrived,
+        };
         Self {
             address: listener.local_addr().unwrap(),
-            thread: thread::spawn(move || serve(&listener, replies, tls.as_ref())),
+            thread: thread::spawn(move || serve(&listener, desk, tls.as_ref())),
+            arrivals,
         }
+    }
+
+    pub fn next_arrival(&self) -> String {
+        self.arrivals.recv_timeout(LONGEST_WAIT).unwrap()
     }
 
     pub fn with(replies: Vec<Reply>) -> Self {

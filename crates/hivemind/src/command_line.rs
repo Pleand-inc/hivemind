@@ -9,6 +9,7 @@ const IDENTIFIER: &str = "identifier";
 pub enum Command {
     KeySet,
     WorkShow(OsString),
+    WorkTake,
 }
 
 fn group(name: &'static str) -> clap::Command {
@@ -41,7 +42,10 @@ fn commands() -> clap::Command {
                                 .required(true)
                                 .value_parser(ValueParser::os_string()),
                         ),
-                ),
+                )
+                .subcommand(clap::Command::new("take").about(
+                    "Take one work from the server and start a session of the agent for it",
+                )),
         )
 }
 
@@ -54,6 +58,7 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
             .get_one::<OsString>(IDENTIFIER)
             .cloned()
             .map(Command::WorkShow),
+        ("work", "take") => Some(Command::WorkTake),
         _ => None,
     }
 }

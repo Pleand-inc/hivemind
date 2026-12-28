@@ -4,7 +4,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const LONGEST_WAIT: Duration = Duration::from_secs(50);
+pub const LONGEST_WAIT: Duration = Duration::from_secs(50);
 
 fn output_of(command: &mut Command) -> String {
     String::from_utf8(command.output().unwrap().stdout).unwrap()

@@ -1,0 +1,114 @@
+#![cfg(test)]
+
+use std::fs;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+
+use tempfile::NamedTempFile;
+
+use crate::agent::TestAgent;
+use crate::computer::{Computer, PROGRAM};
+use crate::server::TestServer;
+use crate::work::KEY;
+
+pub const PATH: &str = "/usr/bin:/bin";
+
+pub struct Started {
+    child: Child,
+    errors: NamedTempFile,
+}
+
+pub struct Ran {
+    pub status: Option<i32>,
+    pub output: String,
+    errors: NamedTempFile,
+}
+
+pub fn settings_with(server: &str, agent: &[&str], folder: &Path) -> String {
+    format!(r#"{{"server":"{server}","folder":{folder:?},"take":true,"agent":{agent:?}}}"#)
+}
+
+pub fn computer_with(settings: &str) -> Computer {
+    let computer = Computer::with_settings(settings);
+    assert!(computer.set_key(KEY.as_bytes()).status.success());
+    computer
+}
+
+pub fn computer_at(address: &str, agent: &TestAgent) -> Computer {
+    computer_with(&settings_with(
+        address,
+        &[agent.program().to_str().unwrap()],
+        agent.folder(),
+    ))
+}
+
+pub fn computer_of(server: &TestServer, agent: &TestAgent) -> Computer {
+    computer_at(&server.address(), agent)
+}
+
+pub fn in_the_environment_of_a_test(computer: &Computer, mut command: Command) -> Command {
+    command
+        .env_clear()
+        .env("HOME", computer.home())
+        .env("PATH", PATH);
+    command
+}
+
+pub fn run_on(computer: &Computer) -> Command {
+    let mut command = Command::new(PROGRAM);
+    command.args(["work", "take"]);
+    in_the_environment_of_a_test(computer, command)
+}
+
+pub fn run_through_a_shell(computer: &Computer, script: &str) -> Command {
+    let mut command = Command::new("/bin/bash");
+    command.args(["-c", script, PROGRAM, "work", "take"]);
+    in_the_environment_of_a_test(computer, command)
+}
+
+pub fn start(command: &mut Command) -> Started {
+    let errors = NamedTempFile::new().unwrap();
+    Started {
+        child: command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(errors.reopen().unwrap())
+            .spawn()
+            .unwrap(),
+        errors,
+    }
+}
+
+pub fn ran_with(command: &mut Command) -> Ran {
+    start(command).ended()
+}
+
+pub fn ran_on(computer: &Computer) -> Ran {
+    ran_with(&mut run_on(computer))
+}
+
+impl Started {
+    pub fn still_runs(&mut self) -> bool {
+        self.child.try_wait().unwrap().is_none()
+    }
+
+    pub fn killed(mut self) {
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+
+    pub fn ended(self) -> Ran {
+        let output = self.child.wait_with_output().unwrap();
+        Ran {
+            status: output.status.code(),
+            output: String::from_utf8(output.stdout).unwrap(),
+            errors: self.errors,
+        }
+    }
+}
+
+impl Ran {
+    pub fn errors(&self) -> String {
+        fs::read_to_string(self.errors.path()).unwrap()
+    }
+}

@@ -330,6 +330,7 @@ name = "hivemind"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "hivemind-rules",
  "http",
  "nix",
  "rcgen",

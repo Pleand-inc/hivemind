@@ -9,7 +9,10 @@ use tempfile::TempDir;
 use crate::computer::output_with;
 use crate::processes::wait_until;
 
-const PROLOGUE: &str = r#"tell() { cat > "$here/$1.new" && mv "$here/$1.new" "$here/$1"; }"#;
+const PROLOGUE: &str = r#"
+tell() { cat > "$here/$1.new" && mv "$here/$1.new" "$here/$1"; }
+printf '%s\n' "$*" >> "$here/starts""#;
+pub const TELL_THE_PROCESS_AND_WAIT: &str = "echo $$ | tell process\nexec sleep 20";
 
 pub struct TestAgent {
     folder: TempDir,
@@ -43,6 +46,21 @@ impl TestAgent {
             ),
         );
         agent
+    }
+
+    pub fn that_starts_a_session() -> Self {
+        Self::that_runs("exit 0")
+    }
+
+    pub fn works_started(&self) -> Vec<String> {
+        fs::read_to_string(self.folder().join("starts"))
+            .unwrap_or_default()
+            .lines()
+            .map(|text| {
+                let (_, rest) = text.split_once("It is for the work ").unwrap();
+                rest.split_once(',').unwrap().0.to_owned()
+            })
+            .collect()
     }
 
     pub fn folder(&self) -> &Path {
