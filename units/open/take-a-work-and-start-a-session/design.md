@@ -228,21 +228,21 @@ Reason: an installer and a release are a unit of their own. The names `hivemind`
 
 Cost: on a computer with the process manager `hivemind` of Homebrew, two programs have one name.
 
-### Open: the text of a work stays as it was when the computer took it
-
-This is the recommended one of two options, and the unit is written on it. It is still to be confirmed.
+### The text of a work stays as it was when the computer took it
 
 Reason: the session works on the text that it read. A text that changes under it would let `hivemind work show` say something else than what was done.
 
-The other option: the record takes the text that the server gives last. A correction on the web would then be in the record, but the session is told of no change, and reads it only when it runs the command again.
+Rejected: the record takes the text that the server gives last. The session would be told of no change, and would read it only when it runs the command again.
 
-### Open: a character that changes the direction of writing is printed as it is
+Cost: a correction on the web is not in the record.
 
-This is the recommended one of two options, and the unit is written on it. It is still to be confirmed.
+### A character that changes the direction of writing is printed as it is
 
 Reason: the reader is a session, which gets the characters in the order in which they were written, and each line keeps its mark. A text in Arabic or Hebrew can need such a character.
 
-The other option: these characters are left out, as control characters are. A person who reads the output in a terminal could then not be shown a line in another order than it was written, and a text that needs them would change.
+Rejected: to leave these characters out, as control characters are. A text that needs them would change.
+
+Cost: a person who reads the output in a terminal can be shown a line in another order than it was written.
 
 ## Details
 
@@ -365,7 +365,7 @@ Nothing of this unit was run. Neither the model nor the proof is written.
 
 ## Scenario review
 
-One run searched the 39 requirements and 76 scenarios of the four deltas. It returned 156 clauses, 64 of them not shown or shown in part, and 6 behaviors. The deltas hold 40 requirements and 97 scenarios now. Two of the behaviors wait for an answer, and the unit is written on the recommended one of each.
+One run searched the 39 requirements and 76 scenarios of the four deltas. It returned 156 clauses, 64 of them not shown or shown in part, and 6 behaviors. The deltas hold 40 requirements and 97 scenarios now.
 
 Ended: 2026-12-28T14:34:46Z
 
@@ -414,8 +414,8 @@ Added:
 
 Asked:
 
-- The server gives a work once more with another text: "Open: the text of a work stays as it was when the computer took it". Not answered yet. "The text was changed on the web" shows the recommended option.
-- A character that changes the direction of writing: "Open: a character that changes the direction of writing is printed as it is". Not answered yet. "A character that changes the direction of writing" shows the recommended option.
+- The server gives a work once more with another text: decided in "The text of a work stays as it was when the computer took it". "The text was changed on the web" shows it.
+- A character that changes the direction of writing: decided in "A character that changes the direction of writing is printed as it is". The scenario "A character that changes the direction of writing" shows it.
 
 Dropped:
 
