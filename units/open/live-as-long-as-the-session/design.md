@@ -56,6 +56,8 @@ The program of the list is started in the folder `/`, by the run and by the watc
 
 A `pid` under which no process runs counts as none. Reason: a list that is behind would otherwise keep an ended session alive.
 
+The program of the list leads a process group of its own. One that is still at work when its time is over is ended with what it started. Reason: it is started again and again, and what it left would add up. Its standard error goes nowhere, for the same reason. When the run gives up, it tells the last fault of the list itself.
+
 Rejected:
 
 - A hook of Claude Code at the start of a session, which gets the process in `CLAUDE_PID`. It ran within a second in a session that `claude --bg` started. Only Claude Code has it, `hivemind` would have to add an argument for it to the program of the person, and after a replaced process it would have to run again. For a session that a person opened it is the way, because there no program of `hivemind` starts the agent.
@@ -71,7 +73,9 @@ Cost: an agent of another kind needs a small program for the list. `claude agent
 
 ### A session counts as started when its process was found
 
-The time for it is the rest of the 30 seconds that a start has. When the process was not found, the start is told as `outcome-unknown`.
+The time for it is the rest of the 30 seconds that a start has, in which the run asks for the list twice a second. When the process was not found, the start is told as `outcome-unknown`.
+
+Tried once with Claude Code 2.1.358 on macOS: `claude --bg` ended 2.3 seconds after its start. The list gave the session without a `pid` 1 second after that end, and with one 3.3 seconds after it. So the first answer can lack the process of a session that was started, and one question is not enough.
 
 Reason: a work that is told as started and gets no heartbeat would look dead to a server, and it could give the work to another computer while the session works. `outcome-unknown` says what is known: a session may run. The time lies within the 30 seconds, so a run is at work for no longer than before, and the 60 seconds for which a command waits stay enough.
 
@@ -96,7 +100,14 @@ Rejected:
 - One look. A crash that Claude Code mends by itself would end the session on the web.
 - To look until the list says that the session is done. The state `blocked` stands in the list for days without a process.
 
-Cost: the web learns of an end up to 40 seconds late. How long Claude Code takes to start a process anew was not measured.
+Tried with Claude Code 2.1.358 on macOS, one run of each case, with the signal 9:
+
+| The session when its process was killed | What the list gave |
+| --- | --- |
+| In the middle of a turn | No process at the look 10 seconds after the kill, and another one under the same id at the look 16 seconds after it |
+| After its turn had ended | No process for 91 seconds |
+
+Cost: the web learns of an end up to 40 seconds late. The three looks conclude at the earliest 20 seconds after the end, and the new process was there 4 seconds before that in the one run that had one. A computer under load can take longer.
 
 ### A look every 10 seconds, a heartbeat every 60
 
@@ -163,9 +174,13 @@ When the end could not even be kept, the record still names the process, and the
 
 ### The run starts the watcher, and the watcher detaches itself
 
-The run starts its own program with the arguments `session watch <identifier>`, the folder `/`, and `/dev/null` for the three standard files. The watcher first calls `setsid`, then takes the lock of the session. The run waits until the lock is held, for at most 2 seconds, and counts the watcher as not started otherwise.
+The run starts its own program with the arguments `session watch <identifier>`, the folder `/`, and `/dev/null` for the three standard files. The watcher first calls `setsid`, then takes the lock of the session. The run waits until the lock is held, for at most 2 seconds. Otherwise it ends the process that it started and counts the watcher as not started, so that what it says of an unwatched session is true.
+
+Before the start the run takes the lock for a moment itself. So the folder and the file of the lock have their modes before two processes use them, and a session that is watched gets no second process.
 
 Reason: a process that leads a session of the operating system without a terminal gets no signal when a terminal is closed or when the process group of the run is ended. The wait closes the moment between the start and `setsid`, in which such a signal could still reach it, and it shows that the watcher runs. The folder `/` keeps no disk in use. The three standard files are not those of the run, so a program that reads the output of the run sees its end.
+
+A watcher that a person types at a terminal leads a process group already, and the operating system refuses it `setsid`. It then watches all the same and ends with that terminal.
 
 Rejected:
 
@@ -252,6 +267,8 @@ The record gets the field `session`:
 
 The standard output of the agent is a file of the system without a name, which the run reads after the end of the agent and writes to its own standard error. Reason: the run has to read the id. A pipe would end what writes into it after the run ended, and it holds so little that an agent that writes much would stand still until its 30 seconds are over. A file with a name would keep the output on the disk. The standard error stays that of the run.
 
+A standard error of the run that takes nothing any more changes nothing of the start. Reason: the session goes on, and its process is found in the same way.
+
 Cost: what the agent prints appears when it ended, and no longer line by line.
 
 ### The modules
@@ -293,7 +310,7 @@ Reason: the watcher, the commands of the session and the run change one record, 
 
 Each safeguard is a constant, as in the two models before, and a run for each ends in the broken state. Further runs go to the told end, to a replaced process that is followed, and to the end that is told after a kill.
 
-`endsOnlyWhatIsGone` holds in the model because a process is replaced there within two looks. That Claude Code does so is an assumption, and "Not verified" names it.
+`endsOnlyWhatIsGone` holds in the model because a process is replaced there within two looks. That Claude Code does so rests on one run, as "A process that is gone is looked for in the list, three times" says.
 
 What it leaves out: the time between two looks, the heartbeats that a server gets, a session that a person opens again after its end was told, and several works.
 
@@ -339,12 +356,13 @@ What the proof leaves out: the reading of the processes and of the clocks, the c
 ## How it is checked
 
 - Each scenario gets a test in cargo, with a server, an agent, a list and a process of the tests, on `ubuntu-24.04` and `macos-26`. No test starts Claude Code.
-- A test that starts a watcher ends it with its session: the process of the session ends when the test ends, also when the test fails. Each test gives the watcher a `HOME` of its own and never one of the person.
+- A test that starts a watcher ends the watcher and the process of the session when it ends, also when it fails. The end of the session alone would leave the watcher for three looks more. Each test gives the watcher a `HOME` of its own and never one of the person.
 - The scenarios on heartbeats take one to four minutes each. They run at the same time as the others.
 - The scenarios with a reading of the clocks call the function with the readings.
 - That a process was not collected is shown by a parent of the test that does not collect it.
+- The reading of a process on Linux gets a folder in the place of `/proc`, so its rules are tested on both systems.
+- That the watcher outlives its terminal is shown by a run at a terminal of `script`, which is ended with the signal 9, and by the signals 1, 2 and 15 to the process group of the run.
 - The job `model` of `checks.yml` makes the runs and the searches of the three models. The job `proofs` proves the three functions, and has to refuse a copy of `act_at_a_look` whose count of looks is 1, one without the time of the day, and a copy of `is_the_process` without the comparison of the moments.
-- By hand, before the rest is built: `claude --bg` with a small prompt from a program without a terminal, to see how soon `pid` stands in the list, and what the list shows after the process of the session was ended with the signal 9.
 - By hand, before the unit is filed: `hivemind work take` with Claude Code in a terminal window that is closed afterwards together with its app, a session that is stopped with `claude stop`, and a Mac that sleeps for ten minutes while a session lives.
 
 ## The questions of the design levels
@@ -376,9 +394,8 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 | What is not known | What shows it |
 | --- | --- |
-| How soon after its end `claude --bg` has a `pid` in the list. The process itself was there within a second | The first trial by hand |
-| Whether and how soon Claude Code replaces the process of a session that crashed or that it moves to a new version, and whether the id stays | The same trial for a crash. A version that comes out while a session lives, for the other |
-| Whether macOS ends the watcher when the app of the terminal is quit. A process belongs to the app that started it, also after `setsid` | The second trial by hand |
+| Whether and how soon Claude Code replaces the process of a session that it moves to a new version, and whether the id stays | A version that comes out while a session lives |
+| Whether macOS ends the watcher when the app of the terminal is quit. A process belongs to the app that started it, also after `setsid`. The tests close a terminal and send signals, and have no app around them | The trial by hand before the unit is filed |
 | Whether a watcher outlives the end of a login over SSH on Linux, where systemd can be set to end what a login left behind | A run on a computer with that setting |
 | Whether the moment that macOS gives for a process stays when the clock is set | A trial that sets the clock |
 | Whether cargo-anneal takes the `enum` as a result | The first run of the job `proofs` |
