@@ -92,7 +92,8 @@ jobs:
     timeout-minutes: 30
     env:
       QUINT: code-checks/node_modules/.bin/quint
-      MODEL: models/taking.qnt
+      TAKING: models/taking.qnt
+      TELLING: models/telling.qnt
     steps:
       - *checkout
       - *pnpm
@@ -105,28 +106,37 @@ jobs:
       - name: Check the types and make the runs
         run: |
           "$QUINT" --version
-          "$QUINT" typecheck "$MODEL"
-          for module in asBuilt startsBeforeTheRecord looksForNoRecord leavesNoTimeForAStart tellsAnUnknownStartAsFailed; do
-            "$QUINT" test "$MODEL" --main "$module"
-          done
-      - name: Search each state of the model
+          makes_its_runs() {
+            "$QUINT" typecheck "$1"
+            for module in "${@:2}"; do
+              "$QUINT" test "$1" --main "$module"
+            done
+          }
+          makes_its_runs "$TAKING" asBuilt startsBeforeTheRecord looksForNoRecord leavesNoTimeForAStart tellsAnUnknownStartAsFailed
+          makes_its_runs "$TELLING" asBuilt sendsAnyStepThatWaits sendsBeforeTheStepIsKept takesNoTurns
+      - name: Search each state of each model
         timeout-minutes: 10
         run: |
-          "$QUINT" verify "$MODEL" --main asBuilt --backend tlc --invariant safe | tee "$RUNNER_TEMP/said"
-          grep -F '0 states left on queue' "$RUNNER_TEMP/said"
+          for model in "$TAKING" "$TELLING"; do
+            "$QUINT" verify "$model" --main asBuilt --backend tlc --invariant safe | tee "$RUNNER_TEMP/said"
+            grep -F '0 states left on queue' "$RUNNER_TEMP/said"
+          done
       - name: Find the broken promise of each changed model
         timeout-minutes: 10
         run: |
           breaks() {
             local status=0
-            "$QUINT" verify "$MODEL" --main "$1" --backend tlc --invariant "$2" > "$RUNNER_TEMP/said" 2>&1 || status=$?
+            "$QUINT" verify "$1" --main "$2" --backend tlc --invariant "$3" > "$RUNNER_TEMP/said" 2>&1 || status=$?
             cat "$RUNNER_TEMP/said"
             if [ "$status" -ne 1 ] || ! grep -qF 'Invariant q_inv is violated' "$RUNNER_TEMP/said"; then
-              echo "::error title=$1::The search ended with $status and did not break $2"
+              echo "::error title=$2::The search ended with $status and did not break $3"
               return 1
             fi
           }
-          breaks startsBeforeTheRecord startsOnce
-          breaks looksForNoRecord startsOnce
-          breaks leavesNoTimeForAStart startsWithinTheHold
-          breaks tellsAnUnknownStartAsFailed tellsWhatHappened
+          breaks "$TAKING" startsBeforeTheRecord startsOnce
+          breaks "$TAKING" looksForNoRecord startsOnce
+          breaks "$TAKING" leavesNoTimeForAStart startsWithinTheHold
+          breaks "$TAKING" tellsAnUnknownStartAsFailed tellsWhatHappened
+          breaks "$TELLING" sendsAnyStepThatWaits hearsInOrder
+          breaks "$TELLING" sendsBeforeTheStepIsKept endsOnce
+          breaks "$TELLING" takesNoTurns losesNoStep

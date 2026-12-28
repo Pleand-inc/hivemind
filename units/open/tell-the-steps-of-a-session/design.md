@@ -270,9 +270,9 @@ The record gets the field `steps`, a list in the order in which the session told
 
 The lock is the file `~/.hivemind/telling.lock`.
 
-## What the model is to show
+## What the model shows
 
-The unit brings a second model, `models/telling.qnt`: one work, one run at a time, two commands, a server, and one record. Its steps are: a command or a run gets its turn, reads the record, writes a step, sends the first one that waits, gets an answer or none, writes that answer down, and is killed at any point. A request that was given up can still arrive.
+The unit brings a second model, `models/telling.qnt`: one work, one run at a time, two commands, a server, and one record. It begins while a run waits for the agent and the session is there already. Its steps are: a command or a run gets its turn, reads the record, writes a step, sends the first one that waits, gets the answer, writes that answer down, and stops at any point. One that gets no answer, that is killed or that waited too long for its turn stops in the same way. A request that was given up can still arrive.
 
 Reason: two programs now write one record, and each can be killed between the disk and the network. The states in which that goes wrong are few and hard to find by hand. The model of the taking stays as it is: it ends where a session was started.
 
@@ -282,9 +282,11 @@ Reason: two programs now write one record, and each can be killed between the di
 | `endsOnce`: the server never hears both ends | The end is sent before it is on the disk |
 | `losesNoStep`: a step that a command kept is in the record until the server answered it | The run and the commands take no turns |
 
-Each safeguard is a constant, as in `models/taking.qnt`, and a run for each ends in the broken state. One further run goes to the told end.
+Each safeguard is a constant, as in `models/taking.qnt`, and a run for each ends in the broken state. Two further runs go to the told end, the second after a command stopped while its request was under way.
 
-What it leaves out: the form of the address, the 60 seconds, several works, and a server that gives the work once more.
+The search takes two addresses of pull requests and both ends, and any number of runs and commands one after the other. It visits 55,785 states and finds no broken promise. For each of the three changed models it finds the promise of its row broken.
+
+What it leaves out: the form of the address, the 60 seconds, several works, how the start ended, and a server that gives the work once more.
 
 ## No proof in this unit
 
@@ -294,7 +296,8 @@ The rules that the unit adds are on a text and on a list. The profile of cargo-a
 
 - Each scenario gets a test in cargo, with a server and an agent of the tests, on `ubuntu-24.04` and `macos-26`.
 - The scenarios on 60 seconds take a minute each. They run at the same time as the others.
-- The model is a step of `checks.yml` beside the first one.
+- The scenario on a certificate of another host is shown on Linux alone, because macOS takes authorities from the keychain of the person alone.
+- The job `model` of `checks.yml` makes the runs and the searches of both models.
 - By hand, before the unit is filed: a real session of Claude Code with a work that asks for a pull request in a repository of a trial. It shows whether a session runs the three commands from the text of the start, in the right order and without a question, and whether it stops before the merge.
 
 ## The questions of the design levels
@@ -324,7 +327,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 ## Not verified
 
-Nothing was built or run for this unit. The commands, the text and the model exist only here.
+The trial by hand of "How it is checked" was not made yet: no session of a real agent ran the three commands.
 
 | What is not known | What shows it |
 | --- | --- |
