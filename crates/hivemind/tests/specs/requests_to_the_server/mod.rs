@@ -4,6 +4,8 @@ mod addresses;
 mod answers;
 mod asking;
 pub mod certificates;
+mod ends_of_a_session;
+mod heartbeats;
 mod listening;
 mod reasons;
 pub mod redirects;

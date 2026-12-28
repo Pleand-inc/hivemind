@@ -9,12 +9,12 @@ use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
 use crate::processes::{kill, numbers_of_the_open_files_of};
 use crate::runs::{computer_of, ran_with, run_through_a_shell, start};
 use crate::server::{Reply, TestServer, Then, answer};
-use crate::work::ANSWER_WITH_W;
+use crate::work::{ANSWER_WITH_W, W};
 
 const WITH_TWO_OPEN_FILES: &str =
     r#"exec 9<"$HOME/.hivemind/key" 200>"$HOME/pipe"; exec "$0" "$@""#;
 
-fn texts_under(folder: &Path) -> Vec<String> {
+pub fn texts_under(folder: &Path) -> Vec<String> {
     fs::read_dir(folder)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -65,7 +65,7 @@ fn a_run_that_was_started_with_an_open_file() {
 #[test]
 fn a_run_without_a_standard_error() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs("echo 'session 7c1f'; echo 'no login' >&2");
+    let agent = TestAgent::that_starts_a_session_after("echo 'no login' >&2");
     let computer = computer_of(&server, &agent);
 
     let ran = ran_with(&mut run_through_a_shell(
@@ -76,6 +76,7 @@ fn a_run_without_a_standard_error() {
     assert_eq!(ran.status, Some(0));
     let kept = texts_under(&computer.folder()).concat();
     assert!(kept.contains("Move the button to the left"));
-    assert!(!kept.contains("session 7c1f"));
+    assert_eq!(computer.record_of(W).session.unwrap().id, "7c5dcf5d");
+    assert!(!kept.contains("session 7c5dcf5d"));
     assert!(!kept.contains("no login"));
 }

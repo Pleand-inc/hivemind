@@ -1,18 +1,20 @@
 #![cfg(test)]
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use tempfile::NamedTempFile;
 
-use crate::agent::TestAgent;
+use crate::agent::{TestAgent, copy_a_program};
 use crate::computer::{Computer, PROGRAM};
 use crate::server::TestServer;
 use crate::work::KEY;
 
 pub const PATH: &str = "/usr/bin:/bin";
+const LONGEST_RUN: Duration = Duration::from_secs(120);
 
 pub struct Started {
     began: Instant,
@@ -43,6 +45,7 @@ pub fn computer_at(address: &str, agent: &TestAgent) -> Computer {
         &[agent.program().to_str().unwrap()],
         agent.folder(),
     ))
+    .whose_list_is(&agent.program_of_the_list())
 }
 
 pub fn computer_of(server: &TestServer, agent: &TestAgent) -> Computer {
@@ -53,12 +56,18 @@ pub fn computer_whose_agent_is(words: &[&str], server: &TestServer, folder: &Pat
     computer_with(&settings_with(&server.address(), words, folder))
 }
 
-fn in_the_environment_of_a_test(computer: &Computer, mut command: Command) -> Command {
+pub fn in_the_environment_of_a_test(computer: &Computer, mut command: Command) -> Command {
     command
         .env_clear()
         .env("HOME", computer.home())
         .env("PATH", PATH);
     command
+}
+
+pub fn copy_of_hivemind_in(folder: &Path) -> PathBuf {
+    let hivemind = folder.join("hivemind");
+    copy_a_program(Path::new(PROGRAM), &hivemind);
+    hivemind
 }
 
 pub fn run_of(hivemind: &Path, computer: &Computer) -> Command {
@@ -81,6 +90,22 @@ pub fn work_command_on(computer: &Computer, words: &[&str]) -> Command {
     let mut command = Command::new(PROGRAM);
     command.arg("work").args(words);
     in_the_environment_of_a_test(computer, command)
+}
+
+pub fn watcher_on(computer: &Computer, word: &str) -> Command {
+    let mut command = Command::new(PROGRAM);
+    command.args(["session", "watch", word]);
+    in_the_environment_of_a_test(computer, command)
+}
+
+pub fn sessions_listed_on(computer: &Computer) -> Ran {
+    let mut command = Command::new(PROGRAM);
+    command.args(["session", "list"]);
+    ran_with(&mut in_the_environment_of_a_test(computer, command))
+}
+
+pub fn line_of_a_session(parts: [&str; 4]) -> String {
+    format!("{}\n", parts.join("\t"))
 }
 
 pub fn shell_on(computer: &Computer, script: &str) -> Command {
@@ -125,7 +150,14 @@ impl Started {
         self.child.wait().unwrap();
     }
 
-    pub fn ended(self) -> Ran {
+    pub fn ended(mut self) -> Ran {
+        while self.still_runs() {
+            if self.began.elapsed() > LONGEST_RUN {
+                self.killed();
+                panic!("the program did not end");
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
         let output = self.child.wait_with_output().unwrap();
         Ran {
             status: output.status.code(),

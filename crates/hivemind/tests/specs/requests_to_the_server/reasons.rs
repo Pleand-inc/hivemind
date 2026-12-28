@@ -9,13 +9,43 @@ use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
 use crate::computer::give;
 use crate::processes::kill;
 use crate::runs::{computer_of, computer_whose_agent_is, ran_on, run_on, start};
-use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, Then, answer, told_a_failed_start_of};
+use crate::server::{
+    ASKED_FOR_A_WORK, Reply, TestServer, Then, answer, told_a_failed_start_of, told_a_session_of,
+};
 use crate::work::{ANSWER_WITH_W, W, answer_with_w_held_for};
 
 fn assert_that_the_server_was_told(server: TestServer, reason: &str) {
     assert_eq!(
         server.seen().said(),
         [ASKED_FOR_A_WORK, &told_a_failed_start_of(W, reason)]
+    );
+}
+
+#[test]
+fn hivemind_stops_after_the_session_was_found() {
+    let server = TestServer::with(vec![
+        Reply::with_w(),
+        Reply::silence(),
+        Reply::taken(),
+        Reply::without_a_work(),
+    ]);
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
+    let run = start(&mut run_on(&computer));
+    while server.next_arrival() != told_a_session_of(W) {}
+    run.killed();
+
+    assert_eq!(ran_on(&computer).status, Some(0));
+
+    assert_eq!(agent.works_started(), [W]);
+    assert_eq!(
+        server.seen().said(),
+        [
+            ASKED_FOR_A_WORK,
+            &told_a_session_of(W),
+            &told_a_session_of(W),
+            ASKED_FOR_A_WORK,
+        ]
     );
 }
 

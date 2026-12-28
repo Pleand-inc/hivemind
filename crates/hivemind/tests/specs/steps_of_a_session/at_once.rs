@@ -20,7 +20,7 @@ use crate::work::{ANOTHER_WORK, W};
 #[test]
 fn two_persons_at_once() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs("echo yes | tell started\nsleep 5");
+    let agent = TestAgent::that_starts_a_session_after("echo yes | tell started\nsleep 5");
     let computer = computer_of(&server, &agent);
     let of_the_other = Session::answered(&[204]);
     let mut run = start(&mut run_on(&computer));
@@ -37,7 +37,7 @@ fn two_persons_at_once() {
 #[test]
 fn the_session_tells_a_step_before_the_run_has_told_the_start() {
     let server = TestServer::with(vec![Reply::with_w(), Reply::taken(), Reply::taken()]);
-    let agent = TestAgent::that_runs(&format!(
+    let agent = TestAgent::that_starts_a_session_after(&format!(
         "('{PROGRAM}' work complete {W}; echo $? | tell status) &\nsleep 3"
     ));
     let computer = computer_of(&server, &agent);

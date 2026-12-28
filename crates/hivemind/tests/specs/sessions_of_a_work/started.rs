@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use hivemind::agent::text_of_the_start;
 use tempfile::TempDir;
 
-use crate::agent::{TestAgent, copy_a_program};
+use crate::agent::TestAgent;
 use crate::computer::PROGRAM;
 use crate::runs::{
-    PATH, computer_of, computer_whose_agent_is, ran_on, ran_with, run_of, run_on,
-    run_through_a_shell, shell_on,
+    PATH, computer_of, computer_whose_agent_is, copy_of_hivemind_in, ran_on, ran_with, run_of,
+    run_on, run_through_a_shell, shell_on,
 };
 use crate::server::{
     ASKED_FOR_A_WORK, Reply, TestServer, told_a_pull_request_of, told_a_session_of,
@@ -42,15 +42,13 @@ fn command_after(words: &str, text: &str) -> String {
 fn program_in_a_folder_with_a_quote(around: &Path) -> PathBuf {
     let folder = around.join("it's here");
     fs::create_dir(&folder).unwrap();
-    let hivemind = folder.join("hivemind");
-    copy_a_program(Path::new(PROGRAM), &hivemind);
-    hivemind
+    copy_of_hivemind_in(&folder)
 }
 
 #[test]
 fn an_agent_with_arguments() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs(
+    let agent = TestAgent::that_starts_a_session_after(
         r#"printf '%s\n' "$@" | tell arguments; pwd -P | tell folder; cat | tell input"#,
     );
     let projects = TempDir::new().unwrap();
@@ -58,7 +56,8 @@ fn an_agent_with_arguments() {
         &[agent.program().to_str().unwrap(), "--in", "a $HOME b"],
         &server,
         projects.path(),
-    );
+    )
+    .whose_list_is(&agent.program_of_the_list());
 
     assert_eq!(ran_on(&computer).status, Some(0));
 
@@ -78,7 +77,8 @@ fn an_agent_that_is_found_by_its_name() {
     let server = TestServer::that_gives_w();
     let agent = TestAgent::that_starts_a_session();
     let projects = TempDir::new().unwrap();
-    let computer = computer_whose_agent_is(&["agent"], &server, projects.path());
+    let computer = computer_whose_agent_is(&["agent"], &server, projects.path())
+        .whose_list_is(Path::new("list"));
 
     let ran =
         ran_with(run_on(&computer).env("PATH", format!("{}:{PATH}", agent.folder().display())));
@@ -95,12 +95,11 @@ fn a_work_that_asks_something() {
 #[test]
 fn a_program_that_was_started_by_its_name() {
     let folder = TempDir::new().unwrap();
-    let hivemind = folder.path().join("hivemind");
-    copy_a_program(Path::new(PROGRAM), &hivemind);
+    let hivemind = copy_of_hivemind_in(folder.path());
 
     for start in ["hivemind", "./hivemind"] {
         let server = TestServer::that_gives_w();
-        let agent = TestAgent::that_runs(r#"printf '%s' "$1" | tell text"#);
+        let agent = TestAgent::that_starts_a_session_after(r#"printf '%s' "$1" | tell text"#);
         let computer = computer_of(&server, &agent);
 
         let ran = ran_with(
@@ -124,7 +123,7 @@ fn a_program_that_was_started_by_its_name() {
 #[test]
 fn the_command_of_the_text_is_run() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs(RUN_THE_COMMAND_OF_THE_TEXT);
+    let agent = TestAgent::that_starts_a_session_after(RUN_THE_COMMAND_OF_THE_TEXT);
     let computer = computer_of(&server, &agent);
     let around = TempDir::new().unwrap();
     let hivemind = program_in_a_folder_with_a_quote(around.path());
@@ -152,7 +151,7 @@ fn the_commands_of_the_steps_are_run() {
             Reply::taken(),
             Reply::taken(),
         ]);
-        let agent = TestAgent::that_runs(r#"printf '%s' "$1" | tell text"#);
+        let agent = TestAgent::that_starts_a_session_after(r#"printf '%s' "$1" | tell text"#);
         let computer = computer_of(&server, &agent);
         assert_eq!(ran_with(&mut run_of(&hivemind, &computer)).status, Some(0));
         let text = agent.told("text");

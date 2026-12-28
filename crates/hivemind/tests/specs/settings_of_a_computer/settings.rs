@@ -11,15 +11,27 @@ use crate::computer::Computer;
 use crate::runs::{PATH, computer_with, ran_on, ran_with, run_on};
 use crate::server::TestServer;
 
+const IS_THE_PROGRAM_OF_THE_LIST_TOO: &str = r#"
+case "$1" in
+  list | agents)
+    printf '%s\n' "$@" | tell arguments
+    exec "$here/list"
+    ;;
+esac"#;
+
 #[test]
 fn every_key() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs(r#"printf '%s' "$1" | tell first; pwd -P | tell folder"#);
+    let agent = TestAgent::that_starts_a_session_after(&format!(
+        "{IS_THE_PROGRAM_OF_THE_LIST_TOO}\n{}",
+        r#"printf '%s' "$1" | tell first; pwd -P | tell folder"#
+    ));
     let projects = TempDir::new().unwrap();
     let text = format!(
-        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"agent":[{:?},"--in"]}}"#,
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
         server.address(),
         projects.path(),
+        agent.program(),
         agent.program()
     );
     let computer = computer_with(&text);
@@ -30,6 +42,7 @@ fn every_key() {
     assert_eq!(requests.len(), 2);
     assert!(requests[0].line.starts_with("POST /hivemind/holds "));
     assert_eq!(agent.told("first"), "--in");
+    assert_eq!(agent.told("arguments"), "list\na $HOME b\n");
     assert_eq!(
         Path::new(agent.told("folder").trim_end()),
         fs::canonicalize(projects.path()).unwrap()
@@ -40,7 +53,10 @@ fn every_key() {
 #[test]
 fn no_agent_is_named() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs(r#"printf '%s' "$1" | tell first"#);
+    let agent = TestAgent::that_starts_a_session_after(&format!(
+        "{IS_THE_PROGRAM_OF_THE_LIST_TOO}\n{}",
+        r#"printf '%s' "$1" | tell first"#
+    ));
     fs::rename(agent.program(), agent.folder().join("claude")).unwrap();
     let computer = computer_with(&format!(
         r#"{{"server":"{}","folder":"/","take":true}}"#,
@@ -52,6 +68,7 @@ fn no_agent_is_named() {
 
     assert_eq!(ran.status, Some(0));
     assert_eq!(agent.told("first"), "--bg");
+    assert_eq!(agent.told("arguments"), "agents\n--json\n");
 }
 
 #[test]
@@ -77,6 +94,8 @@ fn a_value_of_another_form() {
         ("agent", "[]"),
         ("agent", r#""claude""#),
         ("agent", r#"["claude",1]"#),
+        ("sessions", "[]"),
+        ("sessions", r#""claude agents --json""#),
     ] {
         assert_refused_for(key, |server| {
             let taking = if key == "take" { "" } else { r#""take":true,"# };

@@ -32,6 +32,10 @@ const AGENT: Entry = Entry {
     key: "agent",
     form: "a list of texts with at least one, such as [\"claude\", \"--bg\"]",
 };
+const SESSIONS: Entry = Entry {
+    key: "sessions",
+    form: "a list of texts with at least one, such as [\"claude\", \"agents\", \"--json\"]",
+};
 
 #[derive(Debug)]
 pub enum Failure {
@@ -55,7 +59,7 @@ impl fmt::Display for Failure {
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
-                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\" and \"agent\".",
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"agent\" and \"sessions\".",
                 file.display()
             ),
             Self::MissingKey(file, entry) => write!(
@@ -77,8 +81,8 @@ impl fmt::Display for Failure {
 }
 
 #[derive(Debug)]
-pub struct Agent {
-    pub program: String,
+pub struct Program {
+    pub name: String,
     pub arguments: Vec<String>,
 }
 
@@ -87,7 +91,8 @@ pub struct Settings {
     pub server: Address,
     pub folder: PathBuf,
     pub take: bool,
-    pub agent: Agent,
+    pub agent: Program,
+    pub sessions: Program,
 }
 
 #[derive(Default, Deserialize)]
@@ -111,6 +116,8 @@ struct Written {
     take: Value<bool>,
     #[serde(default)]
     agent: Value<Vec<String>>,
+    #[serde(default)]
+    sessions: Value<Vec<String>>,
     #[serde(flatten)]
     others: BTreeMap<String, Value<()>>,
 }
@@ -145,18 +152,18 @@ fn full_path_in(text: &str) -> Option<PathBuf> {
     path.is_absolute().then(|| path.to_owned())
 }
 
-fn agent_in(words: Vec<String>) -> Option<Agent> {
+fn program_in(words: Vec<String>) -> Option<Program> {
     let mut words = words.into_iter();
-    words.next().map(|program| Agent {
-        program,
+    words.next().map(|name| Program {
+        name,
         arguments: words.collect(),
     })
 }
 
-fn agent_when_none_is_named() -> Agent {
-    Agent {
-        program: "claude".to_owned(),
-        arguments: vec!["--bg".to_owned()],
+fn claude_code_with(arguments: &[&str]) -> Program {
+    Program {
+        name: "claude".to_owned(),
+        arguments: arguments.iter().map(|word| (*word).to_owned()).collect(),
     }
 }
 
@@ -176,9 +183,14 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
         take: written.take.given(TAKE, file)?.unwrap_or(false),
         agent: written
             .agent
-            .narrowed(agent_in)
+            .narrowed(program_in)
             .given(AGENT, file)?
-            .unwrap_or_else(agent_when_none_is_named),
+            .unwrap_or_else(|| claude_code_with(&["--bg"])),
+        sessions: written
+            .sessions
+            .narrowed(program_in)
+            .given(SESSIONS, file)?
+            .unwrap_or_else(|| claude_code_with(&["agents", "--json"])),
     })
 }
 

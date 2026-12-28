@@ -80,8 +80,7 @@ fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
     opened.sync_all()
 }
 
-fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>> {
-    let start = Instant::now();
+fn opened_for_a_lock(file: &Path) -> io::Result<File> {
     let opened = OpenOptions::new()
         .write(true)
         .create(true)
@@ -89,6 +88,25 @@ fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>
         .mode(FILE_OF_THE_PERSON_ALONE)
         .open(file)?;
     opened.set_permissions(Permissions::from_mode(FILE_OF_THE_PERSON_ALONE))?;
+    Ok(opened)
+}
+
+fn is_locked(file: &Path) -> io::Result<bool> {
+    let opened = match File::open(file) {
+        Ok(opened) => opened,
+        Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(cause) => return Err(cause),
+    };
+    match opened.try_lock_shared() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(cause)) => Err(cause),
+    }
+}
+
+fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>> {
+    let start = Instant::now();
+    let opened = opened_for_a_lock(file)?;
     loop {
         let is_late = start.elapsed() >= longest_wait;
         match opened.try_lock() {
@@ -160,5 +178,18 @@ impl OwnFolder {
 
     pub fn lock_unless_held(&self, name: &str) -> Result<Option<File>, Failure> {
         self.lock_within(Duration::ZERO, name)
+    }
+
+    pub fn make_the_file_of_a_lock(&self, name: &str) -> Result<(), Failure> {
+        self.make()?;
+        let file = self.file(name);
+        opened_for_a_lock(&file)
+            .map(drop)
+            .map_err(|cause| Failure::NotLocked(file, cause))
+    }
+
+    pub fn holds_a_lock(&self, name: &str) -> Result<bool, Failure> {
+        let file = self.file(name);
+        is_locked(&file).map_err(|cause| Failure::NotLocked(file, cause))
     }
 }

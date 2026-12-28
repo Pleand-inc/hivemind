@@ -8,14 +8,17 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use hivemind::key;
+use hivemind::list_of_sessions::Session;
 use hivemind::own_folder::OwnFolder;
+use hivemind::process::Process;
 use hivemind::pull_request::PullRequest;
-use hivemind::record::{Record, State};
+use hivemind::record::{self, Record, State};
 use hivemind::requests::SessionStep;
 use hivemind::settings::{self, Settings};
 use hivemind::steps::Steps;
 use tempfile::TempDir;
 
+use crate::processes::{end_what_is_left_of, processes_with_the_file};
 use crate::work::id_of;
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_hivemind");
@@ -49,12 +52,17 @@ pub fn output_with(command: &mut Command, input: &[u8]) -> Output {
     started.wait_with_output().unwrap()
 }
 
+pub fn address_with(number: usize) -> String {
+    format!("https://code.example/ada/engine/pull/{number}")
+}
+
 fn record_after_the_start_of(work: &str, state: State) -> Record {
     Record {
         id: id_of(work),
         asks: "Move the button to the left".to_owned(),
         state,
         told: true,
+        session: None,
         steps: Steps::default(),
     }
 }
@@ -91,9 +99,27 @@ impl Computer {
             asks: asks.to_owned(),
             state: State::Starting,
             told: false,
+            session: None,
             steps: Steps::default(),
         };
         record.write(&self.own()).unwrap();
+    }
+
+    pub fn holds_a_session_of(&self, work: &str, process: Process) {
+        let record = Record {
+            session: Some(Session {
+                id: "7c5dcf5d".to_owned(),
+                process,
+            }),
+            ..record_after_the_start_of(work, State::Started)
+        };
+        record.write(&self.own()).unwrap();
+    }
+
+    pub fn record_of(&self, work: &str) -> Record {
+        record::of_the_work(&self.own(), id_of(work))
+            .unwrap()
+            .unwrap()
     }
 
     pub fn told_the_start_of(&self, work: &str, state: State) {
@@ -103,18 +129,30 @@ impl Computer {
     }
 
     pub fn kept_pull_requests_of(&self, work: &str, count: usize) {
-        let mut steps = Steps::default();
-        for number in 1..=count {
-            let address = format!("https://code.example/ada/engine/pull/{number}");
-            steps.keep(&SessionStep::PullRequestOpened {
-                address: PullRequest::try_from(address).unwrap(),
-            });
-        }
-        let record = Record {
-            steps,
-            ..record_after_the_start_of(work, State::Started)
-        };
+        self.told_the_start_of(work, State::Started);
+        self.keeps_pull_requests_of(work, count);
+    }
+
+    pub fn keeps_pull_requests_of(&self, work: &str, count: usize) {
+        self.change_the_record_of(work, |record| {
+            for number in 1..=count {
+                record.steps.keep(&SessionStep::PullRequestOpened {
+                    address: PullRequest::try_from(address_with(number)).unwrap(),
+                });
+            }
+        });
+    }
+
+    pub fn change_the_record_of(&self, work: &str, change: impl FnOnce(&mut Record)) {
+        let mut record = self.record_of(work);
+        change(&mut record);
         record.write(&self.own()).unwrap();
+    }
+
+    pub fn cannot_write_the_record_of(&self, work: &str) -> PathBuf {
+        let folder = self.record_file(work).with_extension("json.new");
+        fs::create_dir(&folder).unwrap();
+        folder
     }
 
     pub fn shown(&self, word: impl AsRef<OsStr>) -> Output {
@@ -173,5 +211,42 @@ impl Computer {
         settings::of_this_computer(&self.own())
             .unwrap_err()
             .to_string()
+    }
+
+    pub fn whose_list_is(self, program: &Path) -> Self {
+        self.replace_in_the_settings(
+            r#""take":true"#,
+            &format!(r#""take":true,"sessions":[{program:?}]"#),
+        );
+        self
+    }
+
+    pub fn folder_of_the_watchers(&self) -> PathBuf {
+        self.folder().join("sessions")
+    }
+
+    pub fn lock_of_the_watcher_of(&self, work: &str) -> PathBuf {
+        self.folder_of_the_watchers().join(format!("{work}.lock"))
+    }
+
+    pub fn watchers_of(&self, work: &str) -> Vec<String> {
+        processes_with_the_file(&self.lock_of_the_watcher_of(work))
+    }
+
+    pub fn watcher_of(&self, work: &str) -> String {
+        let mut watchers = self.watchers_of(work);
+        let watcher = watchers.pop().unwrap();
+        assert_eq!(watchers, [""; 0]);
+        watcher
+    }
+}
+
+impl Drop for Computer {
+    fn drop(&mut self) {
+        if let Ok(locks) = fs::read_dir(self.folder_of_the_watchers()) {
+            for lock in locks {
+                end_what_is_left_of(&processes_with_the_file(&lock.unwrap().path()));
+            }
+        }
     }
 }

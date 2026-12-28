@@ -108,6 +108,7 @@ pub enum End {
 #[serde(tag = "step", rename_all = "kebab-case")]
 pub enum SessionStep {
     PullRequestOpened { address: PullRequest },
+    SessionEnded,
     WorkCompleted,
     WorkFailed,
 }
@@ -162,7 +163,7 @@ impl SessionStep {
     #[must_use]
     pub const fn end(&self) -> Option<End> {
         match self {
-            Self::PullRequestOpened { .. } => None,
+            Self::PullRequestOpened { .. } | Self::SessionEnded => None,
             Self::WorkCompleted => Some(End::Completed),
             Self::WorkFailed => Some(End::Failed),
         }
@@ -174,6 +175,7 @@ impl SessionStep {
                 r#"{{"step":"pull-request-opened","address":"{}"}}"#,
                 address.text()
             ),
+            Self::SessionEnded => r#"{"step":"session-ended"}"#.to_owned(),
             Self::WorkCompleted => r#"{"step":"work-completed"}"#.to_owned(),
             Self::WorkFailed => r#"{"step":"work-failed"}"#.to_owned(),
         }
@@ -293,5 +295,10 @@ impl Server {
         } else {
             Err(Failure::AnotherStatus(status))
         }
+    }
+
+    pub fn send_a_heartbeat_of(&self, id: &Identifier) -> Result<(), Failure> {
+        self.answer_to(&format!("/works/{}/heartbeats", id.text()), "{}")
+            .map(drop)
     }
 }

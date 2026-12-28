@@ -67,7 +67,7 @@ fn the_server_is_still_away() {
 
         assert_eq!(ran.status, Some(1));
         assert_eq!(ran.output, "");
-        assert!(ran.errors().contains("the next run tells it"));
+        assert!(ran.errors().contains("hivemind tells it later"));
         assert_eq!(taken.agent.works_started(), [W]);
         assert_eq!(
             said_after_the_first_run(&taken.server.seen()),

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::identifier::Identifier;
+use crate::list_of_sessions::Session;
 use crate::own_folder::{self, OwnFolder};
 use crate::requests::{Reason, Step};
 use crate::steps::Steps;
@@ -72,7 +73,14 @@ pub struct Record {
     pub asks: String,
     pub state: State,
     pub told: bool,
+    pub session: Option<Session>,
     pub steps: Steps,
+}
+
+#[derive(Debug, Default)]
+pub struct AllRecords {
+    pub read: Vec<Record>,
+    pub unread: Vec<Failure>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -81,6 +89,8 @@ struct Written {
     asks: String,
     state: State,
     told: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session: Option<Session>,
     #[serde(default)]
     steps: Steps,
 }
@@ -111,6 +121,11 @@ impl Record {
                 false
             }
         }
+    }
+
+    #[must_use]
+    pub fn has_a_session_to_watch(&self) -> bool {
+        self.session.is_some() && !self.steps.hold_an_end_of_the_session()
     }
 
     #[must_use]
@@ -149,6 +164,7 @@ impl Record {
             asks: self.asks.clone(),
             state: self.state,
             told: self.told,
+            session: self.session.clone(),
             steps: self.steps.clone(),
         };
         let bytes = serde_json::to_vec(&written).map_err(Failure::NotPutIntoJson)?;
@@ -177,6 +193,7 @@ pub fn of_the_work(own: &OwnFolder, id: Identifier) -> Result<Option<Record>, Fa
         asks: written.asks,
         state: written.state,
         told: written.told,
+        session: written.session,
         steps: written.steps,
     }))
 }
@@ -200,12 +217,20 @@ fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {
     }
 }
 
-pub fn all(own: &OwnFolder) -> Result<Vec<Record>, Failure> {
+pub fn all(own: &OwnFolder) -> Result<AllRecords, Failure> {
     let works = own.folder(FOLDER);
-    names_in(works.path())
-        .map_err(|cause| Failure::NotRead(works.path().to_owned(), cause))?
+    let mut names =
+        names_in(works.path()).map_err(|cause| Failure::NotRead(works.path().to_owned(), cause))?;
+    names.sort_unstable();
+    let mut all = AllRecords::default();
+    for id in names
         .iter()
         .filter_map(|name| identifier_in(name.to_str()?))
-        .filter_map(|id| of_the_work(own, id).transpose())
-        .collect()
+    {
+        match of_the_work(own, id) {
+            Ok(record) => all.read.extend(record),
+            Err(cause) => all.unread.push(cause),
+        }
+    }
+    Ok(all)
 }

@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
 use crate::computer::{Computer, PROGRAM};
-use crate::processes::{kill, sockets_of};
-use crate::runs::{computer_of, run_on, start, work_command_on};
+use crate::processes::{is_running, kill, sockets_of};
+use crate::runs::{computer_of, ran_on, run_on, start, work_command_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
 use crate::session::{Session, assert_waits_without_a_socket};
 use crate::work::W;
@@ -73,6 +73,19 @@ fn a_run_that_waits_for_its_agent_does_not_listen() {
     kill(&process);
     run.ended();
     assert!(!sockets.contains("LISTEN"), "{sockets}");
+}
+
+#[test]
+fn a_watcher_that_waits_for_its_next_look_does_not_listen() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
+    ran_on(&computer);
+
+    let watcher = computer.watcher_of(W);
+
+    assert_eq!(sockets_of(&watcher), "");
+    assert!(is_running(&watcher));
 }
 
 #[test]

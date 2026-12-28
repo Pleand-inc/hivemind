@@ -11,7 +11,7 @@ use crate::work::{ANOTHER_WORK, W};
 #[test]
 fn two_runs_at_once() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs("echo yes | tell started\nsleep 5");
+    let agent = TestAgent::that_starts_a_session_after("echo yes | tell started\nsleep 5");
     let computer = computer_of(&server, &agent);
     let mut first = start(&mut run_on(&computer));
     agent.told("started");

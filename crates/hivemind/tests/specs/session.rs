@@ -10,14 +10,16 @@ use crate::agent::TestAgent;
 use crate::computer::Computer;
 use crate::processes::sockets_of;
 use crate::runs::{Ran, Started, computer_of, ran_on, start, work_command_on};
-use crate::server::{Reply, TestServer, told_a_pull_request_of, told_as_completed, told_as_failed};
+use crate::server::{
+    Replies, Reply, TestServer, told_a_pull_request_of, told_as_completed, told_as_failed,
+};
 use crate::work::W;
 
 pub const P: &str = "https://code.example/ada/engine/pull/12";
 pub const ANOTHER_ADDRESS: &str = "https://code.example/ada/notes/pull/12";
 pub const TELLS_LATER: [&str; 3] = [
     "is kept",
-    "The next command for this work or the next run of hivemind work take tells it",
+    "hivemind tells it later",
     "need not be run again",
 ];
 pub const STEPS_IN_70_SECONDS: usize = 14;
@@ -46,7 +48,14 @@ pub fn answered_with(statuses: &[u16]) -> Vec<Reply> {
 
 impl Session {
     pub fn not_started_yet_with(replies: Vec<Reply>) -> Self {
-        let server = TestServer::with(replies);
+        Self::not_started_yet_and_answered_with(Replies {
+            to_heartbeats: Vec::new(),
+            to_others: replies,
+        })
+    }
+
+    pub fn not_started_yet_and_answered_with(replies: Replies) -> Self {
+        let server = TestServer::that_answers(replies);
         let agent = TestAgent::that_starts_a_session();
         let computer = computer_of(&server, &agent);
         Self {

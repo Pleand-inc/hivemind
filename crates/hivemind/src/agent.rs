@@ -1,7 +1,7 @@
 use std::env;
 use std::ffi::OsString;
 use std::fmt;
-use std::io;
+use std::io::{self, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -9,15 +9,23 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::identifier::Identifier;
+use crate::list_of_sessions::{self, Session, listed_by, the_one_named_in};
+use crate::program::{OutputWithoutAName, end_before};
 use crate::requests::Reason;
-use crate::settings::Agent;
+use crate::settings::Program;
 
 const LONGEST_START: Duration = Duration::from_secs(30);
-const PAUSE_BETWEEN_LOOKS: Duration = Duration::from_millis(20);
+const PAUSE_BETWEEN_QUESTIONS: Duration = Duration::from_millis(500);
+
+pub struct Answer {
+    printed: String,
+    deadline: Instant,
+}
 
 #[derive(Debug)]
 pub enum Failure {
     OwnPathNotKnown(io::Error),
+    NoPlaceForTheOutput(io::Error),
     NotStarted {
         program: String,
         folder: PathBuf,
@@ -26,15 +34,25 @@ pub enum Failure {
     Failed(ExitStatus),
     EndNotKnown(io::Error),
     DidNotEnd,
+    OutputNotRead(io::Error),
+    SessionNotFound {
+        list: String,
+        cause: Option<list_of_sessions::Failure>,
+    },
 }
 
 impl Failure {
     #[must_use]
     pub const fn reason(&self) -> Reason {
         match self {
-            Self::OwnPathNotKnown(_) | Self::NotStarted { .. } => Reason::AgentNotStarted,
+            Self::OwnPathNotKnown(_) | Self::NoPlaceForTheOutput(_) | Self::NotStarted { .. } => {
+                Reason::AgentNotStarted
+            }
             Self::Failed(_) => Reason::AgentFailed,
-            Self::EndNotKnown(_) | Self::DidNotEnd => Reason::OutcomeUnknown,
+            Self::EndNotKnown(_)
+            | Self::DidNotEnd
+            | Self::OutputNotRead(_)
+            | Self::SessionNotFound { .. } => Reason::OutcomeUnknown,
         }
     }
 }
@@ -65,6 +83,24 @@ impl fmt::Display for Failure {
                 "The agent did not end within {} seconds and was ended. A session may run.",
                 LONGEST_START.as_secs()
             ),
+            Self::NoPlaceForTheOutput(cause) => write!(
+                formatter,
+                "The agent was not started, because there was no place for its output: {cause}"
+            ),
+            Self::OutputNotRead(cause) => write!(
+                formatter,
+                "What the agent printed could not be read, and a session may run: {cause}"
+            ),
+            Self::SessionNotFound { list, cause } => {
+                write!(
+                    formatter,
+                    "No session was found in the list that {list:?} prints within {} seconds after the start of the agent. A session may run.",
+                    LONGEST_START.as_secs()
+                )?;
+                cause
+                    .as_ref()
+                    .map_or(Ok(()), |cause| write!(formatter, " {cause}"))
+            }
         }
     }
 }
@@ -103,43 +139,77 @@ pub fn text_of_the_start(hivemind: &Path, id: &Identifier) -> OsString {
     text
 }
 
-fn end_of(agent: &mut Child) -> Result<ExitStatus, Failure> {
-    let start = Instant::now();
-    loop {
-        let is_late = start.elapsed() >= LONGEST_START;
-        if let Some(status) = agent.try_wait().map_err(Failure::EndNotKnown)? {
-            return Ok(status);
-        }
-        if is_late {
-            agent
-                .kill()
-                .and_then(|()| agent.wait())
-                .map_err(Failure::EndNotKnown)?;
-            return Err(Failure::DidNotEnd);
-        }
-        thread::sleep(PAUSE_BETWEEN_LOOKS);
+fn end_of(agent: &mut Child, deadline: Instant) -> Result<ExitStatus, Failure> {
+    if let Some(status) = end_before(deadline, agent).map_err(Failure::EndNotKnown)? {
+        return Ok(status);
+    }
+    agent
+        .kill()
+        .and_then(|()| agent.wait())
+        .map_err(Failure::EndNotKnown)?;
+    Err(Failure::DidNotEnd)
+}
+
+fn show_to_whoever_reads_the_standard_error(printed: &[u8]) {
+    match io::stderr().write_all(printed) {
+        Ok(()) | Err(_) => {}
     }
 }
 
-pub fn start(agent: &Agent, folder: &Path, id: &Identifier) -> Result<(), Failure> {
+pub fn start(agent: &Program, folder: &Path, id: &Identifier) -> Result<Answer, Failure> {
     let hivemind = env::current_exe().map_err(Failure::OwnPathNotKnown)?;
-    let mut started = Command::new(&agent.program)
+    let output = OutputWithoutAName::new().map_err(Failure::NoPlaceForTheOutput)?;
+    let deadline = Instant::now() + LONGEST_START;
+    let mut started = Command::new(&agent.name)
         .args(&agent.arguments)
         .arg(text_of_the_start(&hivemind, id))
         .current_dir(folder)
         .stdin(Stdio::null())
-        .stdout(io::stderr())
+        .stdout(
+            output
+                .for_a_program()
+                .map_err(Failure::NoPlaceForTheOutput)?,
+        )
         .stderr(Stdio::inherit())
         .spawn()
         .map_err(|cause| Failure::NotStarted {
-            program: agent.program.clone(),
+            program: agent.name.clone(),
             folder: folder.to_owned(),
             cause,
         })?;
-    let status = end_of(&mut started)?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(Failure::Failed(status))
+    let end = end_of(&mut started, deadline);
+    let printed = output.written_until_now();
+    if let Ok(printed) = &printed {
+        show_to_whoever_reads_the_standard_error(printed);
+    }
+    let status = end?;
+    if !status.success() {
+        return Err(Failure::Failed(status));
+    }
+    let printed = printed.map_err(Failure::OutputNotRead)?;
+    Ok(Answer {
+        printed: String::from_utf8_lossy(&printed).into_owned(),
+        deadline,
+    })
+}
+
+impl Answer {
+    pub fn session_in(&self, list: &Program) -> Result<Session, Failure> {
+        let mut cause = None;
+        while Instant::now() < self.deadline {
+            match listed_by(list, self.deadline)
+                .map(|sessions| the_one_named_in(&self.printed, sessions))
+            {
+                Ok(Some(session)) => return Ok(session),
+                Ok(None) => cause = None,
+                Err(failure) => cause = Some(failure),
+            }
+            let left = self.deadline.saturating_duration_since(Instant::now());
+            thread::sleep(PAUSE_BETWEEN_QUESTIONS.min(left));
+        }
+        Err(Failure::SessionNotFound {
+            list: list.name.clone(),
+            cause,
+        })
     }
 }

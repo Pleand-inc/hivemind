@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::open_files::texts_under;
 use crate::agent::TestAgent;
 use crate::processes::{is_running, kill, wait_until};
 use crate::runs::{computer_of, ran_on, run_on, start};
@@ -10,28 +11,53 @@ use crate::work::W;
 
 const WRITES_5_SECONDS_AFTER_THE_RUN: &str = "
 run=$PPID
-(while kill -0 $run 2>/dev/null; do sleep 0.1; done; sleep 5; echo 'still here'; echo yes | tell written) &
-exit 0";
+(
+  while kill -0 $run 2>/dev/null; do sleep 0.1; done
+  sleep 5
+  echo 'still here' >&2
+  echo 'and here'
+  echo $? | tell written
+) &";
+const WRITES_4_MIB: &str = "head -c 4194304 /dev/zero | tr '\\0' a\necho";
+
+#[test]
+fn an_agent_that_writes_much() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session_after(WRITES_4_MIB);
+
+    let ran = ran_on(&computer_of(&server, &agent));
+
+    assert_eq!(ran.status, Some(0));
+    assert_eq!(ran.errors().len(), 4_194_304 + "\nsession 7c5dcf5d\n".len());
+    assert_eq!(
+        server.seen().said(),
+        [ASKED_FOR_A_WORK, &told_a_session_of(W)]
+    );
+}
 
 #[test]
 fn what_the_agent_left_behind_writes_later() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs(WRITES_5_SECONDS_AFTER_THE_RUN);
+    let agent = TestAgent::that_starts_a_session_after(WRITES_5_SECONDS_AFTER_THE_RUN);
+    let computer = computer_of(&server, &agent);
 
-    let ran = ran_on(&computer_of(&server, &agent));
+    let ran = ran_on(&computer);
     assert_eq!(ran.status, Some(0));
-    assert_eq!(ran.errors(), "");
+    assert_eq!(ran.errors(), "session 7c5dcf5d\n");
 
-    assert_eq!(agent.told("written"), "yes\n");
-    assert_eq!(ran.errors(), "still here\n");
+    assert_eq!(agent.told("written"), "0\n");
+    assert_eq!(ran.errors(), "session 7c5dcf5d\nstill here\n");
+    assert!(
+        !texts_under(&computer.folder())
+            .concat()
+            .contains("and here")
+    );
 }
 
 #[test]
 fn the_agent_leaves_a_session_behind() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs(
-        "echo 'session 7c1f'\nsleep 60 &\necho $! | tell process\necho 'no login' >&2\nexit 0",
-    );
+    let agent = TestAgent::that_starts_a_session_after("sleep 60 &\necho $! | tell process");
     let computer = computer_of(&server, &agent);
 
     let start_of_the_run = Instant::now();
@@ -47,8 +73,8 @@ fn the_agent_leaves_a_session_behind() {
     assert!(gone < Duration::from_secs(5), "{gone:?}");
     assert!(still_runs);
     assert_eq!(ran.status, Some(0));
-    assert_eq!(ran.errors(), "session 7c1f\nno login\n");
-    assert!(!ran.output.contains("session 7c1f"));
+    assert_eq!(ran.errors(), "session 7c5dcf5d\n");
+    assert!(!ran.output.contains("session 7c5dcf5d"));
 }
 
 #[test]
