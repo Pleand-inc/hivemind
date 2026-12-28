@@ -76,7 +76,7 @@ pnpm run format:check
 pnpm run specs:check
 pnpm run comments:check
 for model in models/taking.qnt models/telling.qnt models/watching.qnt; do
-  code-checks/node_modules/.bin/quint test "$model" --main asBuilt
+  code-checks/node_modules/.bin/quint test "$model" --main asBuilt --backend typescript
   code-checks/node_modules/.bin/quint verify "$model" --main asBuilt --backend tlc --invariant safe
 done
 ```

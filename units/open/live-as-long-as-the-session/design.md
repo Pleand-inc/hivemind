@@ -194,7 +194,7 @@ The watcher holds a lock on `~/.hivemind/sessions/<identifier>.lock` for as long
 
 Reason: the lock is gone with the process, however it ended. A second watcher would double the heartbeats, and in the same second it could keep the end twice.
 
-`hivemind session list` and a run look whether the lock is held by taking it shared for a moment, and the watcher holds it for itself alone. Reason: two that look at the same time do not take each other for a watcher. With a lock that each took for itself alone, a run that looked beside `hivemind session list` left a session unwatched. The second of patience is for these looks. `hivemind session list` makes no file: a lock without a file is held by nobody.
+`hivemind session list` and a run look whether the lock is held by taking it shared for a moment, and the watcher holds it for itself alone. Reason: two that look at the same time do not take each other for a watcher. If each took it for itself alone, a run that looks beside `hivemind session list` would take that look for a watcher and leave the session unwatched. The second of patience is for these looks. `hivemind session list` makes no file: a lock without a file is held by nobody.
 
 Rejected: the number of the watcher in the record. It would have to be compared with the moment of its beginning, and the record would be written for something that is no part of the work.
 
