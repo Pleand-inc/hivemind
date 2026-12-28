@@ -94,6 +94,7 @@ jobs:
       QUINT: code-checks/node_modules/.bin/quint
       TAKING: models/taking.qnt
       TELLING: models/telling.qnt
+      WATCHING: models/watching.qnt
     steps:
       - *checkout
       - *pnpm
@@ -109,15 +110,16 @@ jobs:
           makes_its_runs() {
             "$QUINT" typecheck "$1"
             for module in "${@:2}"; do
-              "$QUINT" test "$1" --main "$module"
+              "$QUINT" test "$1" --main "$module" --backend typescript
             done
           }
           makes_its_runs "$TAKING" asBuilt startsBeforeTheRecord looksForNoRecord leavesNoTimeForAStart tellsAnUnknownStartAsFailed
           makes_its_runs "$TELLING" asBuilt sendsAnyStepThatWaits sendsBeforeTheStepIsKept takesNoTurns
+          makes_its_runs "$WATCHING" asBuilt looksOnce readsBeforeItsTurn writesTheProcessAtAnyTime locksNoSession countsNoTries startsNoWatcherAgain
       - name: Search each state of each model
         timeout-minutes: 10
         run: |
-          for model in "$TAKING" "$TELLING"; do
+          for model in "$TAKING" "$TELLING" "$WATCHING"; do
             "$QUINT" verify "$model" --main asBuilt --backend tlc --invariant safe | tee "$RUNNER_TEMP/said"
             grep -F '0 states left on queue' "$RUNNER_TEMP/said"
           done
@@ -140,3 +142,9 @@ jobs:
           breaks "$TELLING" sendsAnyStepThatWaits hearsInOrder
           breaks "$TELLING" sendsBeforeTheStepIsKept endsOnce
           breaks "$TELLING" takesNoTurns losesNoStep
+          breaks "$WATCHING" looksOnce endsOnlyWhatIsGone
+          breaks "$WATCHING" readsBeforeItsTurn saysNothingAfterTheEnd
+          breaks "$WATCHING" writesTheProcessAtAnyTime namesTheLastProcess
+          breaks "$WATCHING" locksNoSession isWatchedOnce
+          breaks "$WATCHING" countsNoTries outlivesNoSession
+          breaks "$WATCHING" startsNoWatcherAgain leavesNoSessionBehind
