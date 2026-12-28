@@ -202,7 +202,11 @@ Rejected: a file whose existence is the lock. It stays after a kill.
 
 Reason: a person may run a server with a certificate of their own organization, which their system knows. A server that is written and tried on the same computer needs no certificate, and the key does not leave the computer then.
 
-Redirects are not followed, because the key would go to an address that nobody set. No proxy of the environment is used.
+Redirects are not followed, because the work would go to an address that nobody set, and with it, depending on the client, the key.
+
+No proxy of the environment is used. Reason: `ureq` hands a request over `http` to such a proxy with all its headers, also one to `localhost`, so the key would leave the computer without encryption.
+
+Cost: a computer that reaches the internet only through a proxy cannot reach its server.
 
 ### Three commands, with the object first
 
@@ -270,7 +274,24 @@ After 30 seconds the run ends the process of the agent and leaves alone what tha
 - `crates/hivemind-rules`: the function that is proven. It depends on nothing, as cargo-anneal asks.
 - `crates/hivemind`: the program. It uses `clap` for the command line, `serde` and `serde_json` for JSON, `http` for the form of an address, and `ureq` with rustls and the verifier of the platform for HTTPS. The commands are described to `clap` by calls and not by its derive macros, whose code turns lints off that the lint of Rust forbids to turn off. `ureq` takes its addresses in the types of `http`, so what the settings take is read by the same parser as what is sent.
 
-`ureq` is pinned to its minor version, because 3.6 changed the provider of the cryptography against 3.5. Which of the two is taken is settled at the build.
+`ureq` is pinned to the minor version 3.6 (`~3.6.1`), because a minor version may change the provider of the cryptography: 3.5 takes `ring` and 3.6 takes `aws-lc-rs`. 3.6 is taken, because rustls marks its provider of `ring` as deprecated. Cost: the build needs a compiler of C. It needed no CMake on macOS with Apple silicon.
+
+### What `ureq` is told
+
+`ureq` does each of these otherwise when it is told nothing.
+
+| Setting | Why |
+| --- | --- |
+| 10 seconds for the whole request, from the lookup of the name to the last byte that is read | It has no limit of its own |
+| No redirect | It follows 10, and ends with an error of its own at a 307 or 308 of a `POST` |
+| No proxy | It takes one from the environment, also for `127.0.0.1` |
+| A status of 4xx or 5xx is an answer | It is an error otherwise, and 404 and 409 mean something for a step |
+| The verifier of the platform, as the feature `platform-verifier` and as a setting | It trusts roots of its own otherwise, and with the setting alone it panics |
+| At most 1,000,000 bytes of a body | Its own limit is 10 MB |
+
+The default feature `gzip` is off, so no answer grows when it is unpacked, and the limit counts the bytes that arrive. `http` takes any text as a port and `ureq` then connects to the port of the scheme, so the settings refuse a port that is no number up to 65535. The header `User-Agent` names `ureq` and its version.
+
+An answer is read into types with a flattened rest. Without it `serde` takes a list in the place of an object, and `{"work":["…","session",300,"…"]}` would be a work.
 
 ### The two clocks
 
@@ -323,7 +344,10 @@ What the proof leaves out: that the program hands the right readings of the cloc
 - The workflows are `.github/workflows/checks.yml` and `.github/workflows/proofs.yml`. Runners of GitHub cost nothing for a public repository.
 - The model and the proof are steps of a workflow and not tests of cargo, so that `cargo test` needs neither Quint nor Java nor the toolchain of cargo-anneal, which runs on Linux with x86-64 alone.
 - The tests start the built program with a `HOME` of their own, a server on `127.0.0.1` and an agent that is a program of the test. No test starts Claude Code.
-- The scenario "A certificate that the system trusts" runs on Linux alone, where the verifier takes the authorities from `SSL_CERT_FILE`. On macOS the test would have to change the keychain of the person.
+- The scenarios "A certificate that the system trusts" and "A certificate of another host" run on Linux alone, where the verifier takes the authorities from `SSL_CERT_FILE`. On macOS the test would have to change the keychain of the person.
+- A connection that is never taken is a full queue of a listener on Linux. macOS resets such a connection on the loopback interface, so the test asks `127.0.0.2` there, which no interface holds and which stays silent.
+- The scenarios on the 10 seconds let a tenth of a second pass, because a timer of the system was seen to end a wait half a millisecond early.
+- The sockets of a process are read with `lsof`.
 - The scenarios with a reading of the clocks call the function that decides with the readings, and "The answer came late" and "The hold is too short" run the program.
 
 ## The questions of the design levels
@@ -352,7 +376,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 ## Not verified
 
-`hivemind key set` and the reading of the settings and of the key were run by their tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
+`hivemind key set`, the reading of the settings and of the key, and the two requests were run by their tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
 
 | What is not known | What shows it |
 | --- | --- |
@@ -361,13 +385,19 @@ This unit touches the levels code and architecture. The lines that the commands 
 | Whether a session does what the text of the start says: reads the work with the command, and does not merge | A few sessions with small works in a repository of a trial |
 | Whether a session in `auto` may run `hivemind work show` without a question | The same sessions |
 | `claude --bg` on Linux | A run on Linux |
+| Whether the two scenarios on certificates that run on Linux alone hold, and the test of a full queue there | The first run of the workflow |
+| Whether the 10 seconds also end a lookup of a name that gets no answer. The code of `ureq` was read for it, and no test makes such a lookup | A run with a name server that does not answer |
 | How long the search of the model takes | The first run of the workflow |
 
 ## Scenario review
 
-One run searched the 39 requirements and 76 scenarios of the four deltas. It returned 156 clauses, 64 of them not shown or shown in part, and 6 behaviors. The deltas hold 40 requirements and 97 scenarios now.
+One run searched the 39 requirements and 76 scenarios of the four deltas. It returned 156 clauses, 64 of them not shown or shown in part, and 6 behaviors. The deltas held 40 requirements and 97 scenarios after it.
+
+A second run searched the two requirements of `requests-to-the-server` that the build of the requests added or reworded: "The computer uses no proxy of its environment" and "The computer gives a request up after 10 seconds". It returned 5 clauses, 3 of them shown in part, and 2 behaviors. The deltas hold 41 requirements and 99 scenarios now.
 
 Ended: 2026-12-28T14:34:46Z
+
+Ended: 2026-12-28T15:14:01Z
 
 Cut:
 
@@ -376,6 +406,8 @@ Cut:
 - `requests-to-the-server`, "A certificate that the system trusts": written. Only the refusal of a certificate had a scenario.
 - `requests-to-the-server`, the reason `agent-not-found`: reworded to `agent-not-started`, because a program that is there and may not be run has the same reason.
 - `taking-work`, "A session is started only while 30 seconds of the hold are left": reworded. It says that a second that has begun counts as a whole one, which the edge of the hold rests on.
+- `requests-to-the-server`, "The computer uses no proxy of its environment": written, with its scenario. The design said it, and no requirement did.
+- `requests-to-the-server`, "The computer gives a request up after 10 seconds": reworded. It asked for the whole answer to a step, of which the computer reads the status alone. "The body of an answer does not come" was written for it.
 
 Added:
 
@@ -411,11 +443,16 @@ Added:
 | What a key is made of, and the key that stays after a terminal and after an argument | | "An input that is no key", "A terminal", "A key as an argument" |
 | An input with a mistake is printed in the error | `hivemind key set` does not repeat the input | "A key with a mistake in it" |
 | A umask that takes rights from the person, and a run that writes into an open folder | | "A computer without the folder", "A folder that the person made" |
+| A proxy at the request of a step, a proxy named in lower case, and one for an address with `http` | | "A proxy in the environment" |
+| A body that comes slowly after its headers | | "The body of an answer does not come" |
+| A step that is sent twice in one run after it failed | After a request that failed, the computer does not try it a second time in the same run | "The server fails at once" |
+| A lookup of the name or a handshake of TLS that lasts without a limit | The 10 seconds begin before the computer looks up the name of the server and connects to it | "The server takes no connection", for the handshake |
 
 Asked:
 
 - The server gives a work once more with another text: decided in "The text of a work stays as it was when the computer took it". "The text was changed on the web" shows it.
 - A character that changes the direction of writing: decided in "A character that changes the direction of writing is printed as it is". The scenario "A character that changes the direction of writing" shows it.
+- Whether the agent gets the variables of the environment that name a proxy: open. The requests are built so that they change no variable.
 
 Dropped:
 
@@ -423,9 +460,10 @@ Dropped:
 - `~/.hivemind/settings.json` with another key, without `server`, without `folder` and without `take`: "A key that does not exist", "A key that is missing" and "The taking was never turned on" show them.
 - A record that is on the disk and not only in memory when the computer loses its power: no test of this repository can take the power away. It is read at the verification of the unit: the code calls `sync_all` on the record and on its folder before it starts the agent.
 - The processes that the agent started go on after the run ended the agent: the sentence "The computer does not know how the start ended, and a session may run" allows it.
+- A lookup of the name that gets no answer has no scenario, because a test would need a name server of its own in the settings of the system. The section "Not verified" holds it.
 
 Not searched: the scenarios and the sentences that this review added.
 
 ## Domains read
 
-`rust`, `cargo-anneal`, `quint`, `command-line-interfaces`, `claude-code`, `distributed-architecture`, `postgres` (queues), `launchd-agents` (the overview and the environment), `wsl` (the overview and the starting of a program), `macos-keychain`, `configuration-languages` and `url-design` of the notes of the team that are kept outside this repository, and their design levels. They hold nothing on the starting of background sessions by Claude Code, on HTTPS clients in Rust or on GitHub Actions.
+`rust`, `cargo-anneal`, `quint`, `command-line-interfaces`, `claude-code`, `distributed-architecture`, `postgres` (queues), `launchd-agents` (the overview and the environment), `wsl` (the overview and the starting of a program), `macos-keychain`, `configuration-languages`, `url-design` and, before the requests were built, `https-clients-in-rust` of the notes of the team that are kept outside this repository, and their design levels. They hold nothing on the starting of background sessions by Claude Code or on GitHub Actions.

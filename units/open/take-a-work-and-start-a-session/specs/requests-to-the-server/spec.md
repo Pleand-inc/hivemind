@@ -30,6 +30,15 @@ The computer sends each request to the address that its settings hold, followed 
 - **WHEN** the address is `https://work.example`, and in another run `https://work.example/`, and the computer takes W and tells a step of it
 - **THEN** the server gets the requests at `/holds` and at `/works/0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11/steps` each time
 
+### Requirement: The computer uses no proxy of its environment
+
+The computer connects to the server itself, whatever proxy the variables of its environment name.
+
+#### Scenario: A proxy in the environment
+
+- **WHEN** one of `ALL_PROXY`, `HTTPS_PROXY`, `HTTP_PROXY`, `all_proxy`, `https_proxy` and `http_proxy` names the address of a second server, each in a run of its own and each with an address of the settings that starts with `http://` and with one that starts with `https://`, and the computer takes W and tells a step of it
+- **THEN** the computer connects to the server for each request, and the second server gets nothing
+
 ### Requirement: Each request carries the key of the computer
 
 Each request has the header `Authorization: Bearer <key>`, a body in JSON and the header `Content-Type: application/json`. The key stands in no other part of the request.
@@ -201,26 +210,31 @@ An answer with a status from 300 to 399 is one of another status. The computer s
 
 #### Scenario: A redirect of a step
 
-- **WHEN** the server answers the step of W with 307 and the address of a second server
+- **WHEN** the server answers the step of W with 302, and in another run with 307, and the address of a second server
 - **THEN** the second server gets no request
 
 ### Requirement: The computer gives a request up after 10 seconds
 
-A request whose answer has not arrived whole within 10 seconds has no answer. The computer sends it once in a run.
+A request whose answer has not arrived within 10 seconds has no answer. The 10 seconds begin before the computer looks up the name of the server and connects to it. The answer to `POST /holds` has arrived when it is whole, and the answer to a step when its status and its headers are there. After a request that failed, the computer does not try it a second time in the same run.
 
 #### Scenario: The server does not answer
 
 - **WHEN** the server gets `POST /holds`, and in another run the step of W, and sends nothing, and in one more run of each sends one byte of the answer in each second
-- **THEN** the computer gives the request up between 10 and 12 seconds after it sent it, and the server gets it once in each run
+- **THEN** the computer gives the request up between 9.9 and 12 seconds after it began it, and the server gets it once in each run
+
+#### Scenario: The body of an answer does not come
+
+- **WHEN** the server answers `POST /holds`, and in another run the step of W, with the status 200, the header `Content-Length: 100` and no body, and keeps the connection open, and in a third run answers `POST /holds` in that way and sends one byte of the body in each second
+- **THEN** the computer gives `POST /holds` up between 9.9 and 12 seconds after it began it and starts no session, and the server has the step, of which it gets no second one when the computer runs again
 
 #### Scenario: The server takes no connection
 
-- **WHEN** nothing listens at the address, and in another run the connection is never taken
+- **WHEN** nothing listens at the address, in another run the connection is never taken, and in a third it is taken and the server never answers the handshake of TLS
 - **THEN** the run ends within 12 seconds, and the computer starts no session
 
 #### Scenario: The server fails at once
 
-- **WHEN** the server answers `POST /holds` with 500, and in another run closes the connection without an answer
+- **WHEN** the server answers `POST /holds`, and in another run the step of W, with 500, and in one more run of each closes the connection without an answer
 - **THEN** the server gets the request once in each run
 
 ### Requirement: The computer speaks only to a server whose certificate its system trusts
