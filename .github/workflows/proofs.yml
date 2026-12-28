@@ -56,7 +56,7 @@ jobs:
             ~/.cache/anneal
           key: cargo-anneal-with-its-toolchain-${{ env.ANNEAL_RELEASE }}
       - id: proof
-        name: Prove the function
+        name: Prove the functions
         run: |
           said="$RUNNER_TEMP/said/proof"
           mkdir -p "$RUNNER_TEMP/said"
@@ -68,35 +68,38 @@ jobs:
           echo "The proof ended with $status after $((SECONDS - started)) s"
           if [ "$status" -ne 0 ]; then
             for file in capture/Captured.lean generated/Expected.lean; do
-              echo "::group::$file, its first 300 lines and 300 characters of each"
+              echo "::group::$file, its first 600 lines and 300 characters of each"
               if [ -f "$said/$file" ]; then
-                head -n 300 "$said/$file" | cut -c1-300
+                head -n 600 "$said/$file" | cut -c1-300
               fi
               echo "::endgroup::"
             done
             exit "$status"
           fi
-      - name: Refuse a copy that does not look at the time of the day
+      - name: Refuse a copy of each function that breaks its rule
         run: |
-          said="$RUNNER_TEMP/said/copy"
-          copy="$RUNNER_TEMP/copy"
-          comparison=' && gone_by_the_day <= latest'
           source=$(<"$UNIT/src/lib.rs")
-          if [ "$(grep -cF -- "$comparison" "$UNIT/src/lib.rs")" != 1 ]; then
-            echo "::error::The function does not hold once:$comparison"
-            exit 1
-          fi
-          cp -R "$UNIT" "$copy"
-          printf '%s\n' "${source/"$comparison"/}" > "$copy/src/lib.rs"
-          diff "$UNIT/src/lib.rs" "$copy/src/lib.rs" || true
-          status=0
-          cargo anneal verify --request "$copy/proof/request.json" --verbose \
-            --artifacts "$said" 2>&1 | tee "$said.log" || status=$?
-          echo "The copy ended with $status"
-          if [ "$status" -eq 0 ] || ! grep -qF 'Proof.lean' "$said.log"; then
-            echo "::error::cargo anneal verify did not refuse the copy in Proof.lean"
-            exit 1
-          fi
+          refuses() {
+            local said="$RUNNER_TEMP/said/$1" copy="$RUNNER_TEMP/$1" status=0
+            if [ "$(grep -cF -- "$2" "$UNIT/src/lib.rs")" != 1 ]; then
+              echo "::error title=$1::The functions do not hold once: $2"
+              return 1
+            fi
+            cp -R "$UNIT" "$copy"
+            printf '%s\n' "${source/"$2"/"$3"}" > "$copy/src/lib.rs"
+            diff "$UNIT/src/lib.rs" "$copy/src/lib.rs" || true
+            cargo anneal verify --request "$copy/proof/request.json" --verbose \
+              --artifacts "$said" 2>&1 | tee "$said.log" || status=$?
+            echo "The copy $1 ended with $status"
+            if [ "$status" -eq 0 ] || ! grep -qF 'Proof.lean' "$said.log"; then
+              echo "::error title=$1::cargo anneal verify did not refuse the copy in Proof.lean"
+              return 1
+            fi
+          }
+          refuses starts-late-by-the-day ' && gone_by_the_day <= latest' ''
+          refuses sends-no-heartbeat-by-the-day ' || gone_by_the_day >= from_one_heartbeat_to_the_next' ''
+          refuses ends-after-one-look 'looks_without_it < 3' 'looks_without_it < 1'
+          refuses takes-another-process-for-it ' && began_then == began_now' ''
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

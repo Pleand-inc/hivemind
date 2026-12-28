@@ -10,33 +10,30 @@ pub fn is_time_for_a_start(held: u64, gone: u64, gone_by_the_day: u64) -> bool {
     gone <= latest && gone_by_the_day <= latest
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Act {
-    Wait,
-    SendAHeartbeat,
-    TellTheEnd,
-    End,
-}
+pub const WAIT: u8 = 0;
+pub const SEND_A_HEARTBEAT: u8 = 1;
+pub const TELL_THE_END: u8 = 2;
+pub const END: u8 = 3;
 
 #[must_use]
-pub fn act_beside_the_process(gone: u64, gone_by_the_day: u64) -> Act {
+pub fn act_beside_the_process(gone: u64, gone_by_the_day: u64) -> u8 {
     let from_one_heartbeat_to_the_next = 60;
     if gone >= from_one_heartbeat_to_the_next || gone_by_the_day >= from_one_heartbeat_to_the_next {
-        Act::SendAHeartbeat
+        SEND_A_HEARTBEAT
     } else {
-        Act::Wait
+        WAIT
     }
 }
 
 #[must_use]
-pub fn act_without_the_process(looks_without_it: u64, has_to_tell: bool, tries: u64) -> Act {
+pub fn act_without_the_process(looks_without_it: u64, has_to_tell: bool, tries: u64) -> u8 {
     if looks_without_it < 3 {
-        return Act::Wait;
+        return WAIT;
     }
     if has_to_tell && tries < 5 {
-        Act::TellTheEnd
+        TELL_THE_END
     } else {
-        Act::End
+        END
     }
 }
 
