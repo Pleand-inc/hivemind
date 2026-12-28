@@ -58,7 +58,7 @@ No program of `hivemind` stays up when no session lives, and nothing that the op
 
 ## Impact
 
-- `crates/hivemind-rules`: two functions with their proofs.
+- `crates/hivemind-rules`: three functions with their proofs.
 - `crates/hivemind`: the command line, the settings, the record, the requests, the start of the agent, the run, and new modules for the list of sessions, the process of a session, the watcher and `hivemind session list`. The crate `libproc` is added for macOS.
 - `models/`: a third model, of the watching.
 - `.github/workflows/checks.yml` and `proofs.yml`: the third model and the broken copies of the new functions.

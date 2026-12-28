@@ -237,7 +237,7 @@ Rejected: a column with the steps or with what the work asks. The one is on the 
 | Somebody or something else than a person runs `hivemind work take` | Nothing: a run starts the watcher, whoever started the run |
 | A process of `hivemind` lives as long as a session that a person opened | The parts of the watcher that know no work, below |
 
-A session that a person opened has no work, no record and no identifier, and a hook gives its process. So the watcher is made of two parts. One gets a process, an optional way to find the one that replaced it, and an interval, and it has the looks, the two proven functions, the lock and the detached start. The other says what is done when something is due and when the session is gone, and it alone knows the record, the steps and the heartbeat of a work. A later unit starts the first part with another second one, under an argument of `hivemind session watch` of its own. This unit has no such argument, and no code for it.
+A session that a person opened has no work, no record and no identifier, and a hook gives its process. So the watcher is made of two parts. One gets a process, an optional way to find the one that replaced it, and an interval, and it has the looks, the proven functions, the lock and the detached start. The other says what is done when something is due and when the session is gone, and it alone knows the record, the steps and the heartbeat of a work. A later unit starts the first part with another second one, under an argument of `hivemind session watch` of its own. This unit has no such argument, and no code for it.
 
 ## Details
 
@@ -277,8 +277,9 @@ Cost: what the agent prints appears when it ended, and no longer line by line.
 | --- | --- |
 | The list of sessions, new | The program of `sessions`, its time, the form of its output, and which entry is meant |
 | The process of a session, new | Its number and its beginning on macOS and on Linux, and whether it is there |
-| The watch of a process, new | The looks, the two clocks and the calls of the two proven functions. It knows no work |
-| The watcher of a work, new | What each act does: the steps, the heartbeat and the record |
+| The watch of a process, new | The count of the looks and of the tries, the two clocks and the calls of the proven functions. It knows no work |
+| The watched work, new | What each act does: the steps, the heartbeat and the record |
+| The watcher, new | The two above, one look after the other |
 | The start of a watcher, new | The detached start, the lock, and which records lack a watcher. The run calls it |
 | `hivemind session list`, new | The lines |
 | The requests | The heartbeat |
@@ -293,6 +294,15 @@ Cost: what the agent prints appears when it ended, and no longer line by line.
 | `SendAHeartbeat` | Tells what waits, unless another process is telling. Sends the heartbeat when the step of the start was answered |
 | `TellTheEnd` | Waits for its turn, keeps `session-ended` when no end stands in the record, tells what waits, and counts one try |
 | `End` | Ends |
+
+Before the act, each look
+
+- reads the settings and remembers the program of the list. Reason: "the program that they named last" is the one that stood there before the settings could not be used, and it is known only to a watcher that read them while they could.
+- writes the process that replaced the last one into the record, when the lock for telling is free, and otherwise at a later look. Reason: a command or a run that is telling writes the record it read before, and the new process would be lost. The watcher does not wait for the lock, because a heartbeat may be due.
+
+After the first try to tell the end, the watcher looks for no process any more. Reason: the server was told that the session ended, and heartbeats of it after that would say the opposite. Cost: a process that comes while the watcher still tries is not followed.
+
+What an act could not do is told to nobody, because the outputs of the watcher lead nowhere. The next look or the next heartbeat tries again.
 
 ## What the model shows
 
@@ -316,7 +326,7 @@ What it leaves out: the time between two looks, the heartbeats that a server get
 
 ## What the proof is to show
 
-Two functions of `crates/hivemind-rules` decide, without input or output of their own:
+Three functions of `crates/hivemind-rules` decide, without input or output of their own:
 
 ```rust
 pub enum Act {
@@ -328,41 +338,38 @@ pub enum Act {
 
 pub fn is_the_process(runs: bool, began_then: u64, began_now: u64) -> bool
 
-pub fn act_at_a_look(
-    looks_without_a_process: u64,
-    gone: u64,
-    gone_by_the_day: u64,
-    has_to_tell: bool,
-    tries: u64,
-) -> Act
+pub fn act_beside_the_process(gone: u64, gone_by_the_day: u64) -> Act
+
+pub fn act_without_the_process(looks_without_it: u64, has_to_tell: bool, tries: u64) -> Act
 ```
 
 `has_to_tell` says that a step waits, or that the record holds no end and no `session-ended`. For every value of the arguments the proof with cargo-anneal is to show of the compiled form that it returns, that it does not panic, and that
 
 - `is_the_process` is true exactly when a process runs and the two moments are equal,
-- the act is `SendAHeartbeat` exactly when no look was without a process and `gone` or `gone_by_the_day` is at least 60,
-- it is `TellTheEnd` exactly when at least 3 looks were without a process, there is something to tell and fewer than 5 tries were made,
+- `act_beside_the_process` is `SendAHeartbeat` exactly when `gone` or `gone_by_the_day` is at least 60, and `Wait` in every other case,
+- `act_without_the_process` is `TellTheEnd` exactly when at least 3 looks were without a process, there is something to tell and fewer than 5 tries were made,
 - it is `End` exactly when at least 3 looks were without a process, and there is nothing to tell or 5 tries were made,
 - and it is `Wait` in every other case.
 
-From these follows what the unit promises: while the process is there, the watcher neither ends nor tells an end; it sends no heartbeat without a process; and once the process is gone it does not wait beyond the third look.
+The watch asks the first of the two about the act when the last look found the process, and the second when it did not. From this follows what the unit promises: while the process is there, the watcher neither ends nor tells an end; it sends no heartbeat without a process; and once the process is gone it does not wait beyond the third look.
 
-The functions are made of numbers, booleans and an `enum` of the crate without fields, and neither calls the other. This is what the settled profile (v1) of cargo-anneal reads. The proof that stands takes three numbers and gives a boolean, so `Numbers.lean` gets five arguments, a boolean among them, and an answer that is an `enum`. No proof of this repository has read an `enum` yet. If the capture does not take it, the function returns the act as a number, and the watcher reads the number into the `enum`. `Spec.lean` states the rules above in either case.
+Rejected: one function that gets the looks, both clocks, what is to be told and the tries. The lint of the repository allows three arguments, and with a process there the last two would say nothing, without one the clocks.
 
-The conditions are written so that the count of looks is tested first and the others stand under it, because each branch is walked by the proof.
+The functions are made of numbers, booleans and an `enum` of the crate without fields, and none calls another. This is what the settled profile (v1) of cargo-anneal reads. The proof that stands takes three numbers and gives a boolean, so `Numbers.lean` gets a boolean among the arguments and an answer that is an `enum`. No proof of this repository has read an `enum` yet. If the capture does not take it, the function returns the act as a number, and the watcher reads the number into the `enum`. `Spec.lean` states the rules above in either case.
 
-What the proof leaves out: the reading of the processes and of the clocks, the counting of looks and tries, and what an act does. The scenarios and the model hold them. That a boot of the computer lies between two moments on Linux is compared before `is_the_process` is asked, since it is a text.
+What the proof leaves out: the reading of the processes and of the clocks, the counting of looks and tries, which of the two functions is asked, and what an act does. The scenarios and the model hold them. That a boot of the computer lies between two moments on Linux is compared before `is_the_process` is asked, since it is a text.
 
 ## How it is checked
 
 - Each scenario gets a test in cargo, with a server, an agent, a list and a process of the tests, on `ubuntu-24.04` and `macos-26`. No test starts Claude Code.
 - A test that starts a watcher ends the watcher and the process of the session when it ends, also when it fails. The end of the session alone would leave the watcher for three looks more. Each test gives the watcher a `HOME` of its own and never one of the person.
-- The scenarios on heartbeats take one to four minutes each. They run at the same time as the others.
+- The watcher gets its clock from outside: how it reads the two clocks, and how it waits for the next look. `main` hands in those of the computer. A test hands in ones that go ten times as fast, in a process of the program of the tests that runs the same function as `hivemind session watch`. So the 60 seconds of a scenario take 6 there, and nothing of what the program does for a person changes. No setting, argument or variable of `hivemind` makes the time short, because it would be a way to have a server flooded.
+- What the watcher waits for beside its clock goes at its true speed in these tests too: 10 seconds for an answer and for the list, 60 seconds for its turn. A scenario whose time is made of one of these runs the program itself: "The list cannot be read", "Answers of every kind", "Another process has the number". So do those on what the program is started with and ends with: "The terminal is closed", "A session lives", "A session that ends without a word". They take up to two and a half minutes and run at the same time as the others.
 - The scenarios with a reading of the clocks call the function with the readings.
 - That a process was not collected is shown by a parent of the test that does not collect it.
 - The reading of a process on Linux gets a folder in the place of `/proc`, so its rules are tested on both systems.
 - That the watcher outlives its terminal is shown by a run at a terminal of `script`, which is ended with the signal 9, and by the signals 1, 2 and 15 to the process group of the run.
-- The job `model` of `checks.yml` makes the runs and the searches of the three models. The job `proofs` proves the three functions, and has to refuse a copy of `act_at_a_look` whose count of looks is 1, one without the time of the day, and a copy of `is_the_process` without the comparison of the moments.
+- The job `model` of `checks.yml` makes the runs and the searches of the three models. The job `proofs` proves the four functions, the one on the hold included, and has to refuse a copy of `act_without_the_process` whose count of looks is 1, a copy of `act_beside_the_process` without the time of the day, and a copy of `is_the_process` without the comparison of the moments.
 - By hand, before the unit is filed: `hivemind work take` with Claude Code in a terminal window that is closed afterwards together with its app, a session that is stopped with `claude stop`, and a Mac that sleeps for ten minutes while a session lives.
 
 ## The questions of the design levels
