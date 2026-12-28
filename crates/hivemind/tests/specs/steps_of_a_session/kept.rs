@@ -4,8 +4,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::computer::Computer;
-use crate::runs::{start, work_command_on};
-use crate::server::{Reply, told_a_pull_request_of, told_as_completed, told_as_failed};
+use crate::server::{
+    ASKED_FOR_A_WORK, Reply, told_a_pull_request_of, told_as_completed, told_as_failed,
+};
 use crate::session::{
     P, Session, answered_with, assert_kept_for_later, assert_taken, errors_of_a_refused,
 };
@@ -18,7 +19,7 @@ fn put_a_folder_where_the_record_is_written(computer: &Computer) -> PathBuf {
 }
 
 fn assert_told_after(break_it: impl Fn(&Computer) -> PathBuf, put_it_right: impl Fn(&Computer)) {
-    let session = Session::answered(&[204]);
+    let session = Session::with(vec![Reply::taken(), Reply::without_a_work()]);
     let at_fault = break_it(&session.computer);
 
     let ran = session.ends_with("complete");
@@ -29,9 +30,10 @@ fn assert_told_after(break_it: impl Fn(&Computer) -> PathBuf, put_it_right: impl
         "{}",
         ran.errors()
     );
+    assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
     put_it_right(&session.computer);
-    assert_taken(&session.ends_with("complete"));
-    assert_eq!(session.said(), [told_as_completed(W)]);
+    assert_eq!(session.takes_work().status, Some(0));
+    assert_eq!(session.said(), [&told_as_completed(W), ASKED_FOR_A_WORK]);
 }
 
 #[test]
@@ -65,17 +67,53 @@ fn a_record_is_written_beside_the_one_before_it() {
 }
 
 #[test]
+fn the_command_was_killed_before_the_server_answered() {
+    let session = Session::with(vec![
+        Reply::silence(),
+        Reply::taken(),
+        Reply::without_a_work(),
+    ]);
+    let pull_request = told_a_pull_request_of(W, P);
+    let command = session.starts(&["link", W, P]);
+    assert_eq!(session.server.next_arrival(), pull_request);
+    command.killed();
+
+    assert_eq!(session.takes_work().status, Some(0));
+
+    assert_eq!(
+        session.said(),
+        [&pull_request, &pull_request, ASKED_FOR_A_WORK]
+    );
+}
+
+fn is_killed_while_it_writes_its_step(session: &Session) -> bool {
+    let unfinished = session.computer.record_file(W).with_extension("json.new");
+    let mut command = session.starts(&["complete", W]);
+    while !unfinished.exists() && command.still_runs() {}
+    command.killed();
+    unfinished.exists()
+}
+
+#[test]
 fn the_command_was_killed_while_it_wrote_its_step() {
     let session = Session::answered(&[500, 204, 204]);
     assert_kept_for_later(&session.links(P));
     let record = session.computer.record_file(W);
-    let whole = fs::read(&record).unwrap();
-    let unfinished = record.with_extension("json.new");
-    fs::write(&unfinished, &whole[..whole.len() / 2]).unwrap();
+    let before = fs::read_to_string(&record)
+        .unwrap()
+        .replace("Move the button to the left", &"Move it ".repeat(100_000));
+    let (usable, unusable) = (r#""take""#, r#""takes""#);
+    session.computer.replace_in_the_settings(usable, unusable);
+    let was_killed_in_time = (0..50).any(|_| {
+        fs::write(&record, &before).unwrap();
+        is_killed_while_it_writes_its_step(&session)
+    });
+    assert!(was_killed_in_time);
+    assert_eq!(fs::read_to_string(&record).unwrap(), before);
+    session.computer.replace_in_the_settings(unusable, usable);
 
     assert_taken(&session.ends_with("complete"));
 
-    assert!(!unfinished.exists());
     let pull_request = told_a_pull_request_of(W, P);
     assert_eq!(
         session.said(),
@@ -98,7 +136,7 @@ fn the_answer_cannot_be_written_down() {
     );
     assert_kept_for_later(&session.links(P));
     assert_eq!(session.server.next_arrival(), pull_request);
-    let command = start(&mut work_command_on(&session.computer, &["complete", W]));
+    let command = session.starts(&["complete", W]);
     assert_eq!(session.server.next_arrival(), pull_request);
     let folder = put_a_folder_where_the_record_is_written(&session.computer);
     fs::write(answers, "").unwrap();
@@ -157,6 +195,30 @@ fn a_computer_without_a_key_keeps_the_step() {
         },
         |computer| assert!(computer.set_key(KEY.as_bytes()).status.success()),
     );
+}
+
+#[test]
+fn a_step_waits_while_the_taking_is_off() {
+    let session =
+        Session::with([answered_with(&[500, 204]), vec![Reply::without_a_work()]].concat());
+    let step = told_as_completed(W);
+    session
+        .computer
+        .replace_in_the_settings(r#""take":true"#, r#""take":false"#);
+    assert_kept_for_later(&session.ends_with("complete"));
+    assert_eq!(
+        session.server.arrivals_since_the_last_look(),
+        [step.as_str()]
+    );
+
+    assert_eq!(session.takes_work().status, Some(1));
+
+    assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
+    session
+        .computer
+        .replace_in_the_settings(r#""take":false"#, r#""take":true"#);
+    assert_eq!(session.takes_work().status, Some(0));
+    assert_eq!(session.said(), [&step, &step, ASKED_FOR_A_WORK]);
 }
 
 #[test]

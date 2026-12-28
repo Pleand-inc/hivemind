@@ -9,7 +9,7 @@ use crate::computer::{Computer, PROGRAM};
 use crate::processes::{kill, sockets_of};
 use crate::runs::{computer_of, run_on, start, work_command_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
-use crate::session::Session;
+use crate::session::{Session, assert_waits_without_a_socket};
 use crate::work::W;
 
 #[test]
@@ -44,6 +44,19 @@ fn a_command_that_waits_for_the_server_does_not_listen() {
     command.killed();
     assert!(sockets.contains("ESTABLISHED"), "{sockets}");
     assert!(!sockets.contains("LISTEN"), "{sockets}");
+}
+
+#[test]
+fn a_command_that_waits_for_a_run_does_not_listen() {
+    let session = Session::with(vec![Reply::silence()]);
+    let run = session.starts_to_take_work();
+    assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
+    let mut command = session.starts(&["complete", W]);
+
+    assert_waits_without_a_socket(&mut command);
+
+    command.killed();
+    run.killed();
 }
 
 #[test]

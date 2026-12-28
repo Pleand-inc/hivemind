@@ -1,12 +1,15 @@
 #![cfg(test)]
 
 use std::net::TcpListener;
+use std::thread;
+use std::time::Duration;
 
 use hivemind::record::State;
 
 use crate::agent::TestAgent;
 use crate::computer::Computer;
-use crate::runs::{Ran, computer_at, ran_on, ran_with, work_command_on};
+use crate::processes::sockets_of;
+use crate::runs::{Ran, Started, computer_of, ran_on, start, work_command_on};
 use crate::server::{Reply, TestServer, told_a_pull_request_of, told_as_completed, told_as_failed};
 use crate::work::W;
 
@@ -17,6 +20,8 @@ pub const TELLS_LATER: [&str; 3] = [
     "The next command for this work or the next run of hivemind work take tells it",
     "need not be run again",
 ];
+pub const STEPS_IN_70_SECONDS: usize = 14;
+const TIME_FOR_A_REQUEST: Duration = Duration::from_secs(2);
 
 pub struct Session {
     pub server: TestServer,
@@ -40,10 +45,10 @@ pub fn answered_with(statuses: &[u16]) -> Vec<Reply> {
 }
 
 impl Session {
-    pub fn on(server: TestServer) -> Self {
+    pub fn not_started_yet_with(replies: Vec<Reply>) -> Self {
+        let server = TestServer::with(replies);
         let agent = TestAgent::that_starts_a_session();
-        let computer = computer_at(&server.address(), &agent);
-        computer.told_the_start_of(W, State::Started);
+        let computer = computer_of(&server, &agent);
         Self {
             server,
             agent,
@@ -52,7 +57,9 @@ impl Session {
     }
 
     pub fn with(replies: Vec<Reply>) -> Self {
-        Self::on(TestServer::with(replies))
+        let session = Self::not_started_yet_with(replies);
+        session.computer.told_the_start_of(W, State::Started);
+        session
     }
 
     pub fn answered(statuses: &[u16]) -> Self {
@@ -71,8 +78,16 @@ impl Session {
         session
     }
 
+    pub fn starts(&self, words: &[&str]) -> Started {
+        start(&mut work_command_on(&self.computer, words))
+    }
+
+    pub fn starts_to_take_work(&self) -> Started {
+        self.starts(&["take"])
+    }
+
     pub fn runs(&self, words: &[&str]) -> Ran {
-        ran_with(&mut work_command_on(&self.computer, words))
+        self.starts(words).ended()
     }
 
     pub fn links(&self, address: &str) -> Ran {
@@ -90,6 +105,24 @@ impl Session {
     pub fn said(self) -> Vec<String> {
         self.server.seen().said()
     }
+}
+
+pub fn replies_over_70_seconds() -> Vec<Reply> {
+    vec![Reply::taken_after(Duration::from_secs(5)); STEPS_IN_70_SECONDS]
+}
+
+pub fn assert_waits_without_a_socket(started: &mut Started) {
+    thread::sleep(TIME_FOR_A_REQUEST);
+
+    let sockets = sockets_of(started.process());
+
+    assert!(started.still_runs());
+    assert_eq!(sockets, "");
+}
+
+pub fn assert_given_up_after_60_seconds(ran: &Ran) {
+    let limits = Duration::from_secs(60)..Duration::from_secs(63);
+    assert!(limits.contains(&ran.lasted), "{:?}", ran.lasted);
 }
 
 pub fn assert_taken(ran: &Ran) {

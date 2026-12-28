@@ -83,6 +83,12 @@ impl Steps {
         }
     }
 
+    pub fn count_each_as_waiting(&mut self) {
+        for kept in &mut self.0 {
+            kept.told = false;
+        }
+    }
+
     #[must_use]
     pub fn have_told(&self, step: &SessionStep) -> bool {
         self.0.iter().any(|kept| kept.told && kept.step == *step)

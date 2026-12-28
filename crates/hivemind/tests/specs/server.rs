@@ -11,7 +11,9 @@ use std::vec::IntoIter;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::processes::{LONGEST_WAIT, wait_until};
-use crate::work::{ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, answer_with_another_work};
+use crate::work::{
+    ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, answer_with_the_work,
+};
 
 const END: &[u8; 3] = b"end";
 
@@ -110,7 +112,11 @@ impl Reply {
     }
 
     pub fn with_another_work() -> Self {
-        Self::of(200, &answer_with_another_work())
+        Self::of(200, &answer_with_the_work(ANOTHER_WORK))
+    }
+
+    pub fn with_a_third_work() -> Self {
+        Self::of(200, &answer_with_the_work(THIRD_WORK))
     }
 
     pub fn without_a_work() -> Self {
@@ -125,6 +131,13 @@ impl Reply {
         Self {
             at_once: Vec::new(),
             then: Then::OnceThereIs(file, answer(204, "")),
+        }
+    }
+
+    pub fn taken_after(pause: Duration) -> Self {
+        Self {
+            at_once: Vec::new(),
+            then: Then::After(pause, answer(204, "")),
         }
     }
 

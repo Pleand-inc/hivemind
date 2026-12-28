@@ -54,12 +54,13 @@ fn a_computer_without_the_folder() {
         assert_eq!(names_in(&works), [format!("{W}.json")], "{umask}");
         assert_eq!(
             names_in(&computer.folder()),
-            ["key", "lock", "settings.json", "works"],
+            ["key", "lock", "settings.json", "telling.lock", "works"],
             "{umask}"
         );
         for file in [
             computer.key_file(),
             computer.folder().join("lock"),
+            computer.folder().join("telling.lock"),
             computer.record_file(W),
         ] {
             assert_eq!(mode_of(&file), 0o600, "{umask}: {}", file.display());

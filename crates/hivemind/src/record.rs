@@ -136,6 +136,13 @@ impl Record {
         record
     }
 
+    #[must_use]
+    pub fn with_each_step_waiting(mut self) -> Self {
+        self.told = false;
+        self.steps.count_each_as_waiting();
+        self
+    }
+
     pub fn write(&self, own: &OwnFolder) -> Result<(), Failure> {
         let written = Written {
             id: self.id.text().to_owned(),

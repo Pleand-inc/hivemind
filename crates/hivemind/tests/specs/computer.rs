@@ -9,7 +9,9 @@ use std::process::{Command, Output, Stdio};
 
 use hivemind::key;
 use hivemind::own_folder::OwnFolder;
+use hivemind::pull_request::PullRequest;
 use hivemind::record::{Record, State};
+use hivemind::requests::SessionStep;
 use hivemind::settings::{self, Settings};
 use hivemind::steps::Steps;
 use tempfile::TempDir;
@@ -45,6 +47,16 @@ pub fn output_with(command: &mut Command, input: &[u8]) -> Output {
         .unwrap();
     started.stdin.take().unwrap().write_all(input).unwrap();
     started.wait_with_output().unwrap()
+}
+
+fn record_after_the_start_of(work: &str, state: State) -> Record {
+    Record {
+        id: id_of(work),
+        asks: "Move the button to the left".to_owned(),
+        state,
+        told: true,
+        steps: Steps::default(),
+    }
 }
 
 impl Computer {
@@ -85,12 +97,22 @@ impl Computer {
     }
 
     pub fn told_the_start_of(&self, work: &str, state: State) {
+        record_after_the_start_of(work, state)
+            .write(&self.own())
+            .unwrap();
+    }
+
+    pub fn kept_pull_requests_of(&self, work: &str, count: usize) {
+        let mut steps = Steps::default();
+        for number in 1..=count {
+            let address = format!("https://code.example/ada/engine/pull/{number}");
+            steps.keep(&SessionStep::PullRequestOpened {
+                address: PullRequest::try_from(address).unwrap(),
+            });
+        }
         let record = Record {
-            id: id_of(work),
-            asks: "Move the button to the left".to_owned(),
-            state,
-            told: true,
-            steps: Steps::default(),
+            steps,
+            ..record_after_the_start_of(work, State::Started)
         };
         record.write(&self.own()).unwrap();
     }

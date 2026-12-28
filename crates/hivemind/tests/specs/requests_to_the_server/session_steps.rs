@@ -79,6 +79,49 @@ fn the_work_belongs_to_another_computer_when_its_session_tells_a_step() {
 }
 
 #[test]
+fn the_server_fails_at_a_step_of_the_session() {
+    for (command, step) in each_command_with_its_step() {
+        let session =
+            Session::with([answered_with(&[500, 204]), vec![Reply::without_a_work()]].concat());
+        assert_kept_for_later(&session.runs(&command));
+
+        assert_eq!(session.takes_work().status, Some(0));
+
+        assert_eq!(session.said(), [&step, &step, ASKED_FOR_A_WORK]);
+    }
+}
+
+#[test]
+fn two_pull_requests_and_an_end_wait() {
+    let another = "https://code.example/ada/engine/pull/9";
+    let session = Session::with(vec![
+        Reply::closed(),
+        Reply::closed(),
+        Reply::closed(),
+        Reply::taken(),
+        Reply::taken(),
+        Reply::taken(),
+        Reply::without_a_work(),
+    ]);
+    assert_kept_for_later(&session.links(P));
+    assert_kept_for_later(&session.links(another));
+    assert_kept_for_later(&session.ends_with("fail"));
+    session.server.arrivals_since_the_last_look();
+
+    assert_eq!(session.takes_work().status, Some(0));
+
+    assert_eq!(
+        session.server.arrivals_since_the_last_look(),
+        [
+            &told_a_pull_request_of(W, P),
+            &told_a_pull_request_of(W, another),
+            &told_as_failed(W),
+            ASKED_FOR_A_WORK
+        ]
+    );
+}
+
+#[test]
 fn a_step_before_it_waits() {
     let server = TestServer::with(vec![
         Reply::with_w(),
