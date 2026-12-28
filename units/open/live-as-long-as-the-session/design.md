@@ -107,7 +107,7 @@ Tried with Claude Code 2.1.358 on macOS, one run of each case, with the signal 9
 | In the middle of a turn | No process at the look 10 seconds after the kill, and another one under the same id at the look 16 seconds after it |
 | After its turn had ended | No process for 91 seconds |
 
-Cost: the web learns of an end up to 40 seconds late. The three looks conclude at the earliest 20 seconds after the end, and the new process was there 4 seconds before that in the one run that had one. A computer under load can take longer.
+Cost: the web learns of an end up to 40 seconds late. The three looks conclude at the earliest 20 seconds after the end, and the new process was there 4 seconds before that in the run of the table that had one. In another run, with the watcher, the new process was followed within 20 seconds after the kill, as "How it is checked" says. A computer under more load can take longer.
 
 ### A look every 10 seconds, a heartbeat every 60
 
@@ -366,6 +366,19 @@ Rejected: functions that return the `enum`. cargo-anneal 0.2.0-alpha.18 captures
 
 Cost: the compiler does not hold the watch to the four numbers. A number that is none of the last three is read as `Wait`, and the proof shows that the functions give no fifth one.
 
+A second proof shows that no rule lets every function through. In a copy of the crate each function is wrong in one place, and the statement is turned round: `Keeps` becomes `Breaks`, which asks for the same function with the same arguments, and that it does not answer by its rule. `proof/Refused.lean` proves it with one call for each function:
+
+| Function | What is wrong in the copy | The call | It answers | The rule asks for |
+| --- | --- | --- | --- | --- |
+| `is_time_for_a_start` | It leaves out the time of the day | `(30, 0, 1)` | `true` | `false` |
+| `act_beside_the_process` | It leaves out the time of the day | `(0, 60)` | `WAIT` | `SEND_A_HEARTBEAT` |
+| `act_without_the_process` | It counts to 1 look and not to 3 | `(1, true, 0)` | `TELL_THE_END` | `WAIT` |
+| `is_the_process` | It leaves out the comparison of the moments | `(true, 1, 2)` | `true` | `false` |
+
+Each row shows that this rule refuses this function. That a rule refuses each other wrong function, and says what stands above, was read and is shown by no run.
+
+Rejected: a copy with a wrong function that `Proof.lean` has to refuse. `Proof.lean` states the paths of each function before it asks for the rule, and refused such copies at the paths ([the run](https://github.com/Pleand-inc/hivemind/actions/runs/52399063117)). It would refuse a right function of another form in the same way, so it says nothing of the rule. A function that is proven to break its rule cannot be proven to keep it, so the second proof takes the place of these copies.
+
 What the proof leaves out: the reading of the number into the `enum`, the reading of the processes and of the clocks, the counting of looks and tries, which of the two functions is asked, and what an act does. The scenarios and the model hold them. That a boot of the computer lies between two moments on Linux is compared before `is_the_process` is asked, since it is a text.
 
 ## How it is checked
@@ -379,8 +392,16 @@ What the proof leaves out: the reading of the number into the `enum`, the readin
 - The reading of a process on Linux gets a folder in the place of `/proc`, so its rules are tested on both systems.
 - That the watcher outlives its terminal is shown by a run at a terminal of `script`, which is ended with the signal 9, and by the signals 1, 2 and 15 to the process group of the run.
 - The job `model` of `checks.yml` makes the runs and the searches of the three models. It makes the runs with the backend `typescript` of Quint. Reason: the other one is fetched from GitHub at its first use, and a runner whose request GitHub refused failed all runs.
-- The job `proofs` proves the four functions, the one on the hold included, and has to refuse a copy of `is_time_for_a_start` and one of `act_beside_the_process` without the time of the day, a copy of `act_without_the_process` whose count of looks is 1, and a copy of `is_the_process` without the comparison of the moments. The proof states the paths of each function before it states the rule, and the copies are refused at the paths.
-- By hand, before the unit is filed: `hivemind work take` with Claude Code in a terminal window that is closed afterwards together with its app, a session that is stopped with `claude stop`, and a Mac that sleeps for ten minutes while a session lives.
+- The job `proofs` proves the four functions, the one on the hold included, and then that the wrong ones of "What the proof is to show" break their rules.
+- By hand, with real sessions of Claude Code 2.1.358 on a Mac under a load of about 40, one run of each case, with `["claude", "--bg", "--model", "haiku"]` as the agent:
+
+| What was done | What came of it |
+| --- | --- |
+| Two runs of `hivemind work take`, and the shell that gave the command ended | Both runs ended with 0. One watcher for each session lived on, with the process 1 as its parent and without a terminal |
+| The two sessions lived on | The first heartbeats came 60.0 and 60.4 seconds after `session-started` |
+| The process of a session was killed with the signal 9 in the middle of its turn | Within 20 seconds the record held the process that Claude Code started anew. The server got no `session-ended`, and then the end that the session told, and heartbeats |
+| A session was stopped with `claude stop` in the middle of its turn, and had told no end | The server got `session-ended` 31 seconds after the stop, and the watcher was gone at a later look |
+| Two sessions that had told `work-completed` were stopped | The server got nothing more of them, and their watchers were gone |
 
 ## The questions of the design levels
 
@@ -412,7 +433,9 @@ This unit touches the levels code and architecture. The lines that the commands 
 | What is not known | What shows it |
 | --- | --- |
 | Whether and how soon Claude Code replaces the process of a session that it moves to a new version, and whether the id stays | A version that comes out while a session lives |
-| Whether macOS ends the watcher when the app of the terminal is quit. A process belongs to the app that started it, also after `setsid`. The tests close a terminal and send signals, and have no app around them | The trial by hand before the unit is filed |
+| Whether macOS ends the watcher when the app of the terminal is quit. A process belongs to the app that started it, also after `setsid`. The tests close a terminal and send signals, and have no app around them | `hivemind work take` in the window of a terminal app, the app quit, and `hivemind session list` in another app, which shows whether the session is `watched` |
+| Whether the heartbeats go on after a Mac slept. The tests give the watch the readings of the clocks after a sleep, and no Mac slept | A Mac that sleeps for ten minutes while a session lives, and the times of the heartbeats at the server |
+| Whether the id that Claude Code prints, its list and its processes are on Linux as they are on macOS | `hivemind work take` with Claude Code on Linux, and `hivemind session list` |
 | Whether a watcher outlives the end of a login over SSH on Linux, where systemd can be set to end what a login left behind | A run on a computer with that setting |
 | Whether the moment that macOS gives for a process stays when the clock is set | A trial that sets the clock |
 

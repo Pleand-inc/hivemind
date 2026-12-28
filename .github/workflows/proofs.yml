@@ -76,30 +76,25 @@ jobs:
             done
             exit "$status"
           fi
-      - name: Refuse a copy of each function that breaks its rule
+      - name: Prove that a wrong function in the place of each breaks its rule
         run: |
-          source=$(<"$UNIT/src/lib.rs")
-          refuses() {
-            local said="$RUNNER_TEMP/said/$1" copy="$RUNNER_TEMP/$1" status=0
-            if [ "$(grep -cF -- "$2" "$UNIT/src/lib.rs")" != 1 ]; then
-              echo "::error title=$1::The functions do not hold once: $2"
-              return 1
-            fi
-            cp -R "$UNIT" "$copy"
-            printf '%s\n' "${source/"$2"/"$3"}" > "$copy/src/lib.rs"
-            diff "$UNIT/src/lib.rs" "$copy/src/lib.rs" || true
-            cargo anneal verify --request "$copy/proof/request.json" --verbose \
-              --artifacts "$said" 2>&1 | tee "$said.log" || status=$?
-            echo "The copy $1 ended with $status"
-            if [ "$status" -eq 0 ] || ! grep -qF 'Proof.lean' "$said.log"; then
-              echo "::error title=$1::cargo anneal verify did not refuse the copy in Proof.lean"
-              return 1
-            fi
-          }
-          refuses starts-late-by-the-day ' && gone_by_the_day <= latest' ''
-          refuses sends-no-heartbeat-by-the-day ' || gone_by_the_day >= from_one_heartbeat_to_the_next' ''
-          refuses ends-after-one-look 'looks_without_it < 3' 'looks_without_it < 1'
-          refuses takes-another-process-for-it ' && began_then == began_now' ''
+          said="$RUNNER_TEMP/said/wrong"
+          wrong="$RUNNER_TEMP/wrong"
+          cp -R "$UNIT" "$wrong"
+          sed -i \
+            -e 's/ && gone_by_the_day <= latest//' \
+            -e 's/ || gone_by_the_day >= from_one_heartbeat_to_the_next//' \
+            -e 's/looks_without_it < 3/looks_without_it < 1/' \
+            -e 's/ && began_then == began_now//' \
+            "$wrong/src/lib.rs"
+          sed -i \
+            -e 's/Keeps/Breaks/' \
+            -e 's/ Answers program id body rule.isRight/ ¬&/' \
+            "$wrong/proof/Spec.lean"
+          mv "$wrong/proof/Refused.lean" "$wrong/proof/Proof.lean"
+          diff -r "$UNIT" "$wrong" --exclude Proof.lean --exclude Refused.lean || true
+          cargo anneal verify --request "$wrong/proof/request.json" --verbose \
+            --artifacts "$said" 2>&1 | tee "$said.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
