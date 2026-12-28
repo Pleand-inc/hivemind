@@ -1,0 +1,132 @@
+name: checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_RELEASE: 1.100.1
+  NODE_RELEASE: 26.15.0
+  JAVA_RELEASE: 21.0.13+9
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          package_json_file: package.json
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_RELEASE }}
+      - &packages
+        name: Install the packages
+        run: pnpm install --frozen-lockfile
+      - &rust
+        id: tools
+        name: Install Rust with Clippy
+        run: |
+          rustup toolchain install "$RUST_RELEASE" --profile minimal --component clippy --component rustfmt
+          rustup default "$RUST_RELEASE"
+          uname -srm
+          rustc --version --verbose
+          cargo clippy --version
+          node --version
+          command -v lsof
+      - &format
+        name: Check the format
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: pnpm run format:check
+      - &lint
+        name: Lint
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: pnpm run lint:rust
+      - &test
+        name: Test
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: pnpm run test --no-fail-fast
+      - name: Check the specs
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: pnpm run specs:check
+      - name: Check the comments
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: pnpm run comments:check
+      - name: Check the workflows
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: node code-checks/scripts/check-workflows.ts --runner ubuntu-24.04 --runner macos-26
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *packages
+      - *rust
+      - *format
+      - *lint
+      - *test
+
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      QUINT: code-checks/node_modules/.bin/quint
+      MODEL: models/taking.qnt
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *packages
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_RELEASE }}
+      - name: Check the types and make the runs
+        run: |
+          "$QUINT" --version
+          "$QUINT" typecheck "$MODEL"
+          for module in asBuilt startsBeforeTheRecord looksForNoRecord leavesNoTimeForAStart tellsAnUnknownStartAsFailed; do
+            "$QUINT" test "$MODEL" --main "$module"
+          done
+      - name: Search each state of the model
+        timeout-minutes: 10
+        run: |
+          "$QUINT" verify "$MODEL" --main asBuilt --backend tlc --invariant safe | tee "$RUNNER_TEMP/said"
+          grep -F '0 states left on queue' "$RUNNER_TEMP/said"
+      - name: Find the broken promise of each changed model
+        timeout-minutes: 10
+        run: |
+          breaks() {
+            local status=0
+            "$QUINT" verify "$MODEL" --main "$1" --backend tlc --invariant "$2" > "$RUNNER_TEMP/said" 2>&1 || status=$?
+            cat "$RUNNER_TEMP/said"
+            if [ "$status" -ne 1 ] || ! grep -qF 'Invariant q_inv is violated' "$RUNNER_TEMP/said"; then
+              echo "::error title=$1::The search ended with $status and did not break $2"
+              return 1
+            fi
+          }
+          breaks startsBeforeTheRecord startsOnce
+          breaks looksForNoRecord startsOnce
+          breaks leavesNoTimeForAStart startsWithinTheHold
+          breaks tellsAnUnknownStartAsFailed tellsWhatHappened

@@ -1,0 +1,108 @@
+name: proofs
+
+on:
+  push:
+    branches:
+      - develop
+    paths: &paths
+      - crates/hivemind-rules/**
+      - .github/workflows/proofs.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proofs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_RELEASE: 1.100.1
+  ANNEAL_RELEASE: 0.2.0-alpha.18
+  UNIT: crates/hivemind-rules
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/bin/cargo-anneal
+            ~/.cache/anneal
+          key: cargo-anneal-with-its-toolchain-${{ env.ANNEAL_RELEASE }}
+      - name: Put cargo-anneal and its toolchain on the runner
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install "$RUST_RELEASE" --profile minimal
+          cargo "+$RUST_RELEASE" install cargo-anneal --version "$ANNEAL_RELEASE" --locked
+          cargo anneal setup
+      - name: Keep them for the next run
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/bin/cargo-anneal
+            ~/.cache/anneal
+          key: cargo-anneal-with-its-toolchain-${{ env.ANNEAL_RELEASE }}
+      - id: proof
+        name: Prove the function
+        run: |
+          said="$RUNNER_TEMP/said/proof"
+          mkdir -p "$RUNNER_TEMP/said"
+          cargo anneal --version
+          started=$SECONDS
+          status=0
+          cargo anneal verify --request "$UNIT/proof/request.json" --verbose \
+            --artifacts "$said" 2>&1 | tee "$said.log" || status=$?
+          echo "The proof ended with $status after $((SECONDS - started)) s"
+          if [ "$status" -ne 0 ]; then
+            for file in capture/Captured.lean generated/Expected.lean; do
+              echo "::group::$file, its first 300 lines and 300 characters of each"
+              if [ -f "$said/$file" ]; then
+                head -n 300 "$said/$file" | cut -c1-300
+              fi
+              echo "::endgroup::"
+            done
+            exit "$status"
+          fi
+      - name: Refuse a copy that does not look at the time of the day
+        run: |
+          said="$RUNNER_TEMP/said/copy"
+          copy="$RUNNER_TEMP/copy"
+          comparison=' && gone_by_the_day <= latest'
+          source=$(<"$UNIT/src/lib.rs")
+          if [ "$(grep -cF -- "$comparison" "$UNIT/src/lib.rs")" != 1 ]; then
+            echo "::error::The function does not hold once:$comparison"
+            exit 1
+          fi
+          cp -R "$UNIT" "$copy"
+          printf '%s\n' "${source/"$comparison"/}" > "$copy/src/lib.rs"
+          diff "$UNIT/src/lib.rs" "$copy/src/lib.rs" || true
+          status=0
+          cargo anneal verify --request "$copy/proof/request.json" --verbose \
+            --artifacts "$said" 2>&1 | tee "$said.log" || status=$?
+          echo "The copy ended with $status"
+          if [ "$status" -eq 0 ] || ! grep -qF 'Proof.lean' "$said.log"; then
+            echo "::error::cargo anneal verify did not refuse the copy in Proof.lean"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: said
+          path: |
+            ${{ runner.temp }}/said/*.log
+            ${{ runner.temp }}/said/*/capture/
+            ${{ runner.temp }}/said/*/generated/
+          retention-days: 3
