@@ -9,7 +9,7 @@ What was seen of `claude --bg "<text>"` on macOS with Claude Code 2.1.358:
 - It starts a session without a person, prints the first 8 characters of its identifier, and ends. The session goes on under a background service that Claude Code starts by itself.
 - The text enters the session as the words of a person at the keyboard. A text that reaches a session through a hook enters with a frame that says that it is no approval.
 - The environment of the session is that of the process that started the background service first, and not that of the one that asked for the session.
-- In a folder that Claude Code does not trust it refuses to start.
+- In a folder that Claude Code does not trust it refuses to start, and ends with 1.
 - The mode of permissions is the one that the settings of that computer give.
 
 One work goes this way:
@@ -327,7 +327,7 @@ A run reads `Instant` and `SystemTime` when it sends `POST /holds` and before it
 
 ## What the model shows
 
-`models/taking.qnt` is a model in Quint of one work, one computer and its server. Its steps are: the server gives the work, an answer arrives or is lost, the computer writes the record, starts the agent, learns of the end, writes it, sends the step, and is killed at any point and runs again. Time is the age of the hold in ticks. A hold may end and the server may give the work again.
+`models/taking.qnt` is a model in Quint of one work, one computer and its server. Its steps are: the server gives the work, an answer arrives or is lost, the computer writes the record, starts the agent, sees its end and writes it, sends the step, and is killed at any point and runs again. Time is counted in ticks, on the server as what is left of the hold and on the computer as what is gone since it asked. A hold may end and the server may give the work again. An agent goes on when the computer that started it was killed or gave it up, and a step that was sent can still arrive then.
 
 Three promises hold in each state:
 
@@ -337,11 +337,16 @@ Three promises hold in each state:
 
 Four constants turn one safeguard off each: the record before the start, the look for a record, the time that is left for a start, and the reason `outcome-unknown`. For each, one run ends in a state that breaks a promise. One further run goes from the giving to the told step, which shows that the model is not stuck.
 
-`quint verify` with the backend TLC searches each state of the model, and finds the broken promise in each of the four changed ones. The numbers are the smallest with which each safeguard matters: a hold of 3 ticks, a start of 1 tick, and at most 3 runs. A search that does not end within 5 minutes on the runner is made smaller.
+`quint verify` with the backend TLC searches each state of the model, and finds the broken promise in each of the four changed ones. The numbers are a hold of 3 ticks, a start of 1 tick, and at most 3 runs. The model has 2,884 states with them, and the search ends.
+
+The numbers were changed on copies. Each safeguard is needed with a hold of 1 tick and 2 runs already, and the promises also hold with a hold of 6 ticks, a start of 2 and 5 runs, in 16,221 states. That they hold for the 30 seconds and every hold is an argument from these, and no result of the search.
 
 What the model leaves out:
 
 - the code. The points at which it kills the computer are the scenarios of `taking-work`, which kill the program at the same points.
+- an agent that breaks its contract: one that ends with 0 without a session, or with another status and leaves one.
+- the reason `agent-not-started`, which is told like `agent-failed`: no session runs.
+- the answers 404 and 409 to a step, with which the computer gives the step up.
 - two runs at once, which the lock keeps apart, and more than one work, since a run finishes one before it asks for the next.
 - a second computer. That another computer gets a work after the hold ended is the decision of the server.
 - a disk that loses what was brought to it.
@@ -358,13 +363,15 @@ The proof with cargo-anneal shows of its compiled form, for every three numbers 
 
 It was chosen because it is the one rule of the unit that is made of numbers from outside, and because the tool reads it in its settled profile (v1): three words and a boolean, without an `Option`, a list or a call.
 
+The proof first says which form the compiled function has, with its two branches and its last comparison, and then that this form gives the right answer for every three numbers. A function of another form is refused also when its answers are right, and a change of the function changes `Proof.lean` with it. The copy without the comparison of the time of the day is refused at that first step, because its form is another one.
+
 What the proof leaves out: that the program hands the right readings of the clocks to it, that it asks it before each start, and the way from MIR to the machine. The scenarios of "A session is started only while 30 seconds of the hold are left" hold the first two. The rule that decides from a record whether to start is not proven: it takes an `Option` and an `enum` with a payload, which this profile refuses. The model and the scenarios hold it.
 
 ## How it is checked
 
 | Check | Where it runs |
 | --- | --- |
-| `cargo fmt --check`, `node code-checks/scripts/lint-rust.ts --manifest-path Cargo.toml`, `cargo test --locked` | `ubuntu-24.04` and `macos-latest` |
+| `cargo fmt --check`, `node code-checks/scripts/lint-rust.ts --manifest-path Cargo.toml`, `cargo test --locked` | `ubuntu-24.04` and `macos-26` |
 | `pnpm run specs:check`, `pnpm run comments:check`, the check of the workflows of `code-checks` | `ubuntu-24.04` |
 | `quint typecheck`, `quint test`, `quint verify --backend tlc` on the model and on its four changed forms | `ubuntu-24.04`, with Java 21 |
 | `cargo anneal verify` on the function, and on a copy with the comparison of the time of the day taken out, which it has to refuse | `ubuntu-24.04`, when the crate, its proof or the workflow changed |
@@ -372,9 +379,9 @@ What the proof leaves out: that the program hands the right readings of the cloc
 - The workflows are `.github/workflows/checks.yml` and `.github/workflows/proofs.yml`. Runners of GitHub cost nothing for a public repository.
 - The model and the proof are steps of a workflow and not tests of cargo, so that `cargo test` needs neither Quint nor Java nor the toolchain of cargo-anneal, which runs on Linux with x86-64 alone.
 - The tests start the built program with a `HOME` of their own, a server on `127.0.0.1` and an agent that is a program of the test. No test starts Claude Code.
-- The scenarios "A certificate that the system trusts" and "A certificate of another host" run on Linux alone, where the verifier takes the authorities from `SSL_CERT_FILE`. On macOS the test would have to change the keychain of the person.
+- The scenarios "A certificate that the system trusts" and "A certificate of another host" run on Linux alone, where the verifier takes the authorities from `SSL_CERT_FILE`. On macOS the test would have to change the keychain of the person. For the same reason the test of a proxy sees both requests over `https` on Linux alone, and on macOS that the run connects to the server and not to the proxy.
 - A connection that is never taken is a full queue of a listener on Linux. macOS resets such a connection on the loopback interface, so the test asks `127.0.0.2` there, which no interface holds and which stays silent.
-- The scenarios on the 10 seconds let a tenth of a second pass, because a timer of the system was seen to end a wait half a millisecond early.
+- The scenarios on the 10 seconds let a tenth of a second pass, because a timer of the system was seen to end a wait half a millisecond early. They measure the run alone, since a server of the tests that sends a byte each second goes on for up to two seconds after the run gave up.
 - The sockets of a process are read with `lsof`.
 - The scenarios with a reading of the clocks call the function that decides with the readings, and "The answer came late" and "The hold is too short" run the program.
 
@@ -404,19 +411,23 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 ## Not verified
 
-The three commands were run by their tests, against a server and an agent of the tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
+What was run: the tests on macOS and on Linux, the model on both, and the proof with its broken copy on Linux. The tests use a server and an agent of their own.
+
+`hivemind work take` was also tried by hand with Claude Code 2.1.358 on macOS, as a debug build with the agent `["claude", "--bg", "--model", "haiku"]` and a server of the trial on `127.0.0.1`:
+
+- In a folder that Claude Code does not trust, `claude --bg` ended with 1 in under a second, and the server was told `agent-failed`.
+- In a trusted folder it ended with 0 within a second, also while it started its background service, and the server was told `session-started`. A second run got no work.
+- The one session ran in the mode `auto`. It ran `hivemind work show` first, without a question, then the one command that the work asked for, and nothing else.
 
 | What is not known | What shows it |
 | --- | --- |
-| Whether `claude --bg` ends with another status than 0 when it refuses a folder that it does not trust, and when no account is signed in | A run of each with the present version |
-| Whether `claude --bg` ends while the background service that it started holds its outputs open, and how long it takes | The first run with Claude Code |
-| Whether a session does what the text of the start says: reads the work with the command, and does not merge | A few sessions with small works in a repository of a trial |
-| Whether a session in `auto` may run `hivemind work show` without a question | The same sessions |
-| `claude --bg` on Linux | A run on Linux |
-| Whether the two scenarios on certificates that run on Linux alone hold, and the test of a full queue there | The first run of the workflow |
-| Whether a step also passes a proxy of the environment by over `https`. No step goes over `https` in a test on macOS, which does not trust the authority of a test | The first run of the workflow |
+| Whether `claude --bg` ends with another status than 0 when no account is signed in | A run without an account |
+| Whether a session stops before a merge, as the text of the start says. The work of the trial asked for no change | A few sessions with small works in a repository of a trial |
+| Whether each session reads its work with the command. One did | The same sessions |
+| `claude --bg` on Linux, and as the default agent without `--model` | A run of each |
+| A release build | A run of it with a server |
+| Whether the program works with a server over `https` on macOS. The tests there show that it refuses a certificate that the system does not trust | A run with a server that has a public certificate |
 | Whether the 10 seconds also end a lookup of a name that gets no answer. The code of `ureq` was read for it, and no test makes such a lookup | A run with a name server that does not answer |
-| How long the search of the model takes | The first run of the workflow |
 
 ## Scenario review
 
