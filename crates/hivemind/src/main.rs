@@ -12,6 +12,7 @@ use hivemind::record;
 use hivemind::show;
 use hivemind::take;
 use hivemind::tell;
+use hivemind::watcher;
 
 enum Failure {
     NoHome,
@@ -20,6 +21,7 @@ enum Failure {
     OpenFiles(open_files::Failure),
     Take(take::Failure),
     Tell(tell::Failure),
+    Watch(watcher::Failure),
     NotPrinted(io::Error),
 }
 
@@ -34,6 +36,7 @@ impl fmt::Display for Failure {
             Self::OpenFiles(cause) => cause.fmt(formatter),
             Self::Take(cause) => cause.fmt(formatter),
             Self::Tell(cause) => cause.fmt(formatter),
+            Self::Watch(cause) => cause.fmt(formatter),
             Self::NotPrinted(cause) => {
                 write!(formatter, "The output could not be written: {cause}")
             }
@@ -78,6 +81,7 @@ fn run(command: &Command) -> Result<(), Failure> {
     let own = own_folder()?;
     match command {
         Command::KeySet => key::set(&own, io::stdin().lock()).map_err(Failure::Key),
+        Command::SessionWatch(work) => watcher::watch(&own, work).map_err(Failure::Watch),
         Command::WorkComplete(work) => {
             say_what_was_told(tell::that_a_work_is_completed(&own, work))
         }

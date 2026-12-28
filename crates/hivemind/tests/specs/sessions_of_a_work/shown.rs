@@ -112,7 +112,7 @@ fn a_run_is_at_work() {
         Reply::taken(),
     ]);
     let agent = TestAgent::that_runs(&format!(
-        r#"[ "$(wc -l < "$here/starts")" -eq 1 ] && exit 0
+        r#"[ "$(wc -l < "$here/starts")" -eq 1 ] && leave_a_session && exit 0
 {TELL_THE_PROCESS_AND_WAIT}"#
     ));
     let computer = computer_of(&server, &agent);

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::identifier::Identifier;
+use crate::list_of_sessions::Session;
 use crate::own_folder::{self, OwnFolder};
 use crate::requests::{Reason, Step};
 use crate::steps::Steps;
@@ -72,6 +73,7 @@ pub struct Record {
     pub asks: String,
     pub state: State,
     pub told: bool,
+    pub session: Option<Session>,
     pub steps: Steps,
 }
 
@@ -81,6 +83,8 @@ struct Written {
     asks: String,
     state: State,
     told: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session: Option<Session>,
     #[serde(default)]
     steps: Steps,
 }
@@ -149,6 +153,7 @@ impl Record {
             asks: self.asks.clone(),
             state: self.state,
             told: self.told,
+            session: self.session.clone(),
             steps: self.steps.clone(),
         };
         let bytes = serde_json::to_vec(&written).map_err(Failure::NotPutIntoJson)?;
@@ -177,6 +182,7 @@ pub fn of_the_work(own: &OwnFolder, id: Identifier) -> Result<Option<Record>, Fa
         asks: written.asks,
         state: written.state,
         told: written.told,
+        session: written.session,
         steps: written.steps,
     }))
 }

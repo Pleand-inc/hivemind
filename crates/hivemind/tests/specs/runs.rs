@@ -1,13 +1,13 @@
 #![cfg(test)]
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use tempfile::NamedTempFile;
 
-use crate::agent::TestAgent;
+use crate::agent::{TestAgent, copy_a_program};
 use crate::computer::{Computer, PROGRAM};
 use crate::server::TestServer;
 use crate::work::KEY;
@@ -43,6 +43,7 @@ pub fn computer_at(address: &str, agent: &TestAgent) -> Computer {
         &[agent.program().to_str().unwrap()],
         agent.folder(),
     ))
+    .whose_list_is(&agent.program_of_the_list())
 }
 
 pub fn computer_of(server: &TestServer, agent: &TestAgent) -> Computer {
@@ -59,6 +60,12 @@ fn in_the_environment_of_a_test(computer: &Computer, mut command: Command) -> Co
         .env("HOME", computer.home())
         .env("PATH", PATH);
     command
+}
+
+pub fn copy_of_hivemind_in(folder: &Path) -> PathBuf {
+    let hivemind = folder.join("hivemind");
+    copy_a_program(Path::new(PROGRAM), &hivemind);
+    hivemind
 }
 
 pub fn run_of(hivemind: &Path, computer: &Computer) -> Command {
@@ -80,6 +87,12 @@ pub fn run_through_a_shell(computer: &Computer, script: &str) -> Command {
 pub fn work_command_on(computer: &Computer, words: &[&str]) -> Command {
     let mut command = Command::new(PROGRAM);
     command.arg("work").args(words);
+    in_the_environment_of_a_test(computer, command)
+}
+
+pub fn watcher_on(computer: &Computer, word: &str) -> Command {
+    let mut command = Command::new(PROGRAM);
+    command.args(["session", "watch", word]);
     in_the_environment_of_a_test(computer, command)
 }
 

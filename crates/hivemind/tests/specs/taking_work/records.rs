@@ -22,7 +22,8 @@ fn put_a_link_to_nothing_in_the_place_of_the_records_of(computer: &Computer) -> 
 #[test]
 fn the_agent_looks_for_the_record() {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_runs(&format!("'{PROGRAM}' work show {W} | tell shown"));
+    let agent =
+        TestAgent::that_starts_a_session_after(&format!("'{PROGRAM}' work show {W} | tell shown"));
 
     assert_eq!(ran_on(&computer_of(&server, &agent)).status, Some(0));
 

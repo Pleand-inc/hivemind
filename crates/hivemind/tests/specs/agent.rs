@@ -7,12 +7,29 @@ use std::process::Command;
 use tempfile::TempDir;
 
 use crate::computer::output_with;
-use crate::processes::wait_until;
+use crate::processes::{end_what_is_left_of, those_that_sleep_of, wait_until};
 
+const TELL: &str = r#"tell() { cat > "$here/$1.new" && mv "$here/$1.new" "$here/$1"; }"#;
 const PROLOGUE: &str = r#"
-tell() { cat > "$here/$1.new" && mv "$here/$1.new" "$here/$1"; }
-printf '%s\n' "$*" >> "$here/starts""#;
+leave_a_session() {
+  umask 022
+  count=$(wc -l < "$here/starts")
+  id=7c5dcf5d
+  [ "$count" -gt 1 ] && id="7c5dcf5$((count))"
+  sleep 300 < /dev/null > /dev/null 2>&1 &
+  echo "$id $!" >> "$here/sessions"
+  echo "session $id"
+}
+(umask 022; printf '%s\n' "$*" >> "$here/starts")"#;
 pub const TELL_THE_PROCESS_AND_WAIT: &str = "echo $$ | tell process\nexec sleep 20";
+pub const LIST_THE_SESSIONS: &str = r#"
+printf '['
+separator=
+while read -r id process; do
+  printf '%s{"id":"%s","pid":%s}' "$separator" "$id" "$process"
+  separator=,
+done < "$here/sessions"
+printf ']'"#;
 
 pub struct TestAgent {
     folder: TempDir,
@@ -34,22 +51,65 @@ pub fn copy_a_program(from: &Path, to: &Path) {
 }
 
 impl TestAgent {
+    fn write(&self, program: &Path, script: &str) {
+        write_a_program(
+            program,
+            &format!(
+                "#!/bin/sh\nhere='{}'\n{TELL}\n{script}\n",
+                self.folder().display()
+            ),
+        );
+    }
+
     pub fn that_runs(script: &str) -> Self {
         let agent = Self {
             folder: TempDir::new().unwrap(),
         };
-        write_a_program(
-            &agent.program(),
-            &format!(
-                "#!/bin/sh\nhere='{}'\n{PROLOGUE}\n{script}\n",
-                agent.folder().display()
-            ),
-        );
+        fs::write(agent.file_of_the_sessions(), "").unwrap();
+        agent.write(&agent.program(), &format!("{PROLOGUE}\n{script}"));
+        agent.lists_with(LIST_THE_SESSIONS);
         agent
     }
 
     pub fn that_starts_a_session() -> Self {
-        Self::that_runs("exit 0")
+        Self::that_runs("leave_a_session")
+    }
+
+    pub fn that_starts_a_session_after(script: &str) -> Self {
+        Self::that_runs(&format!("{script}\nleave_a_session"))
+    }
+
+    pub fn lists_with(&self, script: &str) {
+        self.write(&self.program_of_the_list(), script);
+    }
+
+    pub fn lists(&self, id: &str, process: u32) {
+        let sessions = fs::read_to_string(self.file_of_the_sessions()).unwrap();
+        fs::write(
+            self.file_of_the_sessions(),
+            format!("{sessions}{id} {process}\n"),
+        )
+        .unwrap();
+    }
+
+    pub fn processes_of_the_sessions(&self) -> Vec<String> {
+        fs::read_to_string(self.file_of_the_sessions())
+            .unwrap_or_default()
+            .lines()
+            .map(|line| line.split_once(' ').unwrap().1.to_owned())
+            .collect()
+    }
+
+    pub fn process_of_the_session(&self) -> String {
+        self.processes_of_the_sessions().pop().unwrap()
+    }
+
+    fn file_of_the_sessions(&self) -> PathBuf {
+        self.folder().join("sessions")
+    }
+
+    pub fn program_of_the_list(&self) -> PathBuf {
+        self.folder().join("list")
     }
 
     pub fn works_started(&self) -> Vec<String> {
@@ -82,5 +142,11 @@ impl TestAgent {
 
     pub fn process(&self, name: &str) -> String {
         self.told(name).trim().to_owned()
+    }
+}
+
+impl Drop for TestAgent {
+    fn drop(&mut self) {
+        end_what_is_left_of(&those_that_sleep_of(&self.processes_of_the_sessions()));
     }
 }

@@ -5,12 +5,13 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
+use std::process;
 
 use tempfile::TempDir;
 
 use crate::agent::TestAgent;
 use crate::computer::PROGRAM;
-use crate::processes::{children_of, kill, numbers_of_the_open_files_of};
+use crate::processes::{children_of, kill, numbers_of_the_open_files_of, sockets_of};
 use crate::runs::{
     PATH, computer_of, computer_whose_agent_is, ran_with, run_on, run_through_a_shell, start,
     work_command_on,
@@ -20,7 +21,7 @@ use crate::session::{Session, each_command_with_its_step};
 use crate::work::{ANOTHER_WORK, KEY, W};
 
 const ID_WITHOUT_A_RECORD: &str = "c1d8a6f2-3b57-4e90-9c44-0fa27be6135d";
-const PUT_THERE_BY_MACOS: &str = "__CF_USER_TEXT_ENCODING";
+pub const PUT_THERE_BY_MACOS: &str = "__CF_USER_TEXT_ENCODING";
 
 fn listed(variables: impl IntoIterator<Item = (OsString, OsString)>) -> String {
     let sorted: BTreeMap<_, _> = variables
@@ -39,22 +40,27 @@ fn of_text((name, value): (&str, &str)) -> (OsString, OsString) {
 fn an_agent_that_tells_its_environment() {
     let home = PathBuf::from(env::var_os("HOME").unwrap());
     fs::write(home.join("environment"), listed(env::vars_os())).unwrap();
+    println!("session 7c5dcf5d");
 }
 
 #[test]
 fn the_variables_of_a_run() {
     let server = TestServer::that_gives_w();
     let projects = TempDir::new().unwrap();
+    let agent = TestAgent::that_starts_a_session();
+    agent.lists("7c5dcf5d", process::id());
     let computer = computer_whose_agent_is(
         &[
             env::current_exe().unwrap().to_str().unwrap(),
             "--ignored",
+            "--nocapture",
             "--exact",
             "sessions_of_a_work::given::an_agent_that_tells_its_environment",
         ],
         &server,
         projects.path(),
-    );
+    )
+    .whose_list_is(&agent.program_of_the_list());
     let variables = [
         ("HOME", computer.home().to_str().unwrap()),
         ("PATH", PATH),
@@ -84,7 +90,7 @@ fn the_variables_of_a_run() {
 fn the_umask_of_a_run() {
     for umask in ["0027", "0002"] {
         let server = TestServer::that_gives_w();
-        let agent = TestAgent::that_runs("umask | tell umask");
+        let agent = TestAgent::that_starts_a_session_after("umask | tell umask");
         let computer = computer_of(&server, &agent);
 
         let ran = ran_with(&mut run_through_a_shell(
@@ -144,7 +150,11 @@ fn no_other_program_sends_the_requests() {
 
         assert!(run.still_runs());
         run.killed();
-        assert_eq!(children, "", "{waits_for}");
+        let watchers = computer.watchers_of(W);
+        assert_eq!(children, watchers.concat(), "{waits_for}");
+        for watcher in watchers {
+            assert_eq!(sockets_of(watcher), "", "{waits_for}");
+        }
     }
 }
 

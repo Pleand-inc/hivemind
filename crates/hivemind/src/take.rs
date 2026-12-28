@@ -7,12 +7,15 @@ use crate::agent;
 use crate::hold::{Hold, Moment};
 use crate::identifier::Identifier;
 use crate::key;
+use crate::list_of_sessions::Session;
 use crate::own_folder::{self, OwnFolder};
 use crate::record::{self, Record, State};
 use crate::requests::{self, Reason, Server, Work};
-use crate::settings::{self, Agent};
+use crate::settings::{self, Program};
+use crate::start_of_a_watcher;
 use crate::steps::Steps;
 use crate::waiting_steps;
+use crate::watcher;
 
 const LOCK: &str = "lock";
 
@@ -29,9 +32,16 @@ pub enum UntakenStep {
 }
 
 #[derive(Debug)]
+pub struct Unwatched {
+    id: Identifier,
+    cause: start_of_a_watcher::Failure,
+}
+
+#[derive(Debug)]
 pub enum Notice {
     NoWork,
     Untaken(UntakenStep),
+    Unwatched(Unwatched),
 }
 
 #[derive(Debug)]
@@ -49,6 +59,7 @@ pub enum Failure {
     NoSession(Identifier, NoSession),
     StartedBefore(Identifier),
     Untaken(UntakenStep),
+    Unwatched(Unwatched),
 }
 
 pub struct Run {
@@ -60,9 +71,11 @@ pub struct Run {
 struct Taking {
     own: OwnFolder,
     folder: PathBuf,
-    agent: Agent,
+    agent: Program,
+    sessions: Program,
     server: Server,
     started: Option<Identifier>,
+    unwatched: Vec<Unwatched>,
     notices: Vec<Notice>,
     _held_until_the_end: [File; 2],
 }
@@ -109,7 +122,19 @@ impl fmt::Display for Notice {
         match self {
             Self::NoWork => formatter.write_str("The server has no work for this computer."),
             Self::Untaken(step) => step.fmt(formatter),
+            Self::Unwatched(session) => session.fmt(formatter),
         }
+    }
+}
+
+impl fmt::Display for Unwatched {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "Nothing watches the session of the work {}. {}",
+            self.id.text(),
+            self.cause
+        )
     }
 }
 
@@ -153,6 +178,7 @@ impl fmt::Display for Failure {
                 id.text()
             ),
             Self::Untaken(step) => step.fmt(formatter),
+            Self::Unwatched(session) => session.fmt(formatter),
         }
     }
 }
@@ -185,8 +211,10 @@ fn taking_on_this_computer(own: OwnFolder) -> Result<Taking, Failure> {
         own,
         folder: settings.folder,
         agent: settings.agent,
+        sessions: settings.sessions,
         server: Server::at(settings.server, key),
         started: None,
+        unwatched: Vec::new(),
         notices: Vec::new(),
         _held_until_the_end: [lock, turn],
     })
@@ -223,20 +251,55 @@ impl Taking {
         Ok(())
     }
 
-    fn start_a_session(&self, id: &Identifier, hold: &Hold) -> Result<(), NoSession> {
+    fn start_a_session(&self, id: &Identifier, hold: &Hold) -> Result<Session, NoSession> {
         if hold.has_time_for_a_start_at(&Moment::now()) {
-            agent::start(&self.agent, &self.folder, id).map_err(NoSession::Agent)
+            agent::start(&self.agent, &self.folder, id)
+                .and_then(|answer| answer.session_in(&self.sessions))
+                .map_err(NoSession::Agent)
         } else {
             Err(NoSession::HoldTooShort)
         }
     }
 
+    fn start_the_watcher(&mut self, id: &Identifier) {
+        if let Err(cause) = watcher::start(&self.own, id) {
+            self.unwatched.push(Unwatched {
+                id: id.clone(),
+                cause,
+            });
+        }
+    }
+
+    fn tell_that_it_started(
+        &mut self,
+        mut record: Record,
+        session: Session,
+    ) -> Result<(), Failure> {
+        self.started = Some(record.id.clone());
+        record.state = State::Started;
+        record.session = Some(session);
+        self.keep(&record)?;
+        self.start_the_watcher(&record.id);
+        self.untaken_after_telling(&mut record)
+            .pop()
+            .map_or(Ok(()), |step| Err(Failure::Untaken(step)))
+    }
+
+    fn tell_that_it_failed(&mut self, mut record: Record, cause: NoSession) -> Result<(), Failure> {
+        record.state = State::Failed(cause.reason());
+        self.keep(&record)?;
+        let untaken = self.untaken_after_telling(&mut record);
+        self.notice(untaken);
+        Err(Failure::NoSession(record.id, cause))
+    }
+
     fn start(&mut self, work: Work, asked: Moment) -> Result<(), Failure> {
-        let mut record = Record {
+        let record = Record {
             id: work.id,
             asks: work.asks,
             state: State::Starting,
             told: false,
+            session: None,
             steps: Steps::default(),
         };
         self.keep(&record)?;
@@ -244,21 +307,9 @@ impl Taking {
             seconds: work.held_for_seconds,
             asked,
         };
-        let start = self.start_a_session(&record.id, &hold);
-        self.started = start.is_ok().then(|| record.id.clone());
-        record.state = start
-            .as_ref()
-            .map_or_else(|cause| State::Failed(cause.reason()), |()| State::Started);
-        self.keep(&record)?;
-        let mut untaken = self.untaken_after_telling(&mut record);
-        match start {
-            Ok(()) => untaken
-                .pop()
-                .map_or(Ok(()), |step| Err(Failure::Untaken(step))),
-            Err(cause) => {
-                self.notice(untaken);
-                Err(Failure::NoSession(record.id, cause))
-            }
+        match self.start_a_session(&record.id, &hold) {
+            Ok(session) => self.tell_that_it_started(record, session),
+            Err(cause) => self.tell_that_it_failed(record, cause),
         }
     }
 
@@ -284,6 +335,21 @@ impl Taking {
             None => self.start(work, asked),
         }
     }
+
+    fn ended_with(mut self, end: Result<(), Failure>) -> Run {
+        let end = end.and_then(|()| {
+            self.unwatched
+                .pop()
+                .map_or(Ok(()), |last| Err(Failure::Unwatched(last)))
+        });
+        self.notices
+            .extend(self.unwatched.into_iter().map(Notice::Unwatched));
+        Run {
+            started: self.started,
+            notices: self.notices,
+            end,
+        }
+    }
 }
 
 #[must_use]
@@ -291,11 +357,7 @@ pub fn run(own: OwnFolder) -> Run {
     match taking_on_this_computer(own) {
         Ok(mut taking) => {
             let end = taking.take_one_work();
-            Run {
-                started: taking.started,
-                notices: taking.notices,
-                end,
-            }
+            taking.ended_with(end)
         }
         Err(cause) => Run {
             started: None,

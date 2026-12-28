@@ -56,10 +56,17 @@ fn a_session_was_started() {
 
     ran_on(&computer_of(&server, &agent));
 
-    assert_eq!(
-        server.seen().said(),
-        [ASKED_FOR_A_WORK, &told_a_session_of(W)]
-    );
+    let seen = server.seen();
+    assert_eq!(seen.said(), [ASKED_FOR_A_WORK, &told_a_session_of(W)]);
+    for (_, value) in &seen.requests[1].headers {
+        for of_the_computer in [
+            "7c5dcf5d",
+            agent.folder().to_str().unwrap(),
+            &name_of_this_computer(),
+        ] {
+            assert!(!value.contains(of_the_computer), "{value}");
+        }
+    }
 }
 
 #[test]

@@ -1,13 +1,20 @@
 #![cfg(test)]
 
+use std::fs;
 use std::io;
 use std::net::TcpListener;
+use std::path::Path;
 
 use nix::pty::openpty;
+use tempfile::TempDir;
 
 use crate::agent::TestAgent;
-use crate::computer::text_of;
-use crate::runs::{computer_at, computer_of, ran_on, ran_with, run_on, run_through_a_shell};
+use crate::computer::{PROGRAM, text_of};
+use crate::processes::is_running;
+use crate::runs::{
+    computer_at, computer_of, copy_of_hivemind_in, ran_on, ran_with, run_of, run_on,
+    run_through_a_shell,
+};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
 use crate::work::{KEY, W};
 
@@ -74,6 +81,51 @@ fn a_session_was_started() {
 
     assert_eq!(ran.status, Some(0));
     assert_eq!(ran.output, line_of_w());
+}
+
+#[test]
+fn the_watcher_was_not_started() {
+    let around = TempDir::new().unwrap();
+    let hivemind = copy_of_hivemind_in(around.path());
+    let without_the_program =
+        TestAgent::that_starts_a_session_after(&format!("rm '{}'", hivemind.display()));
+    let with_the_program = TestAgent::that_starts_a_session();
+
+    for (agent, hivemind, has_the_folder) in [
+        (without_the_program, hivemind.as_path(), true),
+        (with_the_program, Path::new(PROGRAM), false),
+    ] {
+        let server = TestServer::that_gives_w();
+        let computer = computer_of(&server, &agent);
+        if !has_the_folder {
+            fs::write(computer.folder_of_the_watchers(), "").unwrap();
+        }
+
+        let ran = ran_with(&mut run_of(hivemind, &computer));
+
+        assert_eq!(ran.status, Some(1));
+        assert_eq!(ran.output, line_of_w());
+        let told = format!("Nothing watches the session of the work {W}.");
+        assert!(ran.errors().contains(&told), "{}", ran.errors());
+        assert!(!ran.errors().contains(KEY));
+        assert!(is_running(&agent.process_of_the_session()));
+        assert_that_one_work_was_taken(server, &agent);
+    }
+}
+
+#[test]
+fn a_watcher_that_was_not_started_is_told_beside_a_step_that_was_not_taken() {
+    let server = TestServer::with(vec![Reply::with_w(), Reply::of(500, "")]);
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
+    fs::write(computer.folder_of_the_watchers(), "").unwrap();
+
+    let ran = ran_on(&computer);
+
+    assert_eq!(ran.status, Some(1));
+    for told in ["Nothing watches the session", STEP_FOR_THE_NEXT_RUN] {
+        assert_eq!(ran.errors().matches(told).count(), 1, "{told}");
+    }
 }
 
 #[test]
@@ -180,7 +232,23 @@ fn a_run_whose_output_nobody_reads_ends_with_1_and_the_server_has_the_step() {
     let output = run_on(&computer).stdout(writer).output().unwrap();
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(text_of(&output).starts_with("The output could not be written"));
+    assert!(text_of(&output).contains("\nThe output could not be written"));
+    assert_that_one_work_was_taken(server, &agent);
+}
+
+#[test]
+fn a_run_whose_standard_error_nobody_reads_starts_its_session() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session();
+    let (reader, writer) = io::pipe().unwrap();
+    drop(reader);
+
+    let output = run_on(&computer_of(&server, &agent))
+        .stderr(writer)
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(0));
     assert_that_one_work_was_taken(server, &agent);
 }
 

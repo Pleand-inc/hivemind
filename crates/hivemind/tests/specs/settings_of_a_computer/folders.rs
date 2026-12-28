@@ -41,6 +41,7 @@ fn a_computer_without_the_folder() {
             agent.folder(),
         );
         fs::write(computer.settings_file(), settings).unwrap();
+        let computer = computer.whose_list_is(&agent.program_of_the_list());
 
         let ran = ran_with(&mut run_through_a_shell(
             &computer,
@@ -52,15 +53,26 @@ fn a_computer_without_the_folder() {
         assert_eq!(mode_of(&computer.folder()), 0o700, "{umask}");
         assert_eq!(mode_of(&works), 0o700, "{umask}");
         assert_eq!(names_in(&works), [format!("{W}.json")], "{umask}");
+        let watchers = computer.folder_of_the_watchers();
+        assert_eq!(mode_of(&watchers), 0o700, "{umask}");
+        assert_eq!(names_in(&watchers), [format!("{W}.lock")], "{umask}");
         assert_eq!(
             names_in(&computer.folder()),
-            ["key", "lock", "settings.json", "telling.lock", "works"],
+            [
+                "key",
+                "lock",
+                "sessions",
+                "settings.json",
+                "telling.lock",
+                "works"
+            ],
             "{umask}"
         );
         for file in [
             computer.key_file(),
             computer.folder().join("lock"),
             computer.folder().join("telling.lock"),
+            computer.lock_of_the_watcher_of(W),
             computer.record_file(W),
         ] {
             assert_eq!(mode_of(&file), 0o600, "{umask}: {}", file.display());

@@ -9,6 +9,7 @@ const ADDRESS: &str = "address";
 
 pub enum Command {
     KeySet,
+    SessionWatch(OsString),
     WorkComplete(OsString),
     WorkFail(OsString),
     WorkLink { work: OsString, address: OsString },
@@ -43,6 +44,15 @@ fn commands() -> clap::Command {
                 .subcommand(
                     clap::Command::new("set")
                         .about("Keep the key that is piped in, in the place of the one before"),
+                ),
+        )
+        .subcommand(
+            group("session")
+                .about("The sessions that hivemind started on this computer")
+                .subcommand(
+                    clap::Command::new("watch")
+                        .about("Watch the session of a work until it ends. hivemind starts this command itself")
+                        .arg(identifier()),
                 ),
         )
         .subcommand(
@@ -84,6 +94,7 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
     let given = |name| words.get_one::<OsString>(name).cloned();
     match (group, act) {
         ("key", "set") => Some(Command::KeySet),
+        ("session", "watch") => given(IDENTIFIER).map(Command::SessionWatch),
         ("work", "complete") => given(IDENTIFIER).map(Command::WorkComplete),
         ("work", "fail") => given(IDENTIFIER).map(Command::WorkFail),
         ("work", "link") => Some(Command::WorkLink {
