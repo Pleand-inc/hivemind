@@ -5,11 +5,26 @@ use clap::error::{ContextKind, ErrorKind};
 use clap::{Arg, ArgMatches, Error};
 
 const IDENTIFIER: &str = "identifier";
+const ADDRESS: &str = "address";
 
 pub enum Command {
     KeySet,
+    WorkComplete(OsString),
+    WorkFail(OsString),
+    WorkLink { work: OsString, address: OsString },
     WorkShow(OsString),
     WorkTake,
+}
+
+fn word(name: &'static str, help: &'static str) -> Arg {
+    Arg::new(name)
+        .help(help)
+        .required(true)
+        .value_parser(ValueParser::os_string())
+}
+
+fn identifier() -> Arg {
+    word(IDENTIFIER, "The identifier of the work")
 }
 
 fn group(name: &'static str) -> clap::Command {
@@ -34,14 +49,28 @@ fn commands() -> clap::Command {
             group("work")
                 .about("The works that this computer took from the server")
                 .subcommand(
+                    clap::Command::new("complete")
+                        .about("Tell the server that the session did what the work asks")
+                        .arg(identifier()),
+                )
+                .subcommand(
+                    clap::Command::new("fail")
+                        .about("Tell the server that the session did not do what the work asks")
+                        .arg(identifier()),
+                )
+                .subcommand(
+                    clap::Command::new("link")
+                        .about("Tell the server that the session opened a pull request")
+                        .arg(identifier())
+                        .arg(word(
+                            ADDRESS,
+                            "The address of the pull request, https://<host>/<path>/<number>",
+                        )),
+                )
+                .subcommand(
                     clap::Command::new("show")
                         .about("Print what a work asks, as it was handed over on the web")
-                        .arg(
-                            Arg::new(IDENTIFIER)
-                                .help("The identifier of the work")
-                                .required(true)
-                                .value_parser(ValueParser::os_string()),
-                        ),
+                        .arg(identifier()),
                 )
                 .subcommand(clap::Command::new("take").about(
                     "Take one work from the server and start a session of the agent for it",
@@ -52,12 +81,16 @@ fn commands() -> clap::Command {
 fn command_of(words: &ArgMatches) -> Option<Command> {
     let (group, words) = words.subcommand()?;
     let (act, words) = words.subcommand()?;
+    let given = |name| words.get_one::<OsString>(name).cloned();
     match (group, act) {
         ("key", "set") => Some(Command::KeySet),
-        ("work", "show") => words
-            .get_one::<OsString>(IDENTIFIER)
-            .cloned()
-            .map(Command::WorkShow),
+        ("work", "complete") => given(IDENTIFIER).map(Command::WorkComplete),
+        ("work", "fail") => given(IDENTIFIER).map(Command::WorkFail),
+        ("work", "link") => Some(Command::WorkLink {
+            work: given(IDENTIFIER)?,
+            address: given(ADDRESS)?,
+        }),
+        ("work", "show") => given(IDENTIFIER).map(Command::WorkShow),
         ("work", "take") => Some(Command::WorkTake),
         _ => None,
     }

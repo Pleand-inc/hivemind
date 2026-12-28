@@ -13,8 +13,10 @@ use crate::computer::PROGRAM;
 use crate::processes::{children_of, kill, numbers_of_the_open_files_of};
 use crate::runs::{
     PATH, computer_of, computer_whose_agent_is, ran_with, run_on, run_through_a_shell, start,
+    work_command_on,
 };
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
+use crate::session::{Session, each_command_with_its_step};
 use crate::work::{ANOTHER_WORK, KEY, W};
 
 const ID_WITHOUT_A_RECORD: &str = "c1d8a6f2-3b57-4e90-9c44-0fa27be6135d";
@@ -143,5 +145,35 @@ fn no_other_program_sends_the_requests() {
         assert!(run.still_runs());
         run.killed();
         assert_eq!(children, "", "{waits_for}");
+    }
+}
+
+#[test]
+fn no_other_program_sends_the_request_of_a_command() {
+    let session = Session::with(vec![Reply::silence()]);
+    let mut command = start(&mut work_command_on(&session.computer, &["complete", W]));
+    session.server.next_arrival();
+
+    let children = children_of(command.process());
+
+    assert!(command.still_runs());
+    command.killed();
+    assert_eq!(children, "");
+}
+
+#[test]
+fn what_the_commands_of_the_steps_print() {
+    for (command, _) in each_command_with_its_step() {
+        for session in [
+            Session::with(vec![Reply::taken()]),
+            Session::with(vec![Reply::of(401, KEY)]),
+            Session::with(vec![Reply::of(409, KEY)]),
+            Session::that_reaches_no_server(),
+        ] {
+            let ran = session.runs(&command);
+
+            assert!(!ran.output.contains(KEY), "{}", ran.output);
+            assert!(!ran.errors().contains(KEY), "{}", ran.errors());
+        }
     }
 }

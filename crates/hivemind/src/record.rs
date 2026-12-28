@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 use crate::identifier::Identifier;
 use crate::own_folder::{self, OwnFolder};
 use crate::requests::{Reason, Step};
+use crate::steps::Steps;
 
 const FOLDER: &str = "works";
 const END_OF_A_NAME: &str = ".json";
 
 #[derive(Debug)]
 pub enum Failure {
+    NotHere(String),
     NotRead(PathBuf, io::Error),
     AnotherForm(PathBuf, serde_json::Error),
     OfAnotherWork(PathBuf),
@@ -25,6 +27,9 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NotHere(word) => {
+                write!(formatter, "This computer holds no such work: {word:?}")
+            }
             Self::NotRead(file, cause) => {
                 write!(formatter, "{} could not be read: {cause}", file.display())
             }
@@ -61,12 +66,13 @@ pub enum State {
     Failed(Reason),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub id: Identifier,
     pub asks: String,
     pub state: State,
     pub told: bool,
+    pub steps: Steps,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -75,6 +81,8 @@ struct Written {
     asks: String,
     state: State,
     told: bool,
+    #[serde(default)]
+    steps: Steps,
 }
 
 fn file_name(id: &Identifier) -> String {
@@ -87,12 +95,52 @@ fn identifier_in(file_name: &str) -> Option<Identifier> {
 
 impl Record {
     #[must_use]
-    pub const fn step(&self) -> Step {
+    pub const fn step_of_the_start(&self) -> Step {
         match self.state {
             State::Starting => Step::StartFailed(Reason::OutcomeUnknown),
             State::Started => Step::SessionStarted,
             State::Failed(reason) => Step::StartFailed(reason),
         }
+    }
+
+    #[must_use]
+    pub const fn may_have_a_session(&self) -> bool {
+        match self.state {
+            State::Starting | State::Started | State::Failed(Reason::OutcomeUnknown) => true,
+            State::Failed(Reason::AgentNotStarted | Reason::AgentFailed | Reason::HoldTooShort) => {
+                false
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn first_step_that_waits(&self) -> Option<Step> {
+        if self.told {
+            self.steps
+                .first_that_waits()
+                .cloned()
+                .map(Step::OfTheSession)
+        } else {
+            Some(self.step_of_the_start())
+        }
+    }
+
+    #[must_use]
+    pub fn with_the_first_step_that_waits_told(&self) -> Self {
+        let mut record = self.clone();
+        if record.told {
+            record.steps.count_the_first_that_waits_as_told();
+        } else {
+            record.told = true;
+        }
+        record
+    }
+
+    #[must_use]
+    pub fn with_each_step_waiting(mut self) -> Self {
+        self.told = false;
+        self.steps.count_each_as_waiting();
+        self
     }
 
     pub fn write(&self, own: &OwnFolder) -> Result<(), Failure> {
@@ -101,6 +149,7 @@ impl Record {
             asks: self.asks.clone(),
             state: self.state,
             told: self.told,
+            steps: self.steps.clone(),
         };
         let bytes = serde_json::to_vec(&written).map_err(Failure::NotPutIntoJson)?;
         own.folder(FOLDER)
@@ -128,7 +177,17 @@ pub fn of_the_work(own: &OwnFolder, id: Identifier) -> Result<Option<Record>, Fa
         asks: written.asks,
         state: written.state,
         told: written.told,
+        steps: written.steps,
     }))
+}
+
+pub fn called(own: &OwnFolder, word: &OsStr) -> Result<Record, Failure> {
+    word.to_str()
+        .and_then(Identifier::of)
+        .map(|id| of_the_work(own, id))
+        .transpose()?
+        .flatten()
+        .ok_or_else(|| Failure::NotHere(word.to_string_lossy().into_owned()))
 }
 
 fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {

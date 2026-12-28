@@ -9,8 +9,10 @@ use crate::identifier::Identifier;
 use crate::key;
 use crate::own_folder::{self, OwnFolder};
 use crate::record::{self, Record, State};
-use crate::requests::{self, Reason, Reception, Server, Work};
+use crate::requests::{self, Reason, Server, Work};
 use crate::settings::{self, Agent};
+use crate::steps::Steps;
+use crate::waiting_steps;
 
 const LOCK: &str = "lock";
 
@@ -22,7 +24,7 @@ pub enum NoSession {
 
 #[derive(Debug)]
 pub enum UntakenStep {
-    Waits(Identifier, requests::Failure),
+    Waits(Identifier, waiting_steps::Failure),
     WorkOfAnotherComputer(Identifier),
 }
 
@@ -41,6 +43,7 @@ pub enum Failure {
     Key(key::Failure),
     NotLocked(own_folder::Failure),
     AnotherRunIsAtWork,
+    AStepIsBeingTold,
     Record(record::Failure),
     NoWorkRead(requests::Failure),
     NoSession(Identifier, NoSession),
@@ -61,7 +64,7 @@ struct Taking {
     server: Server,
     started: Option<Identifier>,
     notices: Vec<Notice>,
-    _held_until_the_end: File,
+    _held_until_the_end: [File; 2],
 }
 
 impl NoSession {
@@ -89,7 +92,7 @@ impl fmt::Display for UntakenStep {
         match self {
             Self::Waits(id, cause) => write!(
                 formatter,
-                "The server did not take the step of the work {}, and the next run tells it. {cause}",
+                "A step of the work {} waits, and the next run tells it. {cause}",
                 id.text()
             ),
             Self::WorkOfAnotherComputer(id) => write!(
@@ -134,6 +137,8 @@ impl fmt::Display for Failure {
             Self::AnotherRunIsAtWork => {
                 formatter.write_str("Another run of hivemind work take is at work.")
             }
+            Self::AStepIsBeingTold => formatter
+                .write_str("The step of a session is being told, and this run asked for no work."),
             Self::Record(cause) => cause.fmt(formatter),
             Self::NoWorkRead(cause) => cause.fmt(formatter),
             Self::NoSession(id, cause) => write!(
@@ -173,6 +178,9 @@ fn taking_on_this_computer(own: OwnFolder) -> Result<Taking, Failure> {
         .lock_unless_held(LOCK)
         .map_err(Failure::NotLocked)?
         .ok_or(Failure::AnotherRunIsAtWork)?;
+    let turn = waiting_steps::turn(&own)
+        .map_err(Failure::NotLocked)?
+        .ok_or(Failure::AStepIsBeingTold)?;
     Ok(Taking {
         own,
         folder: settings.folder,
@@ -180,7 +188,7 @@ fn taking_on_this_computer(own: OwnFolder) -> Result<Taking, Failure> {
         server: Server::at(settings.server, key),
         started: None,
         notices: Vec::new(),
-        _held_until_the_end: lock,
+        _held_until_the_end: [lock, turn],
     })
 }
 
@@ -189,31 +197,30 @@ impl Taking {
         record.write(&self.own).map_err(Failure::Record)
     }
 
-    fn tell(&self, record: &mut Record) -> Result<Option<UntakenStep>, Failure> {
-        let reception = self.server.tell(record.step(), &record.id);
-        let told = reception.is_ok();
-        if record.told != told {
-            record.told = told;
-            self.keep(record)?;
-        }
-        Ok(match reception {
-            Ok(Reception::Taken) => None,
-            Ok(Reception::NotOfThisComputer) => {
-                Some(UntakenStep::WorkOfAnotherComputer(record.id.clone()))
-            }
-            Err(cause) => Some(UntakenStep::Waits(record.id.clone(), cause)),
-        })
+    fn untaken_after_telling(&self, record: &mut Record) -> Vec<UntakenStep> {
+        let telling = waiting_steps::tell(&self.server, &self.own, record);
+        let given_up = (!telling.given_up.is_empty())
+            .then(|| UntakenStep::WorkOfAnotherComputer(record.id.clone()));
+        let waits = telling
+            .end
+            .err()
+            .map(|cause| UntakenStep::Waits(record.id.clone(), cause));
+        given_up.into_iter().chain(waits).collect()
+    }
+
+    fn notice(&mut self, untaken: Vec<UntakenStep>) {
+        self.notices
+            .extend(untaken.into_iter().map(Notice::Untaken));
     }
 
     fn tell_what_waits(&mut self, mut record: Record) -> Result<(), Failure> {
-        match self.tell(&mut record)? {
-            None => Ok(()),
-            Some(step @ UntakenStep::Waits(..)) => Err(Failure::Untaken(step)),
-            Some(step @ UntakenStep::WorkOfAnotherComputer(_)) => {
-                self.notices.push(Notice::Untaken(step));
-                Ok(())
+        for step in self.untaken_after_telling(&mut record) {
+            match step {
+                UntakenStep::Waits(..) => return Err(Failure::Untaken(step)),
+                UntakenStep::WorkOfAnotherComputer(_) => self.notices.push(Notice::Untaken(step)),
             }
         }
+        Ok(())
     }
 
     fn start_a_session(&self, id: &Identifier, hold: &Hold) -> Result<(), NoSession> {
@@ -230,6 +237,7 @@ impl Taking {
             asks: work.asks,
             state: State::Starting,
             told: false,
+            steps: Steps::default(),
         };
         self.keep(&record)?;
         let hold = Hold {
@@ -242,27 +250,29 @@ impl Taking {
             .as_ref()
             .map_or_else(|cause| State::Failed(cause.reason()), |()| State::Started);
         self.keep(&record)?;
-        let untaken = self.tell(&mut record)?;
+        let mut untaken = self.untaken_after_telling(&mut record);
         match start {
-            Ok(()) => untaken.map_or(Ok(()), |step| Err(Failure::Untaken(step))),
+            Ok(()) => untaken
+                .pop()
+                .map_or(Ok(()), |step| Err(Failure::Untaken(step))),
             Err(cause) => {
-                self.notices.extend(untaken.map(Notice::Untaken));
+                self.notice(untaken);
                 Err(Failure::NoSession(record.id, cause))
             }
         }
     }
 
-    fn tell_once_more(&mut self, mut record: Record) -> Result<(), Failure> {
-        let untaken = self.tell(&mut record)?;
-        self.notices.extend(untaken.map(Notice::Untaken));
+    fn tell_once_more(&mut self, record: Record) -> Result<(), Failure> {
+        let mut record = record.with_each_step_waiting();
+        self.keep(&record)?;
+        let untaken = self.untaken_after_telling(&mut record);
+        self.notice(untaken);
         Err(Failure::StartedBefore(record.id))
     }
 
     fn take_one_work(&mut self) -> Result<(), Failure> {
         for record in record::all(&self.own).map_err(Failure::Record)? {
-            if !record.told {
-                self.tell_what_waits(record)?;
-            }
+            self.tell_what_waits(record)?;
         }
         let asked = Moment::now();
         let Some(work) = self.server.next_work().map_err(Failure::NoWorkRead)? else {

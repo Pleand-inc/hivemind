@@ -10,6 +10,14 @@ use crate::server::{
 use crate::work::W;
 
 const FAILS: &str = "echo 'no login at /Users/ada'; exit 1";
+pub const NAMES_OF_THE_HEADERS: [&str; 6] = [
+    "accept",
+    "authorization",
+    "content-length",
+    "content-type",
+    "host",
+    "user-agent",
+];
 
 fn said_in_two_runs_of(agent: &TestAgent, replies: Vec<Reply>) -> Vec<String> {
     let server = TestServer::with(replies);
@@ -26,12 +34,12 @@ fn said_when_the_step_is_answered_with(reply: Reply) -> Vec<String> {
     )
 }
 
-fn name_of_this_computer() -> String {
+pub fn name_of_this_computer() -> String {
     let output = Command::new("uname").arg("-n").output().unwrap();
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
-fn names_of_the_headers_of(request: &Request) -> Vec<&str> {
+pub fn names_of_the_headers_of(request: &Request) -> Vec<&str> {
     let mut names: Vec<_> = request
         .headers
         .iter()
@@ -77,17 +85,7 @@ fn a_session_could_not_be_started() {
             assert!(!value.contains(of_the_computer), "{value}");
         }
     }
-    assert_eq!(
-        names_of_the_headers_of(step),
-        [
-            "accept",
-            "authorization",
-            "content-length",
-            "content-type",
-            "host",
-            "user-agent"
-        ]
-    );
+    assert_eq!(names_of_the_headers_of(step), NAMES_OF_THE_HEADERS);
 }
 
 #[test]
@@ -115,18 +113,19 @@ fn the_work_belongs_to_another_computer() {
 #[test]
 fn the_server_gives_the_work_once_more_after_409() {
     let step = told_a_session_of(W);
+    for status in [409, 404] {
+        let said = said_in_two_runs_of(
+            &TestAgent::that_starts_a_session(),
+            vec![
+                Reply::with_w(),
+                Reply::of(status, ""),
+                Reply::with_w(),
+                Reply::taken(),
+            ],
+        );
 
-    let said = said_in_two_runs_of(
-        &TestAgent::that_starts_a_session(),
-        vec![
-            Reply::with_w(),
-            Reply::of(409, ""),
-            Reply::with_w(),
-            Reply::taken(),
-        ],
-    );
-
-    assert_eq!(said, [ASKED_FOR_A_WORK, &step, ASKED_FOR_A_WORK, &step]);
+        assert_eq!(said, [ASKED_FOR_A_WORK, &step, ASKED_FOR_A_WORK, &step]);
+    }
 }
 
 fn assert_told_twice_when_answered_with(reply: Reply, agent: &TestAgent, step: &str) {

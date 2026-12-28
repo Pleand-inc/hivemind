@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use hivemind::agent::text_of_the_start;
 use tempfile::TempDir;
@@ -10,12 +10,16 @@ use crate::agent::{TestAgent, copy_a_program};
 use crate::computer::PROGRAM;
 use crate::runs::{
     PATH, computer_of, computer_whose_agent_is, ran_on, ran_with, run_of, run_on,
-    run_through_a_shell,
+    run_through_a_shell, shell_on,
 };
-use crate::server::TestServer;
+use crate::server::{
+    ASKED_FOR_A_WORK, Reply, TestServer, told_a_pull_request_of, told_a_session_of,
+    told_as_completed, told_as_failed,
+};
+use crate::session::{P, assert_taken};
 use crate::work::{W, w};
 
-const TEXT: &str = "hivemind started this session, and nobody sits at the keyboard. It is for the work 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11, which a person handed over on the web. Read what the work asks with this command: '/usr/local/bin/hivemind' work show 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. Do the work as far as opening a pull request, and do not merge it.";
+const TEXT: &str = "hivemind started this session, and nobody sits at the keyboard. It is for the work 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11, which a person handed over on the web. Read what the work asks with this command: '/usr/local/bin/hivemind' work show 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. Do the work as far as opening a pull request, and do not merge it. The person on the web learns how far the work is from the next three commands alone. For each pull request that you opened, run this one with the address of the pull request as one more word: '/usr/local/bin/hivemind' work link 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. At the very end, when you did what the work asks, run this one: '/usr/local/bin/hivemind' work complete 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. At the very end, when you did not do it, run this one in its place: '/usr/local/bin/hivemind' work fail 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11.";
 const RUN_THE_COMMAND_OF_THE_TEXT: &str = r#"
 command="${1#*with this command: }"
 sh -c "${command%. Do the work*}" | tell shown"#;
@@ -27,6 +31,20 @@ fn text_with(hivemind: &Path) -> String {
 fn path_of_the_program_in(text: &str) -> &Path {
     let (_, command) = text.split_once("with this command: ").unwrap();
     Path::new(command.split('\'').nth(1).unwrap())
+}
+
+fn command_after(words: &str, text: &str) -> String {
+    let (_, rest) = text.split_once(words).unwrap();
+    let (command, _) = rest.split_once(&format!("{W}.")).unwrap();
+    format!("{command}{W}")
+}
+
+fn program_in_a_folder_with_a_quote(around: &Path) -> PathBuf {
+    let folder = around.join("it's here");
+    fs::create_dir(&folder).unwrap();
+    let hivemind = folder.join("hivemind");
+    copy_a_program(Path::new(PROGRAM), &hivemind);
+    hivemind
 }
 
 #[test]
@@ -109,10 +127,7 @@ fn the_command_of_the_text_is_run() {
     let agent = TestAgent::that_runs(RUN_THE_COMMAND_OF_THE_TEXT);
     let computer = computer_of(&server, &agent);
     let around = TempDir::new().unwrap();
-    let folder = around.path().join("it's here");
-    fs::create_dir(&folder).unwrap();
-    let hivemind = folder.join("hivemind");
-    copy_a_program(Path::new(PROGRAM), &hivemind);
+    let hivemind = program_in_a_folder_with_a_quote(around.path());
 
     assert_eq!(ran_with(&mut run_of(&hivemind, &computer)).status, Some(0));
 
@@ -121,4 +136,40 @@ fn the_command_of_the_text_is_run() {
             .told("shown")
             .ends_with("\n> Move the button to the left\n")
     );
+}
+
+#[test]
+fn the_commands_of_the_steps_are_run() {
+    let around = TempDir::new().unwrap();
+    let hivemind = program_in_a_folder_with_a_quote(around.path());
+    for (words_before_it, last_step) in [
+        ("run this one: ", told_as_completed(W)),
+        ("run this one in its place: ", told_as_failed(W)),
+    ] {
+        let server = TestServer::with(vec![
+            Reply::with_w(),
+            Reply::taken(),
+            Reply::taken(),
+            Reply::taken(),
+        ]);
+        let agent = TestAgent::that_runs(r#"printf '%s' "$1" | tell text"#);
+        let computer = computer_of(&server, &agent);
+        assert_eq!(ran_with(&mut run_of(&hivemind, &computer)).status, Some(0));
+        let text = agent.told("text");
+        let link = command_after("as one more word: ", &text);
+
+        for command in [format!("{link} {P}"), command_after(words_before_it, &text)] {
+            assert_taken(&ran_with(&mut shell_on(&computer, &command)));
+        }
+
+        assert_eq!(
+            server.seen().said(),
+            [
+                ASKED_FOR_A_WORK,
+                &told_a_session_of(W),
+                &told_a_pull_request_of(W, P),
+                &last_step
+            ]
+        );
+    }
 }

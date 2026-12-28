@@ -1,10 +1,16 @@
 #![cfg(test)]
 
+use hivemind::record::State;
+
 use crate::agent::TestAgent;
 use crate::computer::Computer;
 use crate::runs::{computer_of, ran_on, run_on, start};
-use crate::server::{ASKED_FOR_A_WORK, Reply, Seen, TestServer, told_a_session_of};
-use crate::work::{ANOTHER_WORK, W};
+use crate::server::{
+    ASKED_FOR_A_WORK, Reply, Seen, TestServer, told_a_pull_request_of, told_a_session_of,
+    told_as_completed, told_as_failed,
+};
+use crate::session::{P, Session, answered_with, assert_kept_for_later};
+use crate::work::{ANOTHER_WORK, THIRD_WORK, W};
 
 struct Taken {
     server: TestServer,
@@ -91,6 +97,57 @@ fn the_work_went_to_another_computer_meanwhile() {
             &told_a_session_of(ANOTHER_WORK)
         ]
     );
+}
+
+#[test]
+fn steps_of_two_works_wait() {
+    let session = Session::with(
+        [
+            answered_with(&[500, 500, 500, 204, 204, 204]),
+            vec![Reply::with_a_third_work(), Reply::taken()],
+        ]
+        .concat(),
+    );
+    session
+        .computer
+        .told_the_start_of(ANOTHER_WORK, State::Started);
+    assert_kept_for_later(&session.links(P));
+    assert_kept_for_later(&session.ends_with("complete"));
+    assert_kept_for_later(&session.runs(&["fail", ANOTHER_WORK]));
+    session.server.arrivals_since_the_last_look();
+
+    let ran = session.takes_work();
+
+    assert_eq!(ran.status, Some(0), "{}", ran.errors());
+    assert_eq!(session.agent.works_started(), [THIRD_WORK]);
+    let arrivals = session.server.arrivals_since_the_last_look();
+    let (of_another_work, of_w): (Vec<_>, Vec<_>) = arrivals[..3]
+        .iter()
+        .partition(|told| told.contains(ANOTHER_WORK));
+    assert_eq!(of_another_work, [&told_as_failed(ANOTHER_WORK)]);
+    assert_eq!(of_w, [&told_a_pull_request_of(W, P), &told_as_completed(W)]);
+    assert_eq!(
+        arrivals[3..],
+        [ASKED_FOR_A_WORK, &told_a_session_of(THIRD_WORK)]
+    );
+}
+
+#[test]
+fn steps_of_two_works_wait_and_the_server_is_still_away() {
+    let session = Session::answered(&[500, 500, 500, 500]);
+    session
+        .computer
+        .told_the_start_of(ANOTHER_WORK, State::Started);
+    assert_kept_for_later(&session.ends_with("complete"));
+    assert_kept_for_later(&session.runs(&["complete", ANOTHER_WORK]));
+    let waiting = session.server.arrivals_since_the_last_look();
+
+    let ran = session.takes_work();
+
+    assert_eq!(ran.status, Some(1));
+    let arrivals = session.server.arrivals_since_the_last_look();
+    assert_eq!(arrivals.len(), 1, "{arrivals:#?}");
+    assert!(waiting.contains(&arrivals[0]), "{arrivals:#?}");
 }
 
 #[test]

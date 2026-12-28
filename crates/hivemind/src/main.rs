@@ -8,15 +8,18 @@ use hivemind::command_line::{self, Command};
 use hivemind::key;
 use hivemind::open_files;
 use hivemind::own_folder::OwnFolder;
+use hivemind::record;
 use hivemind::show;
 use hivemind::take;
+use hivemind::tell;
 
 enum Failure {
     NoHome,
     Key(key::Failure),
-    Show(show::Failure),
+    Show(record::Failure),
     OpenFiles(open_files::Failure),
     Take(take::Failure),
+    Tell(tell::Failure),
     NotPrinted(io::Error),
 }
 
@@ -30,6 +33,7 @@ impl fmt::Display for Failure {
             Self::Show(cause) => cause.fmt(formatter),
             Self::OpenFiles(cause) => cause.fmt(formatter),
             Self::Take(cause) => cause.fmt(formatter),
+            Self::Tell(cause) => cause.fmt(formatter),
             Self::NotPrinted(cause) => {
                 write!(formatter, "The output could not be written: {cause}")
             }
@@ -63,10 +67,24 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
     printed.map_err(Failure::NotPrinted)
 }
 
+fn say_what_was_told(end: Result<Option<tell::Notice>, tell::Failure>) -> Result<(), Failure> {
+    if let Some(notice) = end.map_err(Failure::Tell)? {
+        eprintln!("{notice}");
+    }
+    Ok(())
+}
+
 fn run(command: &Command) -> Result<(), Failure> {
     let own = own_folder()?;
     match command {
         Command::KeySet => key::set(&own, io::stdin().lock()).map_err(Failure::Key),
+        Command::WorkComplete(work) => {
+            say_what_was_told(tell::that_a_work_is_completed(&own, work))
+        }
+        Command::WorkFail(work) => say_what_was_told(tell::that_a_work_failed(&own, work)),
+        Command::WorkLink { work, address } => {
+            say_what_was_told(tell::a_pull_request(&own, work, address))
+        }
         Command::WorkShow(word) => {
             let text = show::what_a_work_asks(&own, word).map_err(Failure::Show)?;
             print(&text).map_err(Failure::NotPrinted)

@@ -77,6 +77,18 @@ pub fn run_through_a_shell(computer: &Computer, script: &str) -> Command {
     in_the_environment_of_a_test(computer, command)
 }
 
+pub fn work_command_on(computer: &Computer, words: &[&str]) -> Command {
+    let mut command = Command::new(PROGRAM);
+    command.arg("work").args(words);
+    in_the_environment_of_a_test(computer, command)
+}
+
+pub fn shell_on(computer: &Computer, script: &str) -> Command {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", script]);
+    in_the_environment_of_a_test(computer, command)
+}
+
 pub fn start(command: &mut Command) -> Started {
     let errors = NamedTempFile::new().unwrap();
     Started {

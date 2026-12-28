@@ -82,13 +82,24 @@ fn in_single_quotes(path: &Path) -> OsString {
 #[must_use]
 pub fn text_of_the_start(hivemind: &Path, id: &Identifier) -> OsString {
     let id = id.text();
+    let hivemind = in_single_quotes(hivemind);
     let mut text = OsString::from(format!(
         "hivemind started this session, and nobody sits at the keyboard. It is for the work {id}, which a person handed over on the web. Read what the work asks with this command: "
     ));
-    text.push(in_single_quotes(hivemind));
+    text.push(&hivemind);
     text.push(format!(
-        " work show {id}. Do the work as far as opening a pull request, and do not merge it."
+        " work show {id}. Do the work as far as opening a pull request, and do not merge it. The person on the web learns how far the work is from the next three commands alone. For each pull request that you opened, run this one with the address of the pull request as one more word: "
     ));
+    text.push(&hivemind);
+    text.push(format!(
+        " work link {id}. At the very end, when you did what the work asks, run this one: "
+    ));
+    text.push(&hivemind);
+    text.push(format!(
+        " work complete {id}. At the very end, when you did not do it, run this one in its place: "
+    ));
+    text.push(&hivemind);
+    text.push(format!(" work fail {id}."));
     text
 }
 

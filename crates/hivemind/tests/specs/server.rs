@@ -11,7 +11,9 @@ use std::vec::IntoIter;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::processes::{LONGEST_WAIT, wait_until};
-use crate::work::{ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, answer_with_another_work};
+use crate::work::{
+    ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, answer_with_the_work,
+};
 
 const END: &[u8; 3] = b"end";
 
@@ -66,6 +68,21 @@ pub fn told_a_failed_start_of(work: &str, reason: &str) -> String {
     )
 }
 
+pub fn told_a_pull_request_of(work: &str, address: &str) -> String {
+    told_of(
+        work,
+        &format!(r#"{{"step":"pull-request-opened","address":"{address}"}}"#),
+    )
+}
+
+pub fn told_as_completed(work: &str) -> String {
+    told_of(work, r#"{"step":"work-completed"}"#)
+}
+
+pub fn told_as_failed(work: &str) -> String {
+    told_of(work, r#"{"step":"work-failed"}"#)
+}
+
 pub fn answer(status: u16, body: &str) -> Vec<u8> {
     answer_with("", status, body)
 }
@@ -95,7 +112,11 @@ impl Reply {
     }
 
     pub fn with_another_work() -> Self {
-        Self::of(200, &answer_with_another_work())
+        Self::of(200, &answer_with_the_work(ANOTHER_WORK))
+    }
+
+    pub fn with_a_third_work() -> Self {
+        Self::of(200, &answer_with_the_work(THIRD_WORK))
     }
 
     pub fn without_a_work() -> Self {
@@ -104,6 +125,20 @@ impl Reply {
 
     pub fn taken() -> Self {
         Self::of(204, "")
+    }
+
+    pub fn taken_once_there_is(file: PathBuf) -> Self {
+        Self {
+            at_once: Vec::new(),
+            then: Then::OnceThereIs(file, answer(204, "")),
+        }
+    }
+
+    pub fn taken_after(pause: Duration) -> Self {
+        Self {
+            at_once: Vec::new(),
+            then: Then::After(pause, answer(204, "")),
+        }
     }
 
     pub fn closed() -> Self {
@@ -254,6 +289,10 @@ impl TestServer {
 
     pub fn next_arrival(&self) -> String {
         self.arrivals.recv_timeout(LONGEST_WAIT).unwrap()
+    }
+
+    pub fn arrivals_since_the_last_look(&self) -> Vec<String> {
+        self.arrivals.try_iter().collect()
     }
 
     pub fn with(replies: Vec<Reply>) -> Self {

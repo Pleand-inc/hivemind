@@ -4,7 +4,10 @@ use std::io::{self, ErrorKind, Write};
 use std::iter;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
+const PAUSE_BETWEEN_TRIES: Duration = Duration::from_millis(20);
 const FOLDER_OF_THE_PERSON_ALONE: u32 = 0o700;
 const FILE_OF_THE_PERSON_ALONE: u32 = 0o600;
 
@@ -77,7 +80,8 @@ fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
     opened.sync_all()
 }
 
-fn locked(file: &Path) -> io::Result<Option<File>> {
+fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>> {
+    let start = Instant::now();
     let opened = OpenOptions::new()
         .write(true)
         .create(true)
@@ -85,10 +89,14 @@ fn locked(file: &Path) -> io::Result<Option<File>> {
         .mode(FILE_OF_THE_PERSON_ALONE)
         .open(file)?;
     opened.set_permissions(Permissions::from_mode(FILE_OF_THE_PERSON_ALONE))?;
-    match opened.try_lock() {
-        Ok(()) => Ok(Some(opened)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(cause)) => Err(cause),
+    loop {
+        let is_late = start.elapsed() >= longest_wait;
+        match opened.try_lock() {
+            Ok(()) => return Ok(Some(opened)),
+            Err(TryLockError::WouldBlock) if is_late => return Ok(None),
+            Err(TryLockError::WouldBlock) => thread::sleep(PAUSE_BETWEEN_TRIES),
+            Err(TryLockError::Error(cause)) => return Err(cause),
+        }
     }
 }
 
@@ -144,9 +152,13 @@ impl OwnFolder {
             .map_err(|cause| Failure::NotWritten(self.file(name), cause))
     }
 
-    pub fn lock_unless_held(&self, name: &str) -> Result<Option<File>, Failure> {
+    pub fn lock_within(&self, longest_wait: Duration, name: &str) -> Result<Option<File>, Failure> {
         self.make()?;
         let file = self.file(name);
-        locked(&file).map_err(|cause| Failure::NotLocked(file, cause))
+        locked_within(longest_wait, &file).map_err(|cause| Failure::NotLocked(file, cause))
+    }
+
+    pub fn lock_unless_held(&self, name: &str) -> Result<Option<File>, Failure> {
+        self.lock_within(Duration::ZERO, name)
     }
 }

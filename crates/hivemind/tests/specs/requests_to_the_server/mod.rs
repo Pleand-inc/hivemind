@@ -1,13 +1,15 @@
 #![cfg(test)]
 
+mod addresses;
 mod answers;
 mod asking;
-mod certificates;
+pub mod certificates;
 mod listening;
 mod reasons;
-mod redirects;
+pub mod redirects;
+mod session_steps;
 mod steps;
-mod waiting;
+pub mod waiting;
 
 use crate::agent::TestAgent;
 use crate::runs::{Ran, computer_of, ran_on};

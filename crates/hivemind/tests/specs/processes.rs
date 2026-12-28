@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::process::Command;
+use std::process::{Child, Command, Output};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -16,6 +16,19 @@ pub fn wait_until(what: &str, holds: impl Fn() -> bool) {
         assert!(start.elapsed() < LONGEST_WAIT, "{what} did not come");
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+pub fn output_before_the_longest_wait(mut started: Child) -> Output {
+    let start = Instant::now();
+    while started.try_wait().unwrap().is_none() {
+        if start.elapsed() > LONGEST_WAIT {
+            started.kill().unwrap();
+            started.wait().unwrap();
+            panic!("the command waits at the terminal");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    started.wait_with_output().unwrap()
 }
 
 pub fn is_running(process: &str) -> bool {
