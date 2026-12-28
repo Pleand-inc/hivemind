@@ -176,7 +176,7 @@ When the end could not even be kept, the record still names the process, and the
 
 The run starts its own program with the arguments `session watch <identifier>`, the folder `/`, and `/dev/null` for the three standard files. The watcher first calls `setsid`, then takes the lock of the session. The run waits until the lock is held, for at most 2 seconds. Otherwise it ends the process that it started and counts the watcher as not started, so that what it says of an unwatched session is true.
 
-Before the start the run takes the lock for a moment itself. So the folder and the file of the lock have their modes before two processes use them, and a session that is watched gets no second process.
+Before the start the run makes the folder and the file of the lock, and looks whether the lock is held. So both have their modes before two processes use them, and a session that is watched gets no second process.
 
 Reason: a process that leads a session of the operating system without a terminal gets no signal when a terminal is closed or when the process group of the run is ended. The wait closes the moment between the start and `setsid`, in which such a signal could still reach it, and it shows that the watcher runs. The folder `/` keeps no disk in use. The three standard files are not those of the run, so a program that reads the output of the run sees its end.
 
@@ -194,7 +194,7 @@ The watcher holds a lock on `~/.hivemind/sessions/<identifier>.lock` for as long
 
 Reason: the lock is gone with the process, however it ended. A second watcher would double the heartbeats, and in the same second it could keep the end twice.
 
-The second of patience is for `hivemind session list` and for a run, which look whether the lock is held by taking it for a moment.
+`hivemind session list` and a run look whether the lock is held by taking it shared for a moment, and the watcher holds it for itself alone. Reason: two that look at the same time do not take each other for a watcher. With a lock that each took for itself alone, a run that looked beside `hivemind session list` left a session unwatched. The second of patience is for these looks. `hivemind session list` makes no file: a lock without a file is held by nobody.
 
 Rejected: the number of the watcher in the record. It would have to be compared with the moment of its beginning, and the record would be written for something that is no part of the work.
 
@@ -205,6 +205,8 @@ Cost: an empty file is left for each work. The unit that removes the text of an 
 Before its first request a run starts a watcher for each record that names a process, holds neither an end of the work nor `session-ended`, and has none. The run does not look at the process itself.
 
 Reason: whether a session lives is decided in one place, the watcher. For a session that lives, the heartbeats come back. For one that is gone, the watcher finds it out with its three looks and tells the end. The run does not wait for it, and the watcher takes its turn when the run has ended.
+
+A record that cannot be read holds back no watcher of another work. The run starts those first, and then ends with 1 before its first request.
 
 Rejected:
 
@@ -222,6 +224,8 @@ This holds whatever comes to start a run in a later unit.
 The lines have no head and a tab between their parts, so that a program can read them, as the GitHub CLI prints into a pipe.
 
 The third part of a line says `working` or `ended`. Reason: a session that did its work can stay for an hour and more, and a person who looks which sessions still work would count it.
+
+A lock that cannot be read is named like a record that cannot be read: the session gets no line, and the command ends with 1. Reason: a line would have to guess whether the session is watched. When something could not be read, the command does not say that no session lives, because it does not know it.
 
 A session whose process was replaced while it had no watcher is not in the list. Reason: the command would have to start the program of the list and write the record, and it would no longer only read. The next run starts a watcher, which finds the new process.
 
@@ -314,6 +318,7 @@ Reason: the watcher, the commands of the session and the run change one record, 
 | --- | --- |
 | `endsOnlyWhatIsGone`: when `session-ended` is kept, the session has no process, and none that replaces it comes later | The three looks |
 | `saysNothingAfterTheEnd`: the server never hears `session-ended` for the first time after `work-completed` or `work-failed` | The reading of the record under the lock for telling |
+| `namesTheLastProcess`: the record names the process that a watcher wrote last | The free lock for telling, without which the watcher does not write the process |
 | `isWatchedOnce`: no two watchers of the session look at the same time | The lock of the session |
 | `outlivesNoSession`: a watcher ends at most three looks and five tries after the process is gone | The count of the tries |
 | `leavesNoSessionBehind`: when nothing runs any more and a run has started its watcher and that one ended, the record holds an end | The run that starts the missing watchers |
@@ -329,35 +334,39 @@ What it leaves out: the time between two looks, the heartbeats that a server get
 Three functions of `crates/hivemind-rules` decide, without input or output of their own:
 
 ```rust
-pub enum Act {
-    Wait,
-    SendAHeartbeat,
-    TellTheEnd,
-    End,
-}
+pub const WAIT: u8 = 0;
+pub const SEND_A_HEARTBEAT: u8 = 1;
+pub const TELL_THE_END: u8 = 2;
+pub const END: u8 = 3;
 
 pub fn is_the_process(runs: bool, began_then: u64, began_now: u64) -> bool
 
-pub fn act_beside_the_process(gone: u64, gone_by_the_day: u64) -> Act
+pub fn act_beside_the_process(gone: u64, gone_by_the_day: u64) -> u8
 
-pub fn act_without_the_process(looks_without_it: u64, has_to_tell: bool, tries: u64) -> Act
+pub fn act_without_the_process(looks_without_it: u64, has_to_tell: bool, tries: u64) -> u8
 ```
 
-`has_to_tell` says that a step waits, or that the record holds no end and no `session-ended`. For every value of the arguments the proof with cargo-anneal is to show of the compiled form that it returns, that it does not panic, and that
+The watch reads the number into its `enum` `Act`, with the variants `Wait`, `SendAHeartbeat`, `TellTheEnd` and `End`.
+
+`has_to_tell` says that a step waits, or that the record holds no end and no `session-ended`. For every value of the arguments the proof with cargo-anneal shows of the compiled form that it returns, that it does not panic, and that
 
 - `is_the_process` is true exactly when a process runs and the two moments are equal,
-- `act_beside_the_process` is `SendAHeartbeat` exactly when `gone` or `gone_by_the_day` is at least 60, and `Wait` in every other case,
-- `act_without_the_process` is `TellTheEnd` exactly when at least 3 looks were without a process, there is something to tell and fewer than 5 tries were made,
-- it is `End` exactly when at least 3 looks were without a process, and there is nothing to tell or 5 tries were made,
-- and it is `Wait` in every other case.
+- `act_beside_the_process` is `SEND_A_HEARTBEAT` exactly when `gone` or `gone_by_the_day` is at least 60, and `WAIT` in every other case,
+- `act_without_the_process` is `TELL_THE_END` exactly when at least 3 looks were without a process, there is something to tell and fewer than 5 tries were made,
+- it is `END` exactly when at least 3 looks were without a process, and there is nothing to tell or 5 tries were made,
+- and it is `WAIT` in every other case.
 
 The watch asks the first of the two about the act when the last look found the process, and the second when it did not. From this follows what the unit promises: while the process is there, the watcher neither ends nor tells an end; it sends no heartbeat without a process; and once the process is gone it does not wait beyond the third look.
 
 Rejected: one function that gets the looks, both clocks, what is to be told and the tries. The lint of the repository allows three arguments, and with a process there the last two would say nothing, without one the clocks.
 
-The functions are made of numbers, booleans and an `enum` of the crate without fields, and none calls another. This is what the settled profile (v1) of cargo-anneal reads. The proof that stands takes three numbers and gives a boolean, so `Numbers.lean` gets a boolean among the arguments and an answer that is an `enum`. No proof of this repository has read an `enum` yet. If the capture does not take it, the function returns the act as a number, and the watcher reads the number into the `enum`. `Spec.lean` states the rules above in either case.
+The functions are made of numbers and booleans, and none calls another. This is what the settled profile (v1) of cargo-anneal reads.
 
-What the proof leaves out: the reading of the processes and of the clocks, the counting of looks and tries, which of the two functions is asked, and what an act does. The scenarios and the model hold them. That a boot of the computer lies between two moments on Linux is compared before `is_the_process` is asked, since it is a text.
+Rejected: functions that return the `enum`. cargo-anneal 0.2.0-alpha.18 captures such a function in its experimental profile (v2) and refuses the statement of the settled one with "MIR profile mismatch" ([the run](https://github.com/Pleand-inc/hivemind/actions/runs/52396399055)).
+
+Cost: the compiler does not hold the watch to the four numbers. A number that is none of the last three is read as `Wait`, and the proof shows that the functions give no fifth one.
+
+What the proof leaves out: the reading of the number into the `enum`, the reading of the processes and of the clocks, the counting of looks and tries, which of the two functions is asked, and what an act does. The scenarios and the model hold them. That a boot of the computer lies between two moments on Linux is compared before `is_the_process` is asked, since it is a text.
 
 ## How it is checked
 
@@ -369,7 +378,8 @@ What the proof leaves out: the reading of the processes and of the clocks, the c
 - That a process was not collected is shown by a parent of the test that does not collect it.
 - The reading of a process on Linux gets a folder in the place of `/proc`, so its rules are tested on both systems.
 - That the watcher outlives its terminal is shown by a run at a terminal of `script`, which is ended with the signal 9, and by the signals 1, 2 and 15 to the process group of the run.
-- The job `model` of `checks.yml` makes the runs and the searches of the three models. The job `proofs` proves the four functions, the one on the hold included, and has to refuse a copy of `act_without_the_process` whose count of looks is 1, a copy of `act_beside_the_process` without the time of the day, and a copy of `is_the_process` without the comparison of the moments.
+- The job `model` of `checks.yml` makes the runs and the searches of the three models. It makes the runs with the backend `typescript` of Quint. Reason: the other one is fetched from GitHub at its first use, and a runner whose request GitHub refused failed all runs.
+- The job `proofs` proves the four functions, the one on the hold included, and has to refuse a copy of `is_time_for_a_start` and one of `act_beside_the_process` without the time of the day, a copy of `act_without_the_process` whose count of looks is 1, and a copy of `is_the_process` without the comparison of the moments. The proof states the paths of each function before it states the rule, and the copies are refused at the paths.
 - By hand, before the unit is filed: `hivemind work take` with Claude Code in a terminal window that is closed afterwards together with its app, a session that is stopped with `claude stop`, and a Mac that sleeps for ten minutes while a session lives.
 
 ## The questions of the design levels
@@ -405,7 +415,6 @@ This unit touches the levels code and architecture. The lines that the commands 
 | Whether macOS ends the watcher when the app of the terminal is quit. A process belongs to the app that started it, also after `setsid`. The tests close a terminal and send signals, and have no app around them | The trial by hand before the unit is filed |
 | Whether a watcher outlives the end of a login over SSH on Linux, where systemd can be set to end what a login left behind | A run on a computer with that setting |
 | Whether the moment that macOS gives for a process stays when the clock is set | A trial that sets the clock |
-| Whether cargo-anneal takes the `enum` as a result | The first run of the job `proofs` |
 
 ## Scenario review
 
