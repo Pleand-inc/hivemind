@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use tempfile::NamedTempFile;
 
@@ -14,12 +15,14 @@ use crate::work::KEY;
 pub const PATH: &str = "/usr/bin:/bin";
 
 pub struct Started {
+    began: Instant,
     child: Child,
     errors: NamedTempFile,
 }
 
 pub struct Ran {
     pub status: Option<i32>,
+    pub lasted: Duration,
     pub output: String,
     errors: NamedTempFile,
 }
@@ -77,6 +80,7 @@ pub fn run_through_a_shell(computer: &Computer, script: &str) -> Command {
 pub fn start(command: &mut Command) -> Started {
     let errors = NamedTempFile::new().unwrap();
     Started {
+        began: Instant::now(),
         child: command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -113,6 +117,7 @@ impl Started {
         let output = self.child.wait_with_output().unwrap();
         Ran {
             status: output.status.code(),
+            lasted: self.began.elapsed(),
             output: String::from_utf8(output.stdout).unwrap(),
             errors: self.errors,
         }

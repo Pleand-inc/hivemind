@@ -2,13 +2,13 @@
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use nix::sys::socket::{Backlog, listen};
 
-use super::errors_of_a_run_that_gets_no_work_from;
+use super::ran_without_a_work_from;
 use crate::agent::TestAgent;
-use crate::runs::{computer_at, computer_of, ran_on};
+use crate::runs::{Ran, computer_at, computer_of, ran_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, Then, answer, told_a_session_of};
 use crate::work::{ANSWER_WITH_W, W};
 
@@ -29,19 +29,17 @@ fn head_without_a_body() -> Reply {
     }
 }
 
-fn assert_given_up_after_10_seconds(errors_of_a_run: impl FnOnce() -> String) {
-    let start = Instant::now();
-    let errors = errors_of_a_run();
-    let waited = start.elapsed();
-
+fn assert_given_up_after_10_seconds(ran: &Ran) {
     assert!(
-        (Duration::from_millis(9_900)..Duration::from_secs(12)).contains(&waited),
-        "{waited:?}"
+        (Duration::from_millis(9_900)..Duration::from_secs(12)).contains(&ran.lasted),
+        "{:?}",
+        ran.lasted
     );
+    let errors = ran.errors();
     assert!(errors.contains("within 10 seconds"), "{errors}");
 }
 
-fn errors_of_a_run_whose_step_is_not_taken(reply: Reply) -> String {
+fn ran_without_a_step_taken_by(reply: Reply) -> Ran {
     let server = TestServer::with(vec![Reply::with_w(), reply]);
     let agent = TestAgent::that_starts_a_session();
 
@@ -51,23 +49,23 @@ fn errors_of_a_run_whose_step_is_not_taken(reply: Reply) -> String {
     let seen = server.seen();
     assert_eq!(seen.said(), [ASKED_FOR_A_WORK, &told_a_session_of(W)]);
     assert_eq!(seen.connections, 2);
-    ran.errors()
+    ran
 }
 
-fn errors_of_a_run_without_a_connection_to(address: &str) -> String {
+fn ran_without_a_connection_to(address: &str) -> Ran {
     let agent = TestAgent::that_starts_a_session();
 
     let ran = ran_on(&computer_at(address, &agent));
 
     assert_eq!(ran.status, Some(1));
     assert_eq!(agent.works_started(), [""; 0]);
-    ran.errors()
+    ran
 }
 
 fn assert_given_up_without_a_connection_to(host_and_port: &str) {
-    assert_given_up_after_10_seconds(|| {
-        errors_of_a_run_without_a_connection_to(&format!("https://{host_and_port}"))
-    });
+    assert_given_up_after_10_seconds(&ran_without_a_connection_to(&format!(
+        "https://{host_and_port}"
+    )));
 }
 
 fn fill_the_queue_of(address: SocketAddr) -> Vec<TcpStream> {
@@ -89,14 +87,10 @@ fn the_server_does_not_answer() {
             ),
         ] {
             scope.spawn(|| {
-                assert_given_up_after_10_seconds(|| {
-                    errors_of_a_run_that_gets_no_work_from(to_the_question)
-                });
+                assert_given_up_after_10_seconds(&ran_without_a_work_from(to_the_question));
             });
             scope.spawn(|| {
-                assert_given_up_after_10_seconds(|| {
-                    errors_of_a_run_whose_step_is_not_taken(to_the_step)
-                });
+                assert_given_up_after_10_seconds(&ran_without_a_step_taken_by(to_the_step));
             });
         }
     });
@@ -110,7 +104,7 @@ fn the_body_of_an_answer_does_not_come() {
             slowly(HEAD_OF_AN_ANSWER, vec![b' '; 100]),
         ] {
             scope.spawn(|| {
-                assert_given_up_after_10_seconds(|| errors_of_a_run_that_gets_no_work_from(reply));
+                assert_given_up_after_10_seconds(&ran_without_a_work_from(reply));
             });
         }
     });
@@ -141,12 +135,12 @@ fn nothing_listens_at_the_address() {
         .unwrap()
         .local_addr()
         .unwrap();
-    let start = Instant::now();
 
-    let errors = errors_of_a_run_without_a_connection_to(&format!("http://{address}"));
+    let ran = ran_without_a_connection_to(&format!("http://{address}"));
 
+    let errors = ran.errors();
     assert!(errors.contains("no answer"), "{errors}");
-    assert!(start.elapsed() < Duration::from_secs(12));
+    assert!(ran.lasted < Duration::from_secs(12), "{:?}", ran.lasted);
 }
 
 #[test]
@@ -172,7 +166,7 @@ fn the_handshake_of_tls_is_never_answered() {
 #[test]
 fn the_server_fails_at_once() {
     for reply in [Reply::of(500, ""), Reply::closed()] {
-        errors_of_a_run_that_gets_no_work_from(reply.clone());
-        errors_of_a_run_whose_step_is_not_taken(reply);
+        ran_without_a_work_from(reply.clone());
+        ran_without_a_step_taken_by(reply);
     }
 }

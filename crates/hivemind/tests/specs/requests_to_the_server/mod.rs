@@ -10,11 +10,11 @@ mod steps;
 mod waiting;
 
 use crate::agent::TestAgent;
-use crate::runs::{computer_of, ran_on};
+use crate::runs::{Ran, computer_of, ran_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
 use crate::work::W;
 
-fn errors_of_a_run_that_gets_no_work_from(reply: Reply) -> String {
+fn ran_without_a_work_from(reply: Reply) -> Ran {
     let server = TestServer::with(vec![reply, Reply::taken()]);
     let agent = TestAgent::that_starts_a_session();
     let computer = computer_of(&server, &agent);
@@ -28,7 +28,11 @@ fn errors_of_a_run_that_gets_no_work_from(reply: Reply) -> String {
     let seen = server.seen();
     assert_eq!(seen.said(), [ASKED_FOR_A_WORK], "{errors}");
     assert_eq!(seen.connections, 1, "{errors}");
-    errors
+    ran
+}
+
+fn errors_of_a_run_that_gets_no_work_from(reply: Reply) -> String {
+    ran_without_a_work_from(reply).errors()
 }
 
 fn assert_that_w_is_started_after(reply: Reply) {
