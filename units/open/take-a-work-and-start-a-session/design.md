@@ -155,6 +155,18 @@ Rejected: a name such as `claude` that the program knows how to start. Each agen
 
 Cost: an agent that works in the foreground has to be wrapped into a program that puts it into the background.
 
+### The agent gets the environment of `hivemind` as it is
+
+Each variable reaches the agent with its value, the ones that name a proxy among them, although the requests of the computer use no proxy. The umask of `hivemind` reaches the agent too: the modes of the files in `~/.hivemind` are set file by file, and the session makes its files with the rights that the person chose.
+
+On macOS the agent also gets `__CF_USER_TEXT_ENCODING`. The system puts it into the environment of each program that uses CoreFoundation, which the verifier of the certificates does.
+
+Reason: a session behind a proxy has to reach its remote to open a pull request, and nothing in `hivemind` changes a variable.
+
+Rejected: to take the variables that name a proxy out for the agent.
+
+Cost: a secret that a person has set as a variable in the environment of `hivemind` reaches the agent, the key among them if somebody put it there. `hivemind` itself puts the key into no variable.
+
 ### An agent has 30 seconds, and a start needs 30 seconds of the hold
 
 Reason: a start that began within the hold also ends within it, so no other computer gets the work while this one starts it. An agent that has not ended after 30 seconds is not one that starts a session and ends, and without a limit the run would hold every later run back.
@@ -267,7 +279,7 @@ After 30 seconds the run ends the process of the agent and leaves alone what tha
 | `~/.hivemind/lock` | Nothing. A run locks it |
 | `~/.hivemind/works/<identifier>.json` | The record: `id`, `asks`, `state` and `told` |
 
-`state` is `starting`, `started`, or `failed` with its reason. `told` is true when the server took the step or refused it with 404 or 409. A file is written under its name with `.new` after it in the same folder, brought to the disk with `sync_all`, and renamed. The folder is brought to the disk after it. A write takes away what a stopped one left under that name, and locks the folder until its end, so that two writes at once do not share the name.
+`state` is `"starting"`, `"started"`, or `{"failed":"<reason>"}` with a word that the server gets as a reason. The program reads a record whole or not at all, and refuses one whose `id` is not the name of its file. It names a record that it refuses by its file, with the line and the column, and without the words of the parser, which can quote the text of a work. `told` is true when the server took the step or refused it with 404 or 409. A file is written under its name with `.new` after it in the same folder, brought to the disk with `sync_all`, and renamed. The folder is brought to the disk after it. A write takes away what a stopped one left under that name, and locks the folder until its end, so that two writes at once do not share the name.
 
 ### The crates
 
@@ -356,7 +368,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 | Level | Question | Answer | Where it is checked |
 | --- | --- | --- | --- |
-| Code | Is the responsibility clear? | One module each for the settings, the key, the records, the requests, the agent and the run. The run alone knows the order | The scenarios of each spec |
+| Code | Is the responsibility clear? | One module each for the settings, the key, the records, the requests, the agent, what `hivemind work show` prints, and the run. The run alone knows the order | The scenarios of each spec |
 | Code | Are different reasons to change kept apart? | What an answer means is read in the requests, whether to start is decided in the run, and how to start is in the agent | "The server gives a work twice", "An agent with arguments" |
 | Code | Are external values kept apart? | The answer of the server, the settings and a record are each read once into a type of their own, and another form is refused as a whole | "A work that is not of the form", "Settings that cannot be used are named" |
 | Code | Does success also hold on the combined path? | The program runs from the command to the told step | "The server has two works" |
@@ -376,7 +388,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 ## Not verified
 
-`hivemind key set`, the reading of the settings and of the key, and the two requests were run by their tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
+`hivemind key set`, `hivemind work show`, the reading of the settings and of the key, the two requests, the record of a work and the start of an agent of the tests were run by their tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
 
 | What is not known | What shows it |
 | --- | --- |
@@ -393,11 +405,15 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 One run searched the 39 requirements and 76 scenarios of the four deltas. It returned 156 clauses, 64 of them not shown or shown in part, and 6 behaviors. The deltas held 40 requirements and 97 scenarios after it.
 
-A second run searched the two requirements of `requests-to-the-server` that the build of the requests added or reworded: "The computer uses no proxy of its environment" and "The computer gives a request up after 10 seconds". It returned 5 clauses, 3 of them shown in part, and 2 behaviors. The deltas hold 41 requirements and 99 scenarios now.
+A second run searched the two requirements of `requests-to-the-server` that the build of the requests added or reworded: "The computer uses no proxy of its environment" and "The computer gives a request up after 10 seconds". It returned 5 clauses, 3 of them shown in part, and 2 behaviors. The deltas held 41 requirements and 99 scenarios after it.
+
+A third run searched the three requirements of `sessions-of-a-work` that the decision on the environment of the agent and the build of `hivemind work show` added or reworded: "The agent gets the environment of the run as it is", "The agent is not given the key" and "`hivemind work show` names a record that it cannot read". It returned 9 clauses, 4 of them shown in part, and 4 behaviors. The deltas hold 43 requirements and 103 scenarios now.
 
 Ended: 2026-12-28T14:34:46Z
 
 Ended: 2026-12-28T15:14:01Z
+
+Ended: 2026-12-28T15:32:55Z
 
 Cut:
 
@@ -408,6 +424,9 @@ Cut:
 - `taking-work`, "A session is started only while 30 seconds of the hold are left": reworded. It says that a second that has begun counts as a whole one, which the edge of the hold rests on.
 - `requests-to-the-server`, "The computer uses no proxy of its environment": written, with its scenario. The design said it, and no requirement did.
 - `requests-to-the-server`, "The computer gives a request up after 10 seconds": reworded. It asked for the whole answer to a step, of which the computer reads the status alone. "The body of an answer does not come" was written for it.
+- `sessions-of-a-work`, "The agent gets the environment of the run as it is": written, with its scenario. The decision on the variables that name a proxy asks for it.
+- `sessions-of-a-work`, "The agent is not given the key": reworded. It said that the key stands in no variable that the agent gets, and a key that a person put into a variable reaches it. The requirement says now where `hivemind` puts the key, and so does the proposal.
+- `sessions-of-a-work`, "`hivemind work show` names a record that it cannot read": written, with its scenario. No requirement said what the command does with a record that is broken.
 
 Added:
 
@@ -447,12 +466,19 @@ Added:
 | A body that comes slowly after its headers | | "The body of an answer does not come" |
 | A step that is sent twice in one run after it failed | After a request that failed, the computer does not try it a second time in the same run | "The server fails at once" |
 | A lookup of the name or a handshake of TLS that lasts without a limit | The 10 seconds begin before the computer looks up the name of the server and connects to it | "The server takes no connection", for the handshake |
+| Variables beside the ones that a fixed list would name, and each variable that names a proxy | | "The variables of a run" |
+| The agent gets a key that a person put into a variable, which the proposal seemed to forbid | A variable in which a person put the key reaches the agent like any other, and `hivemind` puts it into none | "The variables of a run" |
+| The agent gets another umask than the run | The umask of the agent is that of the run | "The umask of a run" |
+| The outputs of `hivemind work show` for a work that is not here and for a broken record, with the key | | "What the agent gets" |
+| A run hands the key to another program that sends its requests | `hivemind` hands the key to no other program either | "No other program sends the requests" |
+| The text and the identifier in the record of another work | | "A record that is broken" |
+| `hivemind work show` takes a broken record away, and the work is started a second time | The command leaves the file as it is | "A record that is broken" |
 
 Asked:
 
 - The server gives a work once more with another text: decided in "The text of a work stays as it was when the computer took it". "The text was changed on the web" shows it.
 - A character that changes the direction of writing: decided in "A character that changes the direction of writing is printed as it is". The scenario "A character that changes the direction of writing" shows it.
-- Whether the agent gets the variables of the environment that name a proxy: open. The requests are built so that they change no variable.
+- Whether the agent gets the variables of the environment that name a proxy: decided in "The agent gets the environment of `hivemind` as it is". The requirement "The agent gets the environment of the run as it is" holds it, and "The variables of a run" shows it.
 
 Dropped:
 

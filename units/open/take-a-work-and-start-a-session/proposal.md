@@ -12,7 +12,7 @@ A person hands work over on a web, and an agent on a computer of theirs is to do
 - `hivemind`, one program in Rust for macOS and Linux, takes one work from a server and starts a session of an agent for it, with nobody at the keyboard.
 - `hivemind work take` asks the server once, starts the session, tells the server how the start ended, and ends.
 - `hivemind work show <identifier>` prints what a work asks, marked as handed over on the web. The session reads the work with it. The text that starts the session holds the identifier and no word that a person wrote on the web.
-- `hivemind key set` keeps the key by which the computer speaks to the server. No session is given the key.
+- `hivemind key set` keeps the key by which the computer speaks to the server. `hivemind` hands the key to no session.
 - `~/.hivemind/settings.json` holds the address of the server, the folder in which sessions are started, whether the computer takes work, and the agent to start. A computer takes work only after its person turned the taking on.
 - One identifier is started once on a computer, also when the program or the computer stops in the middle. A start whose end is not known is told as such and not tried again.
 - The spec `requests-to-the-server` is the document from which a person writes a server.

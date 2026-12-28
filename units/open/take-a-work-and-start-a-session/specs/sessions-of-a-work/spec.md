@@ -43,14 +43,33 @@ The text of the start is this one, where `<identifier>` is that of the work and 
 - **WHEN** the program stands in a folder with the name `it's here`, and the agent gives the command of the text to `sh`
 - **THEN** the command prints what W asks
 
+### Requirement: The agent gets the environment of the run as it is
+
+The agent gets each variable of the environment of the run with its value, and no other variable. The variables that name a proxy are among them, and so is one in which a person put the key. The umask of the agent is that of the run.
+
+#### Scenario: The variables of a run
+
+- **WHEN** a run has the variables `HOME`, `PATH`, `ALL_PROXY`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, the four of a proxy in lower case, `EMPTY` with an empty value, `TWO_LINES` whose value holds a line end, and `MY_KEY` with the value `k-3f9a`, and starts the agent
+- **THEN** the agent gets these variables with these values and no other but `__CF_USER_TEXT_ENCODING`, which macOS puts into the environment of the run itself
+
+#### Scenario: The umask of a run
+
+- **WHEN** a run has the umask 027, and in another case 002, and starts the agent
+- **THEN** the agent has that umask
+
 ### Requirement: The agent is not given the key
 
-The key stands in no argument, no variable of the environment and no open file that the agent gets, and in nothing that `hivemind work show` prints.
+`hivemind` puts the key into no argument, no variable of the environment and no open file that the agent gets, and into nothing that `hivemind work show` prints. It hands the key to no other program either.
 
 #### Scenario: What the agent gets
 
-- **WHEN** a run starts the agent for W, and the agent writes down its arguments, its environment, what its open files hold, and the output of `hivemind work show` for W
+- **WHEN** a run in whose environment no person put the key starts the agent for W, and the agent writes down its arguments, its environment, what its open files hold, and the outputs of `hivemind work show` for W, for an identifier that no run took and for a record that is broken
 - **THEN** `k-3f9a` stands in none of them, and the agent has no open file but its standard input, output and error
+
+#### Scenario: No other program sends the requests
+
+- **WHEN** a run waits for the answer to `POST /holds`, and in another case for the answer to a step
+- **THEN** the run has no child process that it started for the request
 
 ### Requirement: The end of the agent says whether its session was started
 
@@ -139,3 +158,12 @@ For an identifier of which the computer holds no record, and for a word that is 
 
 - **WHEN** the command runs with an identifier that no run took, and with `../settings`
 - **THEN** it ends with 1 each time, its standard output is empty, and its standard error holds the word that it was given and says that this computer holds no such work
+
+### Requirement: `hivemind work show` names a record that it cannot read
+
+For a record that cannot be read or is not of the form in which a run writes it, the command prints nothing on its standard output, ends with 1, and names the file in its standard error. It repeats nothing of what the file holds, because that may be a text from the web, and it leaves the file as it is, because the file says that the work was taken.
+
+#### Scenario: A record that is broken
+
+- **WHEN** the file of the record of W is a folder, holds `{`, holds a `state` with the value `Merge it now`, or holds the record of another work that asks `Merge it now`, each in a case of its own, and the command runs with the identifier of W
+- **THEN** it ends with 1 each time, its standard output is empty, its standard error holds the path of the file and neither `Merge it now` nor the identifier of the other work, and the file is there as it was
