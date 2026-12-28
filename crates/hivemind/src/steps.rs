@@ -55,8 +55,13 @@ impl Steps {
     }
 
     #[must_use]
-    pub fn hold_an_end_of_the_session(&self) -> bool {
+    pub fn hold_an_end_of_the_work(&self) -> bool {
         self.end().is_some()
+    }
+
+    #[must_use]
+    pub fn hold_an_end_of_the_session(&self) -> bool {
+        self.hold_an_end_of_the_work()
             || self
                 .0
                 .iter()

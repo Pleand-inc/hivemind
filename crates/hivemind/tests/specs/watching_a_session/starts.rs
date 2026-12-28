@@ -11,7 +11,10 @@ use tempfile::TempDir;
 use crate::agent::TestAgent;
 use crate::computer::Computer;
 use crate::processes::processes_with_the_file;
-use crate::runs::{computer_of, copy_of_hivemind_in, ran_with, run_of, run_on, start};
+use crate::runs::{
+    computer_of, copy_of_hivemind_in, line_of_a_session, ran_with, run_of, run_on,
+    sessions_listed_on, start,
+};
 use crate::server::{Reply, TestServer, told_a_session_of};
 use crate::work::{ANOTHER_WORK, W};
 
@@ -53,11 +56,15 @@ fn the_server_is_slow_to_take_the_start() {
     while server.next_arrival() != told_a_session_of(W) {}
 
     let watcher = computer.watcher_of(W);
-    let process = computer.record_of(W).session.unwrap().process;
+    let listed = sessions_listed_on(&computer);
 
     assert!(run.still_runs());
     assert_ne!(watcher, run.process().to_string());
-    assert_eq!(process.number.to_string(), agent.process_of_the_session());
+    let process = agent.process_of_the_session();
+    assert_eq!(
+        listed.output,
+        line_of_a_session([W, &process, "working", "watched"])
+    );
     assert_eq!(run.ended().status, Some(0));
 }
 

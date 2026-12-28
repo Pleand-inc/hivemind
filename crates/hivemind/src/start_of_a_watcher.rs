@@ -68,8 +68,7 @@ pub fn lock(own: &OwnFolder, name: &str) -> Result<Option<File>, own_folder::Fai
 
 pub fn holds_the_lock(own: &OwnFolder, name: &str) -> Result<bool, own_folder::Failure> {
     own.folder(FOLDER_OF_THE_LOCKS)
-        .lock_unless_held(&file_of_the_lock(name))
-        .map(|lock| lock.is_none())
+        .holds_a_lock(&file_of_the_lock(name))
 }
 
 pub fn detach() -> Result<(), Errno> {
@@ -101,6 +100,9 @@ fn wait_until_it_holds_the_lock(
 }
 
 pub fn start(own: &OwnFolder, name: &str, words: &[&str]) -> Result<(), Failure> {
+    own.folder(FOLDER_OF_THE_LOCKS)
+        .make_the_file_of_a_lock(&file_of_the_lock(name))
+        .map_err(Failure::LockNotRead)?;
     if holds_the_lock(own, name).map_err(Failure::LockNotRead)? {
         return Ok(());
     }

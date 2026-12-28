@@ -5,6 +5,7 @@ pub mod hold;
 pub mod identifier;
 pub mod key;
 pub mod list_of_sessions;
+pub mod living_sessions;
 pub mod moment;
 pub mod open_files;
 pub mod own_folder;

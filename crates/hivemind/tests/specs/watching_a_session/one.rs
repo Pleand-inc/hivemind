@@ -10,10 +10,9 @@ use crate::quick_watcher::{assert_that_from_one_heartbeat_to_the_next_go, heartb
 use crate::runs::{ran_with, watcher_on};
 use crate::server::{Replies, heartbeat_of};
 use crate::session::Session;
-use crate::work::{ANOTHER_WORK, THIRD_WORK, W};
-
-const OF_AN_EARLIER_PROGRAM: &str = "2f1d7a34-8a0e-4d0c-9a4b-6a4f0f8b1c22";
-const RECORD_OF_AN_EARLIER_PROGRAM: &str = r#"{"id":"2f1d7a34-8a0e-4d0c-9a4b-6a4f0f8b1c22","asks":"Move the button","state":"started","told":true}"#;
+use crate::work::{
+    ANOTHER_WORK, OF_AN_EARLIER_PROGRAM, RECORD_OF_AN_EARLIER_PROGRAM, THIRD_WORK, W,
+};
 
 #[test]
 fn two_watchers() {

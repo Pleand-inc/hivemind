@@ -13,7 +13,7 @@ use hivemind::watch::{Act, Watch};
 use crate::agent::LIST_THE_SESSIONS;
 use crate::processes::{is_running, kill, wait_until};
 use crate::quick_watcher::{heartbeats_in, said_in, seconds, watching};
-use crate::runs::watcher_on;
+use crate::runs::{line_of_a_session, sessions_listed_on, watcher_on};
 use crate::server::{Replies, Reply, heartbeat_of, told_the_end_of_the_session_of};
 use crate::session::{P, Session, assert_taken};
 use crate::work::W;
@@ -58,7 +58,12 @@ fn the_process_is_replaced() {
     assert!(arrivals.len() >= 2, "{arrivals:#?}");
     assert_eq!(heartbeats_in(&arrivals).len(), arrivals.len());
     wait_until_the_record_holds(&session, &second);
-    kill(&second.number.to_string());
+    let second = second.number.to_string();
+    assert_eq!(
+        sessions_listed_on(&session.computer).output,
+        line_of_a_session([W, &second, "working", "watched"])
+    );
+    kill(&second);
     let end = told_the_end_of_the_session_of(W);
     session.server.arrivals_until(&end, seconds(40));
 }

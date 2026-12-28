@@ -10,7 +10,7 @@ use crate::key;
 use crate::list_of_sessions::Session;
 use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
-use crate::record::{self, Record, State};
+use crate::record::{self, AllRecords, Record, State};
 use crate::requests::{self, Reason, Server, Work};
 use crate::settings::{self, Program};
 use crate::start_of_a_watcher;
@@ -41,6 +41,7 @@ pub struct Unwatched {
 #[derive(Debug)]
 pub enum Notice {
     NoWork,
+    Unread(record::Failure),
     Untaken(UntakenStep),
     Unwatched(Unwatched),
 }
@@ -122,6 +123,7 @@ impl fmt::Display for Notice {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoWork => formatter.write_str("The server has no work for this computer."),
+            Self::Unread(cause) => cause.fmt(formatter),
             Self::Untaken(step) => step.fmt(formatter),
             Self::Unwatched(session) => session.fmt(formatter),
         }
@@ -323,7 +325,15 @@ impl Taking {
     }
 
     fn take_one_work(&mut self) -> Result<(), Failure> {
-        for record in record::all(&self.own).map_err(Failure::Record)? {
+        let AllRecords { read, mut unread } = record::all(&self.own).map_err(Failure::Record)?;
+        for record in read.iter().filter(|record| record.has_a_session_to_watch()) {
+            self.start_the_watcher(&record.id);
+        }
+        if let Some(cause) = unread.pop() {
+            self.notices.extend(unread.into_iter().map(Notice::Unread));
+            return Err(Failure::Record(cause));
+        }
+        for record in read {
             self.tell_what_waits(record)?;
         }
         let asked = Moment::now();

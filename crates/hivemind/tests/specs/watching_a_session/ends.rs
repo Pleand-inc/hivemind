@@ -220,7 +220,7 @@ fn a_run_is_at_work_when_the_session_ends() {
 
 #[test]
 fn the_end_cannot_be_kept() {
-    let session = that_answers_the_steps_with(Vec::new());
+    let session = that_answers_the_steps_with(vec![Reply::without_a_work(), Reply::taken()]);
     let watcher = session.is_watched();
     let folder = session.computer.cannot_write_the_record_of(W);
 
@@ -231,8 +231,10 @@ fn the_end_cannot_be_kept() {
     let limits = seconds(60)..seconds(120);
     assert!(limits.contains(&watcher.lasted), "{:?}", watcher.lasted);
     fs::remove_dir(folder).unwrap();
-    assert!(session.computer.record_of(W).session.is_some());
-    assert_eq!(session.said(), [""; 0]);
+    assert_eq!(session.takes_work().status, Some(0));
+    let end = told_the_end_of_the_session_of(W);
+    let arrivals = session.server.arrivals_until(&end, Duration::from_secs(40));
+    assert_eq!(said_in(&arrivals), [ASKED_FOR_A_WORK, &end]);
 }
 
 #[test]

@@ -98,6 +98,16 @@ pub fn watcher_on(computer: &Computer, word: &str) -> Command {
     in_the_environment_of_a_test(computer, command)
 }
 
+pub fn sessions_listed_on(computer: &Computer) -> Ran {
+    let mut command = Command::new(PROGRAM);
+    command.args(["session", "list"]);
+    ran_with(&mut in_the_environment_of_a_test(computer, command))
+}
+
+pub fn line_of_a_session(parts: [&str; 4]) -> String {
+    format!("{}\n", parts.join("\t"))
+}
+
 pub fn shell_on(computer: &Computer, script: &str) -> Command {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", script]);
