@@ -1,0 +1,106 @@
+#![cfg(test)]
+
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use hivemind::key;
+use hivemind::own_folder::OwnFolder;
+use hivemind::settings::{self, Settings};
+use tempfile::TempDir;
+
+pub const PROGRAM: &str = env!("CARGO_BIN_EXE_hivemind");
+
+pub struct Computer {
+    home: TempDir,
+}
+
+pub fn mode_of(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+pub fn give(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+pub fn text_of(output: &Output) -> String {
+    [&output.stdout, &output.stderr]
+        .map(|bytes| String::from_utf8(bytes.clone()).unwrap())
+        .concat()
+}
+
+pub fn output_with(command: &mut Command, input: &[u8]) -> Output {
+    let mut started = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    started.stdin.take().unwrap().write_all(input).unwrap();
+    started.wait_with_output().unwrap()
+}
+
+impl Computer {
+    pub fn new() -> Self {
+        Self {
+            home: TempDir::new().unwrap(),
+        }
+    }
+
+    pub fn with_the_key(key: &str) -> Self {
+        let computer = Self::new();
+        assert_eq!(computer.set_key(key.as_bytes()).status.code(), Some(0));
+        computer
+    }
+
+    pub fn with_settings(text: &str) -> Self {
+        let computer = Self::new();
+        fs::create_dir(computer.folder()).unwrap();
+        fs::write(computer.settings_file(), text).unwrap();
+        computer
+    }
+
+    pub fn own(&self) -> OwnFolder {
+        OwnFolder::of(self.home.path())
+    }
+
+    pub fn folder(&self) -> PathBuf {
+        self.home.path().join(".hivemind")
+    }
+
+    pub fn settings_file(&self) -> PathBuf {
+        self.folder().join("settings.json")
+    }
+
+    pub fn key_file(&self) -> PathBuf {
+        self.folder().join("key")
+    }
+
+    pub fn at_home(&self, program: &str) -> Command {
+        let mut command = Command::new(program);
+        command.env("HOME", self.home.path());
+        command
+    }
+
+    pub fn set_key(&self, input: &[u8]) -> Output {
+        output_with(self.at_home(PROGRAM).args(["key", "set"]), input)
+    }
+
+    pub fn key(&self) -> String {
+        key::of_this_computer(&self.own())
+            .map(|key| key.text().to_owned())
+            .unwrap()
+    }
+
+    pub fn settings(&self) -> Settings {
+        settings::of_this_computer(&self.own()).unwrap()
+    }
+
+    pub fn refusal_of_the_settings(&self) -> String {
+        settings::of_this_computer(&self.own())
+            .unwrap_err()
+            .to_string()
+    }
+}

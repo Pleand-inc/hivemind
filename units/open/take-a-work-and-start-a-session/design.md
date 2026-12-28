@@ -212,7 +212,7 @@ Redirects are not followed, because the key would go to an address that nobody s
 | `hivemind work show <identifier>` | Prints what the work asks | 0, 1 |
 | `hivemind key set` | Keeps the key from the standard input | 0, 1 |
 
-A wrong command line ends with 2, as the parser of the command line (`clap`) does it. `--help` and `--version` are given by it too.
+A wrong command line ends with 2, as the parser of the command line (`clap`) does it. `--help` and `--version` are given by it too. Its answer to a wrong command line names the kind of the mistake and the right form, and leaves out the words that were typed, because a key may be among them.
 
 Reason: later commands join the groups under the same words: `show` prints a thing, `set` puts a value in the place of the one before, and `take` is the word of the settings, of the command and of the spec for the same act. The guides for command lines that were read put the object first for the sake of the help and of the completion.
 
@@ -263,12 +263,12 @@ After 30 seconds the run ends the process of the agent and leaves alone what tha
 | `~/.hivemind/lock` | Nothing. A run locks it |
 | `~/.hivemind/works/<identifier>.json` | The record: `id`, `asks`, `state` and `told` |
 
-`state` is `starting`, `started`, or `failed` with its reason. `told` is true when the server took the step or refused it with 404 or 409. A file is written under another name in the same folder, brought to the disk with `sync_all`, and renamed. The folder is brought to the disk after it.
+`state` is `starting`, `started`, or `failed` with its reason. `told` is true when the server took the step or refused it with 404 or 409. A file is written under its name with `.new` after it in the same folder, brought to the disk with `sync_all`, and renamed. The folder is brought to the disk after it. A write takes away what a stopped one left under that name, and locks the folder until its end, so that two writes at once do not share the name.
 
 ### The crates
 
 - `crates/hivemind-rules`: the function that is proven. It depends on nothing, as cargo-anneal asks.
-- `crates/hivemind`: the program. It uses `clap` for the command line, `serde` and `serde_json` for JSON, and `ureq` with rustls and the verifier of the platform for HTTPS.
+- `crates/hivemind`: the program. It uses `clap` for the command line, `serde` and `serde_json` for JSON, `http` for the form of an address, and `ureq` with rustls and the verifier of the platform for HTTPS. The commands are described to `clap` by calls and not by its derive macros, whose code turns lints off that the lint of Rust forbids to turn off. `ureq` takes its addresses in the types of `http`, so what the settings take is read by the same parser as what is sent.
 
 `ureq` is pinned to its minor version, because 3.6 changed the provider of the cryptography against 3.5. Which of the two is taken is settled at the build.
 
@@ -352,7 +352,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 ## Not verified
 
-Nothing of this unit was run. Neither the model nor the proof is written.
+`hivemind key set` and the reading of the settings and of the key were run by their tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
 
 | What is not known | What shows it |
 | --- | --- |
