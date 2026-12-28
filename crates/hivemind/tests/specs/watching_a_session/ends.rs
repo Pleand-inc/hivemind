@@ -4,6 +4,7 @@ use std::fs;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use hivemind::record::State;
 use hivemind::requests::SessionStep;
 
 use crate::computer::address_with;
@@ -14,7 +15,7 @@ use crate::server::{
     told_as_failed, told_the_end_of_the_session_of,
 };
 use crate::session::{P, Session, answered_with, assert_kept_for_later, assert_taken};
-use crate::work::{ANSWER_WITHOUT_A_WORK, W};
+use crate::work::{ANOTHER_WORK, ANSWER_WITHOUT_A_WORK, W};
 
 fn that_answers_the_steps_with(replies: Vec<Reply>) -> Session {
     Session::that_lives_with(Replies {
@@ -184,17 +185,26 @@ fn the_server_comes_back() {
 
 #[test]
 fn a_run_is_at_work_when_the_session_ends() {
-    let at_work = Duration::from_secs(6);
+    let held_back = Duration::from_secs(9);
+    let at_work = 2 * held_back;
     let session = that_answers_the_steps_with(vec![
+        Reply::taken_after(held_back),
         Reply {
             at_once: Vec::new(),
-            then: Then::After(at_work, answer(200, ANSWER_WITHOUT_A_WORK)),
+            then: Then::After(held_back, answer(200, ANSWER_WITHOUT_A_WORK)),
         },
         Reply::taken(),
     ]);
+    session
+        .computer
+        .told_the_start_of(ANOTHER_WORK, State::Started);
+    session.computer.keeps_pull_requests_of(ANOTHER_WORK, 1);
     let watcher = session.is_watched();
     let run = session.starts_to_take_work();
-    let asked = session.server.arrivals_until(ASKED_FOR_A_WORK, seconds(20));
+    let step_of_another_work = told_a_pull_request_of(ANOTHER_WORK, &address_with(1));
+    let first = session
+        .server
+        .arrivals_until(&step_of_another_work, seconds(50));
 
     end_the_process_of(&session);
 
@@ -202,8 +212,8 @@ fn a_run_is_at_work_when_the_session_ends() {
     assert_eq!(watcher.ended().status, Some(0));
     let end = told_the_end_of_the_session_of(W);
     let arrivals = session.server.arrivals_within(Duration::ZERO);
-    assert_eq!(said_in(&arrivals), [end]);
-    let gone = arrivals[0].at - asked[0].at;
+    assert_eq!(said_in(&arrivals), [ASKED_FOR_A_WORK, &end]);
+    let gone = arrivals[1].at - first[0].at;
     let limits = at_work..at_work + Duration::from_secs(5);
     assert!(limits.contains(&gone), "{gone:?}");
 }

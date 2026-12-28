@@ -21,7 +21,7 @@ use crate::server::{Arrival, Replies};
 use crate::session::Session;
 use crate::work::W;
 
-const TIMES: u32 = 10;
+const TIMES: u32 = 5;
 const WORK: &str = "WORK_OF_THE_WATCHER";
 
 pub fn seconds(of_the_watcher: u64) -> Duration {
@@ -38,7 +38,7 @@ fn quicker(began: &Moment) -> Moment {
 
 #[test]
 #[ignore = "a test starts it as a watcher"]
-fn a_watcher_whose_clock_is_ten_times_as_quick() {
+fn a_watcher_whose_clock_is_five_times_as_quick() {
     let own = OwnFolder::of(Path::new(&env::var_os("HOME").unwrap()));
     let began = Moment::now();
     let clock = Clock {
@@ -53,7 +53,7 @@ pub fn quick_watcher_on(computer: &Computer) -> Command {
     command.args([
         "--ignored",
         "--exact",
-        "quick_watcher::a_watcher_whose_clock_is_ten_times_as_quick",
+        "quick_watcher::a_watcher_whose_clock_is_five_times_as_quick",
     ]);
     let mut command = in_the_environment_of_a_test(computer, command);
     command.env(WORK, W).process_group(0);

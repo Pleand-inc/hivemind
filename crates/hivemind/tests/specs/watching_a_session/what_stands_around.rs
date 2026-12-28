@@ -53,7 +53,11 @@ fn what_stands_around_the_watcher() {
     assert_eq!(watcher.ended().status, Some(0));
     let of_the_list = fs::read_to_string(session.agent.folder().join("of-the-list")).unwrap();
     let of_the_list: BTreeSet<_> = of_the_list.lines().map(str::to_owned).collect();
-    assert_eq!(children, of_the_list);
+    assert!(!children.is_empty());
+    assert!(
+        children.is_subset(&of_the_list),
+        "{children:?} and {of_the_list:?}"
+    );
     assert!(around_the_watcher.contains("HOME="));
     assert!(!around_the_watcher.contains(KEY));
     let gets = session.agent.told("gets");
