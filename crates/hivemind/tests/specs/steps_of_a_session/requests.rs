@@ -6,12 +6,13 @@ use std::time::Duration;
 use hivemind::record::State;
 
 use crate::agent::TestAgent;
+use crate::computer::Computer;
 use crate::requests_to_the_server::certificates::Authority;
 use crate::requests_to_the_server::redirects::redirect;
 use crate::requests_to_the_server::waiting::{
     assert_given_up_after_10_seconds, head_without_a_body, slowly,
 };
-use crate::runs::{computer_at, ran_with, work_command_on};
+use crate::runs::{Ran, computer_at, ran_with, work_command_on};
 use crate::server::{Reply, TestServer, answer, told_as_completed};
 use crate::session::{P, Session, assert_kept_for_later, assert_taken};
 use crate::work::{KEY, W};
@@ -104,18 +105,45 @@ fn an_answer_without_its_body() {
     assert!(ran.lasted < Duration::from_secs(5), "{:?}", ran.lasted);
 }
 
-#[test]
-fn a_certificate_that_the_system_does_not_trust() {
-    let server = Authority::new().server_for("localhost");
+fn computer_with_a_session_at(server: &TestServer) -> Computer {
     let agent = TestAgent::that_starts_a_session();
     let computer = computer_at(&server.address_over_tls(), &agent);
     computer.told_the_start_of(W, State::Started);
+    computer
+}
 
-    let ran = ran_with(&mut work_command_on(&computer, &["complete", W]));
-
-    assert_kept_for_later(&ran);
+fn assert_refused_for_its_certificate(server: TestServer, ran: &Ran) {
+    assert_kept_for_later(ran);
     assert!(ran.errors().contains("certificate"), "{}", ran.errors());
     let seen = server.seen();
     assert_eq!(seen.connections, 1);
     assert_eq!(seen.requests.len(), 0);
+}
+
+#[test]
+fn a_certificate_that_the_system_does_not_trust() {
+    let server = Authority::new().server_for("localhost");
+    let computer = computer_with_a_session_at(&server);
+
+    let ran = ran_with(&mut work_command_on(&computer, &["complete", W]));
+
+    assert_refused_for_its_certificate(server, &ran);
+}
+
+#[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS takes authorities from the keychain of the person alone"
+)]
+fn a_certificate_of_another_host() {
+    let authority = Authority::new();
+    let server = authority.server_for("other.example");
+    let computer = computer_with_a_session_at(&server);
+
+    let ran = ran_with(
+        work_command_on(&computer, &["complete", W])
+            .env("SSL_CERT_FILE", authority.file_in(computer.home())),
+    );
+
+    assert_refused_for_its_certificate(server, &ran);
 }
