@@ -7,14 +7,13 @@ use rcgen::{BasicConstraints, Certificate, CertificateParams, DnType, IsCa, Issu
 use rustls::ServerConfig;
 use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
-use tempfile::TempDir;
 use ureq::Agent;
 use ureq::tls::{Certificate as TrustedCertificate, RootCerts, TlsConfig};
 
-use super::process::process_that_asks;
 use crate::agent::TestAgent;
-use crate::runs::{computer_at, ran_on};
-use crate::server::{Reply, Seen, TestServer};
+use crate::runs::{Ran, computer_at, ran_on, ran_with, run_on};
+use crate::server::{Reply, TestServer};
+use crate::work::W;
 
 pub struct Authority {
     certificate: Certificate,
@@ -73,18 +72,13 @@ impl Authority {
     }
 }
 
-fn seen_when_the_system_trusts_the_authority_of(host: &str) -> Seen {
-    let authority = Authority::new();
-    let server = authority.server_for(host);
-    let folder = TempDir::new().unwrap();
-
-    process_that_asks(&server.address_over_tls())
-        .env("SSL_CERT_FILE", authority.file_in(folder.path()))
-        .env_remove("SSL_CERT_DIR")
-        .output()
-        .unwrap();
-
-    server.seen()
+fn ran_where_the_system_trusts(
+    authority: &Authority,
+    server: &TestServer,
+    agent: &TestAgent,
+) -> Ran {
+    let computer = computer_at(&server.address_over_tls(), agent);
+    ran_with(run_on(&computer).env("SSL_CERT_FILE", authority.file_in(computer.home())))
 }
 
 #[test]
@@ -93,13 +87,19 @@ fn seen_when_the_system_trusts_the_authority_of(host: &str) -> Seen {
     ignore = "macOS takes authorities from the keychain of the person alone"
 )]
 fn a_certificate_that_the_system_trusts() {
-    let seen = seen_when_the_system_trusts_the_authority_of("localhost");
+    let authority = Authority::new();
+    let server = authority.server_for("localhost");
+    let agent = TestAgent::that_starts_a_session();
 
-    assert_eq!(seen.requests.len(), 1);
-    assert_eq!(
-        seen.requests[0].header("authorization"),
-        Some("Bearer k-3f9a")
-    );
+    let ran = ran_where_the_system_trusts(&authority, &server, &agent);
+
+    assert_eq!(ran.status, Some(0), "{}", ran.errors());
+    assert_eq!(agent.works_started(), [W]);
+    let requests = server.seen().requests;
+    assert_eq!(requests.len(), 2);
+    for request in requests {
+        assert_eq!(request.header("authorization"), Some("Bearer k-3f9a"));
+    }
 }
 
 #[test]
@@ -108,8 +108,16 @@ fn a_certificate_that_the_system_trusts() {
     ignore = "macOS takes authorities from the keychain of the person alone"
 )]
 fn a_certificate_of_another_host() {
-    let seen = seen_when_the_system_trusts_the_authority_of("other.example");
+    let authority = Authority::new();
+    let server = authority.server_for("other.example");
+    let agent = TestAgent::that_starts_a_session();
 
+    let ran = ran_where_the_system_trusts(&authority, &server, &agent);
+
+    assert_eq!(ran.status, Some(1));
+    assert!(ran.errors().contains("certificate"), "{}", ran.errors());
+    assert_eq!(agent.works_started(), [""; 0]);
+    let seen = server.seen();
     assert_eq!(seen.connections, 1);
     assert_eq!(seen.requests.len(), 0);
 }
