@@ -1,0 +1,252 @@
+## Purpose
+
+States what a computer and a server say to each other when the computer takes work: the two requests of the computer, and the answers that it reads. A person who writes a server reads this spec and needs no other.
+
+A work is one thing that a person handed over on a web. It has an identifier, a kind, and a text that says what it asks. A computer is one on which the program `hivemind` runs, and its key tells the server which computer it is. A hold is the time for which a work belongs to one computer. A step is what the computer tells of a work that it took.
+
+What a server does:
+
+- It decides which work a computer gets, and gives a work to one computer at a time. It gives a computer no work of a kind that the computer did not name.
+- While a computer holds a work of which it told no step, the server answers each `POST /holds` of that computer with that work and with the seconds that are left. The answer before may not have arrived.
+- It counts a step that arrives twice once, and takes a step also after the hold ended, as long as no other computer got the work.
+- It gives a work that is to be started once more a new identifier, because a computer starts one identifier once.
+- What it does with a work whose hold ended without a step is its own decision, and so is how a computer gets its key.
+
+In the scenarios the server is one that the test starts, its address is `https://work.example/hivemind`, the key of the computer is `k-3f9a`, and W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`.
+
+## ADDED Requirements
+
+### Requirement: A request goes to the address of the server followed by its path
+
+The computer sends each request to the address that its settings hold, followed by the path that this spec gives. A path in the address stays, and a slash at its end counts for nothing.
+
+#### Scenario: An address with a path
+
+- **WHEN** the address is `https://work.example/hivemind`, and in another run `https://work.example/hivemind/`, and the computer takes W and tells a step of it
+- **THEN** the server gets the requests at `/hivemind/holds` and at `/hivemind/works/0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11/steps` each time
+
+#### Scenario: An address without a path
+
+- **WHEN** the address is `https://work.example`, and in another run `https://work.example/`, and the computer takes W and tells a step of it
+- **THEN** the server gets the requests at `/holds` and at `/works/0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11/steps` each time
+
+### Requirement: Each request carries the key of the computer
+
+Each request has the header `Authorization: Bearer <key>`, a body in JSON and the header `Content-Type: application/json`. The key stands in no other part of the request.
+
+#### Scenario: The two requests
+
+- **WHEN** the computer takes W and tells a step of it
+- **THEN** both requests have the headers `Authorization: Bearer k-3f9a` and `Content-Type: application/json` and a body that is JSON, and `k-3f9a` stands in no other header, not in their paths and not in their bodies
+
+### Requirement: The computer asks for a work with `POST /holds`
+
+The body is `{"kinds":["session"]}`. `kinds` lists the kinds of work that this computer can do.
+
+#### Scenario: A computer asks
+
+- **WHEN** the computer asks for a work
+- **THEN** the server gets one `POST` at `/holds` with the body `{"kinds":["session"]}`
+
+### Requirement: The answer to `POST /holds` gives one work or none
+
+The answer has the status 200 and a body in JSON with the field `work`. It is `null` when the server has no work for this computer, and otherwise an object with these fields:
+
+| Field | Value |
+| --- | --- |
+| `id` | The identifier: a UUID in lower case with its four hyphens |
+| `kind` | `"session"` |
+| `heldForSeconds` | The seconds for which the computer holds the work, a whole number from 0 to 18446744073709551615. The computer counts them from the moment at which it sent the request |
+| `asks` | What the work asks, a text that is not empty |
+
+The computer passes over a field that this spec does not name.
+
+#### Scenario: One work
+
+- **WHEN** the answer is `{"work":{"id":"0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11","kind":"session","heldForSeconds":300,"asks":"Move the button to the left"}}`
+- **THEN** the computer starts a session for W
+
+#### Scenario: No work
+
+- **WHEN** the answer is `{"work":null}`
+- **THEN** the computer starts no session and sends no further request
+
+#### Scenario: Fields that the spec does not name
+
+- **WHEN** the answer has a field `queue` beside `work`, and the work a field `title` beside `asks`
+- **THEN** the computer starts a session for the work
+
+#### Scenario: The longest and the shortest hold
+
+- **WHEN** `heldForSeconds` is 18446744073709551615, and in another run 0
+- **THEN** the computer starts a session in the first run, and in the second it takes the work, starts no session and tells `hold-too-short`
+
+### Requirement: An answer of another form gives no work
+
+An answer to `POST /holds` that has another status than 200, that is larger than 1,000,000 bytes, or whose body is not of the form above, gives no work. The computer starts no session, keeps nothing of the answer and tells no step.
+
+#### Scenario: Another status
+
+- **WHEN** the server answers with 201, with 401, with 404 and with 500, each time with a body that gives W
+- **THEN** the computer starts no session, tells no step, and holds no record of a work
+
+#### Scenario: A body that is no answer
+
+- **WHEN** the body is empty, is no JSON, has no `work`, or has a `work` that is `[]` or `"none"`, each in a run of its own
+- **THEN** in each run the computer starts no session, tells no step, and holds no record of a work
+
+#### Scenario: A work that is not of the form
+
+- **WHEN** one field of the work is missing, `id` is `../../settings`, W in upper case or W without its hyphens, `kind` is `check`, `heldForSeconds` is `-1`, `1.5`, `"300"` or `18446744073709551616`, or `asks` is empty or `7`, each in a run of its own
+- **THEN** in each run the computer starts no session, tells no step, and holds no record of a work
+
+#### Scenario: A body that is too large
+
+- **WHEN** the body gives W and has 1,000,000 bytes, and in another run 1,000,001 bytes
+- **THEN** the computer starts a session in the first run, and in the second it starts none, tells no step and holds no record of a work
+
+### Requirement: The computer tells a step with `POST /works/<identifier>/steps`
+
+The body is one of these two, where `<reason>` is a word of the requirement "A failed start has one of four reasons":
+
+| Body | What it says |
+| --- | --- |
+| `{"step":"session-started"}` | The agent was started for the work and said that its session runs |
+| `{"step":"start-failed","reason":"<reason>"}` | No session is known to run for the work, and the computer does not try again |
+
+The request holds nothing else of the computer: not its name, not its folder and not what the agent printed.
+
+#### Scenario: A session was started
+
+- **WHEN** the computer took W and the agent started its session
+- **THEN** the server gets one `POST` at `/works/0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11/steps` with the body `{"step":"session-started"}`
+
+#### Scenario: A session could not be started
+
+- **WHEN** the computer took W, and the agent printed `no login at /Users/ada` and ended with 1
+- **THEN** the server gets one step of W with the body `{"step":"start-failed","reason":"agent-failed"}`, and no header of the request holds `/Users/ada`, the folder for sessions or the name of the computer
+
+### Requirement: A failed start has one of four reasons
+
+| Reason | When |
+| --- | --- |
+| `agent-not-started` | The computer could not start the program of the agent. No session runs |
+| `agent-failed` | The program ended with another status than 0, or by a signal, within 30 seconds |
+| `hold-too-short` | Too little of the hold was left for a start. No session runs |
+| `outcome-unknown` | The computer does not know how the start ended, and a session may run. The program did not end within 30 seconds, or the computer or `hivemind` stopped during the start |
+
+#### Scenario: The program of the agent cannot be started
+
+- **WHEN** the computer took W, and the program that its settings name does not exist, and in another run is a file that may not be run
+- **THEN** the reason is `agent-not-started` each time
+
+#### Scenario: The program of the agent fails
+
+- **WHEN** the program ends with 3, and in another run by the signal 9 that another process sent
+- **THEN** the reason is `agent-failed` each time
+
+#### Scenario: The hold is too short
+
+- **WHEN** `heldForSeconds` is 29
+- **THEN** the reason is `hold-too-short`, and the program of the agent was not started
+
+#### Scenario: The program of the agent does not end
+
+- **WHEN** the program still runs 30 seconds after it was started
+- **THEN** the reason is `outcome-unknown`
+
+### Requirement: The status of the answer says what becomes of a step
+
+The computer reads the status of the answer to a step and nothing of its body.
+
+| Status | What the computer does |
+| --- | --- |
+| 200 to 299 | The server has the step. The computer does not send it again unless the server gives the work once more |
+| 404, 409 | The server does not count the work as one of this computer. The computer gives the step up and does not send it again unless the server gives the work once more |
+| Any other, or no answer | The computer sends the same step again at its next run |
+
+#### Scenario: The server has the step
+
+- **WHEN** the server answers the step of W with 200, with 204 and with 299, each in a case of its own and the first with the body `{"error":"no"}`, and the computer runs again
+- **THEN** the server gets no second step of W
+
+#### Scenario: The work belongs to another computer
+
+- **WHEN** the server answers the step of W with 409, in another case with 404, and the computer runs again
+- **THEN** the server gets no second step of W
+
+#### Scenario: The server gives the work once more after 409
+
+- **WHEN** the server answered the step of W with 409, and gives W to a later run
+- **THEN** the server gets the same step of W again
+
+#### Scenario: The server fails
+
+- **WHEN** the server answers the step `session-started` of W with 500, 503, 400, 401 or 302, or closes the connection without an answer, each in a case of its own, and the computer runs again
+- **THEN** the server gets the body `{"step":"session-started"}` for W a second time, before it gets a `POST /holds`
+
+#### Scenario: The server fails at a start that failed
+
+- **WHEN** the server answers the step `start-failed` with `agent-failed` of W with 500, and the computer runs again
+- **THEN** the server gets that step with that reason a second time
+
+### Requirement: The computer follows no redirect
+
+An answer with a status from 300 to 399 is one of another status. The computer sends no request to the address that it names.
+
+#### Scenario: A redirect of the request for a work
+
+- **WHEN** the server answers `POST /holds` with 301, 302, 303, 307 and 308, each in a run of its own, and names an address of a second server, and in one more run an address of its own
+- **THEN** no request arrives at the address that was named, and the computer starts no session
+
+#### Scenario: A redirect of a step
+
+- **WHEN** the server answers the step of W with 307 and the address of a second server
+- **THEN** the second server gets no request
+
+### Requirement: The computer gives a request up after 10 seconds
+
+A request whose answer has not arrived whole within 10 seconds has no answer. The computer sends it once in a run.
+
+#### Scenario: The server does not answer
+
+- **WHEN** the server gets `POST /holds`, and in another run the step of W, and sends nothing, and in one more run of each sends one byte of the answer in each second
+- **THEN** the computer gives the request up between 10 and 12 seconds after it sent it, and the server gets it once in each run
+
+#### Scenario: The server takes no connection
+
+- **WHEN** nothing listens at the address, and in another run the connection is never taken
+- **THEN** the run ends within 12 seconds, and the computer starts no session
+
+#### Scenario: The server fails at once
+
+- **WHEN** the server answers `POST /holds` with 500, and in another run closes the connection without an answer
+- **THEN** the server gets the request once in each run
+
+### Requirement: The computer speaks only to a server whose certificate its system trusts
+
+Over `https` the computer sends the header with its key only after the system of the computer trusted the certificate of the server for the host of the address.
+
+#### Scenario: A certificate that the system trusts
+
+- **WHEN** the server shows a certificate for its host whose authority the test made known to the system
+- **THEN** the server gets the request with the key
+
+#### Scenario: A certificate that the system does not trust
+
+- **WHEN** the server shows a certificate that the test made and that the system does not trust
+- **THEN** the server gets no request, and the computer starts no session
+
+#### Scenario: A certificate of another host
+
+- **WHEN** the server shows a certificate for `other.example` whose authority the test made known to the system
+- **THEN** the server gets no request, and the computer starts no session
+
+### Requirement: The computer takes no connection
+
+`hivemind` waits on no address for a connection.
+
+#### Scenario: A program that waits
+
+- **WHEN** a run waits for the answer to `POST /holds`, for the end of the agent and for the answer to a step, and `hivemind key set` waits for its input, and the sockets of the process are read at each of these times
+- **THEN** none of them listens

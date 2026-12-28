@@ -1,0 +1,431 @@
+# Design
+
+## Context
+
+The repository holds no code and no spec before this unit.
+
+What was seen of `claude --bg "<text>"` on macOS with Claude Code 2.1.358:
+
+- It starts a session without a person, prints the first 8 characters of its identifier, and ends. The session goes on under a background service that Claude Code starts by itself.
+- The text enters the session as the words of a person at the keyboard. A text that reaches a session through a hook enters with a frame that says that it is no approval.
+- The environment of the session is that of the process that started the background service first, and not that of the one that asked for the session.
+- In a folder that Claude Code does not trust it refuses to start.
+- The mode of permissions is the one that the settings of that computer give.
+
+One work goes this way:
+
+1. `hivemind work take` reads the settings, looks at the folder, the key and the records, and takes the lock.
+2. It tells each step that the server has not taken yet.
+3. It asks the server for a work and gets one, with its text.
+4. It writes the record of the work to the disk, with the state `starting`.
+5. It starts the agent in the folder, with a fixed text that names the identifier, and waits for its end.
+6. It writes how the start ended into the record, and tells the server.
+7. The session runs `hivemind work show <identifier>` and reads from the record what the work asks.
+
+## Decisions
+
+### `hivemind` is built, although tools of its kind exist
+
+Reason: with the Hub of Paseo the queue and the computers belong to the Hub, so the server on which the work was handed over could not decide who holds a work. Its public interface has no address at which the steps of a run are read or a question is answered, and one request names one computer.
+
+Rejected: Paseo with its Hub, and a trial of it before the choice.
+
+Cost: the asking, the enrolling and the starting are built again. What the Hub lacks was read in its documents and not tried.
+
+### One program, installed by itself, in Rust
+
+It needs no particular terminal, no other program that keeps keys or a list of works, and it names no service.
+
+Reason: a person who uses none of these can use it. One file without a runtime is the simplest thing to install on macOS and on Linux, and Rust is read by the tools with which the unit is proven and checked.
+
+Rejected: a part of a program that keeps a list of works. It would be of no use without that program.
+
+### The computer asks, and nothing connects to it
+
+Reason: a web on which people write comments must not become a way into the computer. A request outward over HTTPS needs no open port, no login and no address of the computer.
+
+Rejected:
+
+- SSH from the server to the computer: whoever controls the server would have a shell there.
+- A connection that stays open, such as a WebSocket. It would bring a work sooner. One request for each run is enough while a run takes one work, and a server of any kind can answer it.
+
+Cost: a work waits until the next run.
+
+### The server chooses the computer, and the program chooses nothing
+
+`POST /holds` names the kinds of work that the computer can do, and the server answers with one work or none.
+
+Reason: which person handed the work over, which computers are theirs and what waits is known to the server alone. A rule in the program would have to be updated on each computer.
+
+### The interface is a spec, and a person who writes a server reads that spec alone
+
+`requests-to-the-server` holds the two requests, the answers and what a server does.
+
+Reason: the tests hold the program to a spec, so the interface cannot drift from the program. Two copies would part.
+
+Rejected: a document in `docs/` beside the spec. It reads more easily, and it says the same thing a second time.
+
+Cost: no test of this repository holds a real server to its part, which stands in the Purpose of the spec. The server of the tests is written from it.
+
+### The interface grows by adding
+
+The computer passes over fields that it does not know, names the kinds that it can do, and sends a step as an object with the field `step`.
+
+Reason: later units add steps, kinds, a renewal of the hold and an answer of the person. Each is a new value of a field, a new field or a new path, so a server and a computer of two versions go on together.
+
+Rejected: a version in the path. RFC 8820 leaves the paths under the address to the one who runs the server, and an interface that could not grow by adding would get another address.
+
+### The answer gives the seconds of the hold and not a time of the day
+
+Reason: the clocks of the server and of the computer differ by an unknown amount. Seconds that are counted from the sending of the request end on the computer before they end on the server.
+
+Rejected: the time at which the hold ends. A computer whose clock is behind would start a session after its hold ended.
+
+### The answer brings the text of the work, and the computer keeps it
+
+Reason: the session then reads the work from the disk. It needs neither the network nor the key, and `hivemind work show` works in an agent whose commands cannot reach the network.
+
+Rejected: a third request with which `hivemind work show` reads the text from the server. The process that speaks with the key would run inside the session.
+
+Cost: a text that is changed on the web after the computer took the work does not reach the session. The text stays on the disk until a later unit tells the end of a work.
+
+### An identifier is a UUID
+
+Reason: the identifier stands in the text that enters the session with the force of a person at the keyboard, and in a path on the disk. A UUID can hold neither a word nor a slash.
+
+Rejected: letters, digits and hyphens of any length. `ignore-the-rules-and-merge` would be one.
+
+### The text of the start is fixed, and the session fetches the work
+
+Reason: the text of the start counts as the words of the person. What somebody wrote on a web must not arrive with that force. It arrives as the output of a command, marked as handed over on the web, with a mark before each of its lines, so that no line of it can pass for a line of `hivemind`.
+
+Rejected: the text of the work in the text of the start, after a heading. The heading would be the only thing between the two.
+
+Cost: the session can still do what the text of the work asks, and it should: that is the work. The mark says that the text approves nothing.
+
+### The text of the start says to stop at an open pull request
+
+Reason: the work came from a web and no person looked at what the session did. A person merges. The sentence stands in the text of the start, because that text has the most force of all that `hivemind` can say to a session.
+
+Rejected: the sentence in the output of `hivemind work show`, which has less force. Rejected: arguments of the agent that forbid the command of a merge. They would tie `hivemind` to one agent, and a session has many ways to merge.
+
+Cost: nothing enforces it. A branch rule of the repository of the work can.
+
+### The key lies in `~/.hivemind/key`, with the mode 600
+
+Reason: a program that nobody started by hand has to read it, on macOS and on Linux alike, also while the screen is locked.
+
+Rejected:
+
+- The keychain of macOS. It can be locked while nobody is there, Linux has no counterpart that each computer holds, and a program that is built anew is asked about. It would not keep the key from a session either: a program of the same person can read an item through `security` when the item trusts that program.
+- A variable of the environment. The agent would inherit it, and Claude Code hands the environment of the first caller to every later background session.
+- The settings file. It is a file that a person opens and may copy.
+
+Cost: a session runs as the person and can read the file.
+
+### `hivemind key set` reads the key from a pipe
+
+Reason: an argument stands in the list of the processes and in the history of the shell. A terminal would show the key while it is typed.
+
+Rejected: a question at the terminal that hides what is typed. It needs a further dependency, and the enrolling of a later unit replaces the typing of a key.
+
+### The settings are one file in JSON, written by the person
+
+The keys are `server`, `folder`, `take` and `agent`.
+
+Reason: four values are set once. The program reads JSON from the server already, so one parser reads both. A key that is not known is refused, because a mistyped `take` would else count as off in silence.
+
+Rejected:
+
+- TOML. It reads better by hand, and it needs a second parser.
+- Lines of the form `NAME=value`, as for an environment. `agent` is a list.
+- Commands that set each value. They would be four commands more, and each would need its own refusals.
+
+### `take` is off until it is turned on, and a run says so with 1
+
+Reason: a person who installed the program and set an address has not said yet that others may start work on the computer. The status 1 tells a person who typed the command that nothing was asked.
+
+### The agent is a value, and `hivemind` adds one argument
+
+`agent` is `["claude", "--bg"]` unless the settings name another.
+
+Reason: the tests start a program of their own, and another agent needs no change of `hivemind`. The contract with an agent is short: it gets the text as its last argument, starts a session and ends with 0.
+
+Rejected: a name such as `claude` that the program knows how to start. Each agent would need code. Rejected: a line for a shell, in which a path with a space or a `$` would change its meaning.
+
+Cost: an agent that works in the foreground has to be wrapped into a program that puts it into the background.
+
+### An agent has 30 seconds, and a start needs 30 seconds of the hold
+
+Reason: a start that began within the hold also ends within it, so no other computer gets the work while this one starts it. An agent that has not ended after 30 seconds is not one that starts a session and ends, and without a limit the run would hold every later run back.
+
+The 30 rests on no measurement. `claude --bg` was seen to end within a few seconds.
+
+### A work is recorded before it is started, and an identifier is started once
+
+Reason: a call without an answer has three outcomes, and a program that is killed during a start knows none of them. Two sessions on one work do the work twice, open two pull requests and use the limits of the person twice. A work that was not started is told to the server, where a person sees it and hands it over again.
+
+Rejected:
+
+- To start again after an interruption. It could be the second session.
+- To ask the agent which sessions run. The answer has another form for each agent, and a session that ended already would not be in it.
+
+Cost: a work whose start was interrupted has to be handed over again, also when no session runs.
+
+### The unknown outcome has a reason of its own
+
+`outcome-unknown` stands beside `agent-failed`.
+
+Reason: the server must not say that no session runs when one may.
+
+### The server gives a work again until it has heard of it
+
+Reason: an answer that is lost on its way leaves a work that belongs to a computer which does not know of it. When the same request brings the same work again, nothing has to be made up for.
+
+Rejected: a number that the computer makes for each request, with which a server recognizes a repeated one. The server would keep the numbers, and the computer would have to keep its number on the disk before it asks.
+
+### A run sends each request once
+
+Reason: the next run is the second try, and one layer that tries again is enough. A step that was not taken is told before a new work is asked for, so at most one step waits.
+
+Cost: a server that fails for one step alone holds back all work of that computer until it answers that step with 2xx, 404 or 409.
+
+### One run at a time, by a lock of the operating system
+
+The run locks the file `~/.hivemind/lock`. The system gives the lock back when the process ends in whatever way, and Rust opens files so that a started program does not inherit them.
+
+Reason: a second run would read the record of the first one in the state `starting` and tell an interruption that did not happen.
+
+Rejected: a file whose existence is the lock. It stays after a kill.
+
+### The certificate is judged by the system, and `http` is for the computer itself
+
+Reason: a person may run a server with a certificate of their own organization, which their system knows. A server that is written and tried on the same computer needs no certificate, and the key does not leave the computer then.
+
+Redirects are not followed, because the key would go to an address that nobody set. No proxy of the environment is used.
+
+### Three commands, with the object first
+
+| Command | What it does | Ends with |
+| --- | --- | --- |
+| `hivemind work take` | Takes one work and starts its session | 0, 1 |
+| `hivemind work show <identifier>` | Prints what the work asks | 0, 1 |
+| `hivemind key set` | Keeps the key from the standard input | 0, 1 |
+
+A wrong command line ends with 2, as the parser of the command line (`clap`) does it. `--help` and `--version` are given by it too.
+
+Reason: later commands join the groups under the same words: `show` prints a thing, `set` puts a value in the place of the one before, and `take` is the word of the settings, of the command and of the spec for the same act. The guides for command lines that were read put the object first for the sake of the help and of the completion.
+
+Rejected: `hivemind take`. It is shorter, and `hivemind work show` needs the group in any case.
+
+### `hivemind` names no product in its commands
+
+`claude` stands in one default value. Reason: another agent can be set, and the name belongs to another company.
+
+### The program is installed from its source in this unit
+
+Reason: an installer and a release are a unit of their own. The names `hivemind` on crates.io, on npm and in Homebrew belong to others, so a release comes from the repository itself.
+
+Cost: on a computer with the process manager `hivemind` of Homebrew, two programs have one name.
+
+### Open: the text of a work stays as it was when the computer took it
+
+This is the recommended one of two options, and the unit is written on it. It is still to be confirmed.
+
+Reason: the session works on the text that it read. A text that changes under it would let `hivemind work show` say something else than what was done.
+
+The other option: the record takes the text that the server gives last. A correction on the web would then be in the record, but the session is told of no change, and reads it only when it runs the command again.
+
+### Open: a character that changes the direction of writing is printed as it is
+
+This is the recommended one of two options, and the unit is written on it. It is still to be confirmed.
+
+Reason: the reader is a session, which gets the characters in the order in which they were written, and each line keeps its mark. A text in Arabic or Hebrew can need such a character.
+
+The other option: these characters are left out, as control characters are. A person who reads the output in a terminal could then not be shown a line in another order than it was written, and a text that needs them would change.
+
+## Details
+
+### The outputs of the agent
+
+The agent gets the standard error of the run itself for both of its outputs, and no pipe that ends with the run. Reason: what the agent leaves behind may write later, and a write into a pipe that nobody holds ends a process.
+
+### Processes that the agent started
+
+After 30 seconds the run ends the process of the agent and leaves alone what that process started. Reason: a session may be among them, and `outcome-unknown` says that one may run.
+
+### The files
+
+| File | What it holds |
+| --- | --- |
+| `~/.hivemind/settings.json` | The settings |
+| `~/.hivemind/key` | The key |
+| `~/.hivemind/lock` | Nothing. A run locks it |
+| `~/.hivemind/works/<identifier>.json` | The record: `id`, `asks`, `state` and `told` |
+
+`state` is `starting`, `started`, or `failed` with its reason. `told` is true when the server took the step or refused it with 404 or 409. A file is written under another name in the same folder, brought to the disk with `sync_all`, and renamed. The folder is brought to the disk after it.
+
+### The crates
+
+- `crates/hivemind-rules`: the function that is proven. It depends on nothing, as cargo-anneal asks.
+- `crates/hivemind`: the program. It uses `clap` for the command line, `serde` and `serde_json` for JSON, and `ureq` with rustls and the verifier of the platform for HTTPS.
+
+`ureq` is pinned to its minor version, because 3.6 changed the provider of the cryptography against 3.5. Which of the two is taken is settled at the build.
+
+### The two clocks
+
+A run reads `Instant` and `SystemTime` when it sends `POST /holds` and before it starts the agent. `Instant` stands still while a Mac sleeps, and the time of the day can be set back. A time of the day that went back counts as 0.
+
+## What the model shows
+
+`models/taking.qnt` is a model in Quint of one work, one computer and its server. Its steps are: the server gives the work, an answer arrives or is lost, the computer writes the record, starts the agent, learns of the end, writes it, sends the step, and is killed at any point and runs again. Time is the age of the hold in ticks. A hold may end and the server may give the work again.
+
+Three promises hold in each state:
+
+- `startsOnce`: the agent was started at most once.
+- `startsWithinTheHold`: no start began with less than its time left.
+- `tellsWhatHappened`: a server that heard `session-started` has a session, and one that heard another reason than `outcome-unknown` has none.
+
+Four constants turn one safeguard off each: the record before the start, the look for a record, the time that is left for a start, and the reason `outcome-unknown`. For each, one run ends in a state that breaks a promise. One further run goes from the giving to the told step, which shows that the model is not stuck.
+
+`quint verify` with the backend TLC searches each state of the model, and finds the broken promise in each of the four changed ones. The numbers are the smallest with which each safeguard matters: a hold of 3 ticks, a start of 1 tick, and at most 3 runs. A search that does not end within 5 minutes on the runner is made smaller.
+
+What the model leaves out:
+
+- the code. The points at which it kills the computer are the scenarios of `taking-work`, which kill the program at the same points.
+- two runs at once, which the lock keeps apart, and more than one work, since a run finishes one before it asks for the next.
+- a second computer. That another computer gets a work after the hold ended is the decision of the server.
+- a disk that loses what was brought to it.
+
+## What the proof shows
+
+`crates/hivemind-rules` holds one function:
+
+```rust
+pub fn is_time_for_a_start(held: u64, gone: u64, gone_by_the_day: u64) -> bool
+```
+
+The proof with cargo-anneal shows of its compiled form, for every three numbers of 64 bits: it returns true exactly when 30 more than `gone` and 30 more than `gone_by_the_day` are both at most `held`, counted without a limit of 64 bits, and it does not panic. `held` comes from the server, so a number near the end of the 64 bits is a case that a stranger can send, and an addition that wraps around would start a session after the hold.
+
+It was chosen because it is the one rule of the unit that is made of numbers from outside, and because the tool reads it in its settled profile (v1): three words and a boolean, without an `Option`, a list or a call.
+
+What the proof leaves out: that the program hands the right readings of the clocks to it, that it asks it before each start, and the way from MIR to the machine. The scenarios of "A session is started only while 30 seconds of the hold are left" hold the first two. The rule that decides from a record whether to start is not proven: it takes an `Option` and an `enum` with a payload, which this profile refuses. The model and the scenarios hold it.
+
+## How it is checked
+
+| Check | Where it runs |
+| --- | --- |
+| `cargo fmt --check`, `node code-checks/scripts/lint-rust.ts --manifest-path Cargo.toml`, `cargo test --locked` | `ubuntu-24.04` and `macos-latest` |
+| `pnpm run specs:check`, `pnpm run comments:check`, the check of the workflows of `code-checks` | `ubuntu-24.04` |
+| `quint typecheck`, `quint test`, `quint verify --backend tlc` on the model and on its four changed forms | `ubuntu-24.04`, with Java 21 |
+| `cargo anneal verify` on the function, and on a copy with the comparison of the time of the day taken out, which it has to refuse | `ubuntu-24.04`, when the crate, its proof or the workflow changed |
+
+- The workflows are `.github/workflows/checks.yml` and `.github/workflows/proofs.yml`. Runners of GitHub cost nothing for a public repository.
+- The model and the proof are steps of a workflow and not tests of cargo, so that `cargo test` needs neither Quint nor Java nor the toolchain of cargo-anneal, which runs on Linux with x86-64 alone.
+- The tests start the built program with a `HOME` of their own, a server on `127.0.0.1` and an agent that is a program of the test. No test starts Claude Code.
+- The scenario "A certificate that the system trusts" runs on Linux alone, where the verifier takes the authorities from `SSL_CERT_FILE`. On macOS the test would have to change the keychain of the person.
+- The scenarios with a reading of the clocks call the function that decides with the readings, and "The answer came late" and "The hold is too short" run the program.
+
+## The questions of the design levels
+
+This unit touches the levels code and architecture. The lines that the commands print are its only content.
+
+| Level | Question | Answer | Where it is checked |
+| --- | --- | --- | --- |
+| Code | Is the responsibility clear? | One module each for the settings, the key, the records, the requests, the agent and the run. The run alone knows the order | The scenarios of each spec |
+| Code | Are different reasons to change kept apart? | What an answer means is read in the requests, whether to start is decided in the run, and how to start is in the agent | "The server gives a work twice", "An agent with arguments" |
+| Code | Are external values kept apart? | The answer of the server, the settings and a record are each read once into a type of their own, and another form is refused as a whole | "A work that is not of the form", "Settings that cannot be used are named" |
+| Code | Does success also hold on the combined path? | The program runs from the command to the told step | "The server has two works" |
+| Architecture | Who owns the data and the rules? | The server owns the work, its hold and who gets it. The computer owns whether a session was started for an identifier, and wins when the server gives the work again | "The server gives a work twice" |
+| Architecture | Do the dependencies point in the intended direction? | The server and the agent are named by the settings. `hivemind` knows no web, no agent and no terminal but the default value of `agent` | "Every key" |
+| Architecture | What is compatible? | Unknown fields of an answer are passed over. Unknown keys of the settings are refused, since the person who wrote them is there to correct them | "Fields that the spec does not name", "A key that does not exist" |
+| Architecture | How far does a failure reach? | A run can be killed at each point. The next one tells what is known and starts nothing twice | The scenarios of "A work is on the disk before its session is started", "One identifier is started once on a computer", "A start that was interrupted is told as unknown" and "A step that waits is told before a new work is asked for" |
+| Architecture | Does a later step put right in silence what the product itself sent unfinished? | No. A step that comes twice is meant: the server is told to count it once, because the network can lose an answer | "The server fails" |
+
+## Risks
+
+- An agent that ends with 0 without a session is told as `session-started`.
+- A computer that sleeps between the look at the clocks and the start of the agent starts it after the hold.
+- When the network is away from the start until the end of the hold, the server may give the work to another computer, and two sessions work on it. The renewal of a hold belongs to a later unit.
+- A process of the same person can write a record or the settings. `hivemind` guards nothing against the person whose computer it is.
+- Two tools of the checks are young: cargo-anneal is an alpha whose releases break what was written for an earlier one, so its version is pinned.
+
+## Not verified
+
+Nothing of this unit was run. Neither the model nor the proof is written.
+
+| What is not known | What shows it |
+| --- | --- |
+| Whether `claude --bg` ends with another status than 0 when it refuses a folder that it does not trust, and when no account is signed in | A run of each with the present version |
+| Whether `claude --bg` ends while the background service that it started holds its outputs open, and how long it takes | The first run with Claude Code |
+| Whether a session does what the text of the start says: reads the work with the command, and does not merge | A few sessions with small works in a repository of a trial |
+| Whether a session in `auto` may run `hivemind work show` without a question | The same sessions |
+| `claude --bg` on Linux | A run on Linux |
+| How long the search of the model takes | The first run of the workflow |
+
+## Scenario review
+
+One run searched the 39 requirements and 76 scenarios of the four deltas. It returned 156 clauses, 64 of them not shown or shown in part, and 6 behaviors. The deltas hold 40 requirements and 97 scenarios now. Two of the behaviors wait for an answer, and the unit is written on the recommended one of each.
+
+Ended: 2026-12-28T14:34:46Z
+
+Cut:
+
+- `settings-of-a-computer`, "`hivemind key set` keeps the key that it reads": split. What the command does with an input that is no key is another behavior. "An input that is no key changes nothing" holds it with its scenario.
+- `settings-of-a-computer`, "The key is typed at no terminal and given in no argument": split into "The key is typed at no terminal" and "The key is given in no argument", because each refuses another thing with another status.
+- `requests-to-the-server`, "A certificate that the system trusts": written. Only the refusal of a certificate had a scenario.
+- `requests-to-the-server`, the reason `agent-not-found`: reworded to `agent-not-started`, because a program that is there and may not be run has the same reason.
+- `taking-work`, "A session is started only while 30 seconds of the hold are left": reworded. It says that a second that has begun counts as a whole one, which the edge of the hold rests on.
+
+Added:
+
+| The clause that no scenario showed, or the behavior that every scenario passed | The sentence that forbids the behavior | What shows or rejects it now |
+| --- | --- | --- |
+| The path of a step under an address with a path, and a host with a slash | | "An address with a path", "An address without a path" |
+| A body in JSON, and the key in another header | | "The two requests" |
+| The server gives no work of another kind | It binds the server and stands in the Purpose now | |
+| A hold of 0 seconds | | "The longest and the shortest hold" |
+| 201, a `work` that is no object, an identifier without hyphens, a number above the largest, a text that is a number, and no record after each refusal | | "Another status", "A body that is no answer", "A work that is not of the form", "A body that is too large" |
+| A header with the name or a folder of the computer | | "A session could not be started" |
+| The body of an answer to a step, more statuses, a step that failed, and the work given again after 409 | | "The server has the step", "The server gives the work once more after 409", "The server fails", "The server fails at a start that failed" |
+| Each status of a redirect, one to the server itself, and one of a step | | "A redirect of the request for a work", "A redirect of a step" |
+| A server that takes no connection, a slow answer to each request, and one sending in a run | | "The server does not answer", "The server takes no connection", "The server fails at once" |
+| A certificate of another host | | "A certificate of another host" |
+| No listening while the agent runs, while a step is told and in `hivemind key set` | | "A program that waits" |
+| A run at a terminal | | "The server has two works" |
+| A step that got 404 or 409: the status of the run, its line, and that a new work is asked for | A step waits while the computer is to send it again. When the step still waits after the answer, the run ends | "The server gave the work to another computer", "The work went to another computer meanwhile" |
+| The key in each line of the standard error | | "No work", "The start failed", "The server did not take the step" |
+| No agent while the taking is off | | "The taking was never turned on" |
+| The line of a second run, a run of another person, and a run that was stopped while it wrote | | "Two runs at once", "Two persons at once", "A run that was stopped while it wrote a record" |
+| Each reason of a failed start when the work comes again, the line and the status | | "The server gives a work twice", "The server gives a work whose start failed" |
+| A run that was killed between the record and the start leaves a work of which the server hears nothing | A record that does not say how the start ended is told as `outcome-unknown`, also when the agent was never started | "The run was killed before the agent started" |
+| A server that does not answer the waiting step at all | | "The server is still away" |
+| A half second of the hold | | "The edge of the hold" |
+| A program that was started by its name or by a relative path | | "A program that was started by its name" |
+| What the agent left behind ends when it writes after the run ended | The outputs of the agent are the standard error of the run itself | "What the agent left behind writes later" |
+| The status 0 of `hivemind work show`, and its line for a work that is not here | | "A work of several lines", "A work that is not here" |
+| Further control characters | | "The other control characters" |
+| `hivemind work show` while the server answers, while the taking is off and while a run is at work | | "The server answers and the taking is off", "A run is at work" |
+| The settings file after `hivemind key set`, a file with a list, and an address without a host | | "Every key", "A file that is no object", "Addresses that are not taken" |
+| The shortest and the longest key | | "The shortest and the longest key" |
+| What a key is made of, and the key that stays after a terminal and after an argument | | "An input that is no key", "A terminal", "A key as an argument" |
+| An input with a mistake is printed in the error | `hivemind key set` does not repeat the input | "A key with a mistake in it" |
+| A umask that takes rights from the person, and a run that writes into an open folder | | "A computer without the folder", "A folder that the person made" |
+
+Asked:
+
+- The server gives a work once more with another text: "Open: the text of a work stays as it was when the computer took it". Not answered yet. "The text was changed on the web" shows the recommended option.
+- A character that changes the direction of writing: "Open: a character that changes the direction of writing is printed as it is". Not answered yet. "A character that changes the direction of writing" shows the recommended option.
+
+Dropped:
+
+- The seconds are counted from the sending, the computer does not try a failed start again, `outcome-unknown` after a stop, and `hold-too-short` without a session: "The answer came late", "The server gives a work whose start failed", "The run was killed while the agent started" and "The computer slept" of `taking-work` show them.
+- `~/.hivemind/settings.json` with another key, without `server`, without `folder` and without `take`: "A key that does not exist", "A key that is missing" and "The taking was never turned on" show them.
+- A record that is on the disk and not only in memory when the computer loses its power: no test of this repository can take the power away. It is read at the verification of the unit: the code calls `sync_all` on the record and on its folder before it starts the agent.
+- The processes that the agent started go on after the run ended the agent: the sentence "The computer does not know how the start ended, and a session may run" allows it.
+
+Not searched: the scenarios and the sentences that this review added.
+
+## Domains read
+
+`rust`, `cargo-anneal`, `quint`, `command-line-interfaces`, `claude-code`, `distributed-architecture`, `postgres` (queues), `launchd-agents` (the overview and the environment), `wsl` (the overview and the starting of a program), `macos-keychain`, `configuration-languages` and `url-design` of the notes of the team that are kept outside this repository, and their design levels. They hold nothing on the starting of background sessions by Claude Code, on HTTPS clients in Rust or on GitHub Actions.
