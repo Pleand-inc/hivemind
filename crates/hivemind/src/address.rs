@@ -38,4 +38,9 @@ impl Address {
     pub fn text(&self) -> &str {
         &self.0
     }
+
+    #[must_use]
+    pub fn followed_by(&self, path: &str) -> String {
+        format!("{}{path}", self.0.strip_suffix('/').unwrap_or(&self.0))
+    }
 }
