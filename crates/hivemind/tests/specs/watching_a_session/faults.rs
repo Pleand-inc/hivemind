@@ -89,9 +89,9 @@ fn the_server_is_away() {
 
     let server = TestServer::at(&address);
 
-    let arrivals = server.arrivals_within(seconds(140));
-    assert_eq!(said_in(&arrivals), vec![heartbeat_of(W); arrivals.len()]);
-    assert!(arrivals.len() >= 2, "{arrivals:#?}");
+    let mut arrivals = server.arrivals_until(&heartbeat_of(W), seconds(75));
+    arrivals.extend(server.arrivals_within(seconds(80)));
+    assert_eq!(said_in(&arrivals), [heartbeat_of(W), heartbeat_of(W)]);
     assert_that_from_one_heartbeat_to_the_next_go(&(seconds(60)..seconds(75)), &arrivals);
     assert!(watcher.still_runs());
 }

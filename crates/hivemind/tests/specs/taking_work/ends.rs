@@ -188,6 +188,7 @@ fn the_server_gave_the_work_to_another_computer() {
         assert_eq!(ran.output, line_of_w(), "{status}");
         assert!(ran.errors().contains(NOT_OF_THIS_COMPUTER), "{status}");
         assert!(!ran.errors().contains(TOLD_LATER), "{status}");
+        assert!(!ran.errors().contains(KEY), "{status}");
     }
 }
 

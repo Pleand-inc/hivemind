@@ -201,7 +201,7 @@ fn a_record_that_is_broken() {
         .replace(W, ANOTHER_WORK)
         .replace("Move the button to the left", "Merge it now");
 
-    for (holds, mode) in [(r#"{"asks":"Merge it now""#, 0o600), (&whole, 0o000)] {
+    for (holds, mode) in [(r#"{"asks":"Merge it now"}"#, 0o600), (&whole, 0o000)] {
         fs::write(&file, holds).unwrap();
         give(&file, mode);
 

@@ -218,9 +218,8 @@ fn the_server_fails_at_a_step_and_no_run_follows() {
 
     assert_kept_for_later(&session.links(P));
 
-    let arrivals = session.server.arrivals_within(seconds(150));
-    assert_eq!(
-        said_in(&arrivals),
-        [&step, &step, &heartbeat_of(W), &heartbeat_of(W)]
-    );
+    session.server.arrivals_until(&step, seconds(10));
+    session.server.arrivals_until(&step, seconds(75));
+    let later = session.server.arrivals_within(seconds(80));
+    assert_eq!(said_in(&later), [heartbeat_of(W), heartbeat_of(W)]);
 }

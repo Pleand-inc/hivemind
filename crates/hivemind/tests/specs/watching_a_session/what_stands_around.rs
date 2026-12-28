@@ -14,7 +14,7 @@ use crate::work::{KEY, W};
 
 const WRITE_DOWN_WHAT_IT_GETS: &str = r#"
 echo $$ >> "$here/of-the-list"
-{ printf '%s\n' "$@"; env; } >> "$here/gets"
+{ printf '%s\n' "$@"; env; PATH="$PATH:/usr/sbin" lsof -nP -Fn -a -p $$; } >> "$here/gets"
 sleep 0.5"#;
 
 fn children_until_the_end_of(watcher: u32) -> BTreeSet<String> {
@@ -61,6 +61,8 @@ fn what_stands_around_the_watcher() {
     assert!(around_the_watcher.contains("HOME="));
     assert!(!around_the_watcher.contains(KEY));
     let gets = session.agent.told("gets");
-    assert!(gets.contains("HOME="));
+    for gotten in ["HOME=", "n/dev/null"] {
+        assert!(gets.contains(gotten), "{gotten}: {gets}");
+    }
     assert!(!gets.contains(KEY));
 }
