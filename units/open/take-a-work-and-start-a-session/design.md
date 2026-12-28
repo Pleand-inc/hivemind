@@ -414,6 +414,7 @@ The three commands were run by their tests, against a server and an agent of the
 | Whether a session in `auto` may run `hivemind work show` without a question | The same sessions |
 | `claude --bg` on Linux | A run on Linux |
 | Whether the two scenarios on certificates that run on Linux alone hold, and the test of a full queue there | The first run of the workflow |
+| Whether a step also passes a proxy of the environment by over `https`. No step goes over `https` in a test on macOS, which does not trust the authority of a test | The first run of the workflow |
 | Whether the 10 seconds also end a lookup of a name that gets no answer. The code of `ureq` was read for it, and no test makes such a lookup | A run with a name server that does not answer |
 | How long the search of the model takes | The first run of the workflow |
 
