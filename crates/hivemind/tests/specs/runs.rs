@@ -46,7 +46,11 @@ pub fn computer_of(server: &TestServer, agent: &TestAgent) -> Computer {
     computer_at(&server.address(), agent)
 }
 
-pub fn in_the_environment_of_a_test(computer: &Computer, mut command: Command) -> Command {
+pub fn computer_whose_agent_is(words: &[&str], server: &TestServer, folder: &Path) -> Computer {
+    computer_with(&settings_with(&server.address(), words, folder))
+}
+
+fn in_the_environment_of_a_test(computer: &Computer, mut command: Command) -> Command {
     command
         .env_clear()
         .env("HOME", computer.home())
@@ -54,10 +58,14 @@ pub fn in_the_environment_of_a_test(computer: &Computer, mut command: Command) -
     command
 }
 
-pub fn run_on(computer: &Computer) -> Command {
-    let mut command = Command::new(PROGRAM);
+pub fn run_of(hivemind: &Path, computer: &Computer) -> Command {
+    let mut command = Command::new(hivemind);
     command.args(["work", "take"]);
     in_the_environment_of_a_test(computer, command)
+}
+
+pub fn run_on(computer: &Computer) -> Command {
+    run_of(Path::new(PROGRAM), computer)
 }
 
 pub fn run_through_a_shell(computer: &Computer, script: &str) -> Command {
@@ -88,6 +96,10 @@ pub fn ran_on(computer: &Computer) -> Ran {
 }
 
 impl Started {
+    pub fn process(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn still_runs(&mut self) -> bool {
         self.child.try_wait().unwrap().is_none()
     }

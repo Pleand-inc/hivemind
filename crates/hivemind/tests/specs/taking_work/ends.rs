@@ -68,7 +68,7 @@ fn the_server_has_two_works_and_nobody_types_at_the_terminal() {
 
 #[test]
 fn a_session_was_started() {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
 
     let ran = ran_on(&computer_of(&server, &TestAgent::that_starts_a_session()));
 
@@ -90,7 +90,7 @@ fn no_work() {
 
 #[test]
 fn the_start_failed() {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
 
     let ran = ran_on(&computer_of(&server, &TestAgent::that_runs("exit 1")));
 
@@ -170,7 +170,7 @@ fn the_server_gave_no_work_that_can_be_read() {
 
 #[test]
 fn a_run_whose_output_nobody_reads_ends_with_1_and_the_server_has_the_step() {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
     let agent = TestAgent::that_starts_a_session();
     let computer = computer_of(&server, &agent);
 

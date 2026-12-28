@@ -66,6 +66,12 @@ impl Computer {
         computer
     }
 
+    pub fn replace_in_the_settings(&self, from: &str, to: &str) {
+        let settings = fs::read_to_string(self.settings_file()).unwrap();
+        assert!(settings.contains(from));
+        fs::write(self.settings_file(), settings.replace(from, to)).unwrap();
+    }
+
     pub fn took(&self, work: &str, asks: &str) {
         let record = Record {
             id: id_of(work),

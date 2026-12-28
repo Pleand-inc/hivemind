@@ -9,15 +9,8 @@ use crate::runs::{Ran, computer_of, ran_on};
 use crate::server::{Reply, TestServer};
 use crate::work::{ANOTHER_WORK, W};
 
-fn change_the_settings_of(computer: &Computer, from: &str, to: &str) {
-    let file = computer.settings_file();
-    let settings = fs::read_to_string(&file).unwrap();
-    assert!(settings.contains(from));
-    fs::write(&file, settings.replace(from, to)).unwrap();
-}
-
 fn ran_without_a_request(prepare: impl FnOnce(&Computer) -> PathBuf) -> (Ran, PathBuf) {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
     let agent = TestAgent::that_starts_a_session();
     let computer = computer_of(&server, &agent);
     let at_fault = prepare(&computer);
@@ -44,7 +37,7 @@ fn the_taking_was_never_turned_on() {
         (r#""take":true"#, r#""take":false"#),
     ] {
         let (ran, settings) = ran_without_a_request(|computer| {
-            change_the_settings_of(computer, from, to);
+            computer.replace_in_the_settings(from, to);
             computer.settings_file()
         });
 
@@ -59,7 +52,7 @@ fn the_taking_was_turned_off_after_a_step_was_not_told() {
     let agent = TestAgent::that_starts_a_session();
     let computer = computer_of(&server, &agent);
     assert_eq!(ran_on(&computer).status, Some(1));
-    change_the_settings_of(&computer, r#""take":true"#, r#""take":false"#);
+    computer.replace_in_the_settings(r#""take":true"#, r#""take":false"#);
 
     assert_eq!(ran_on(&computer).status, Some(1));
 
@@ -78,8 +71,7 @@ fn there_is_no_settings_file() {
 fn the_folder_of_the_settings_does_not_exist() {
     assert_refused_with_its_name(|computer| {
         let gone = computer.home().join("gone");
-        change_the_settings_of(
-            computer,
+        computer.replace_in_the_settings(
             &format!("{:?}", computer.settings().folder),
             &format!("{gone:?}"),
         );
@@ -92,8 +84,7 @@ fn the_folder_of_the_settings_is_a_file() {
     assert_refused_with_its_name(|computer| {
         let file = computer.home().join("file");
         fs::write(&file, "").unwrap();
-        change_the_settings_of(
-            computer,
+        computer.replace_in_the_settings(
             &format!("{:?}", computer.settings().folder),
             &format!("{file:?}"),
         );
@@ -129,7 +120,7 @@ fn the_place_of_the_records_is_a_file() {
 
 #[test]
 fn a_file_that_no_run_wrote_is_no_record() {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
     let agent = TestAgent::that_starts_a_session();
     let computer = computer_of(&server, &agent);
     let works = computer.folder().join("works");

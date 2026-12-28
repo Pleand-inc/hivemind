@@ -260,6 +260,10 @@ impl TestServer {
         Self::start(replies, None)
     }
 
+    pub fn that_gives_w() -> Self {
+        Self::with(vec![Reply::with_w(), Reply::taken()])
+    }
+
     pub fn over_tls(replies: Vec<Reply>, config: ServerConfig) -> Self {
         Self::start(replies, Some(config))
     }

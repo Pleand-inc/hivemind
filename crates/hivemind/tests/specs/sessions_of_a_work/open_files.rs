@@ -64,7 +64,7 @@ fn a_run_that_was_started_with_an_open_file() {
 
 #[test]
 fn a_run_without_a_standard_error() {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
     let agent = TestAgent::that_runs("echo 'session 7c1f'; echo 'no login' >&2");
     let computer = computer_of(&server, &agent);
 

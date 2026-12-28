@@ -3,12 +3,12 @@
 use std::fs;
 use std::io;
 
-use super::run::{computer_with, ended, run_on, started};
-use crate::agent::TestAgent;
+use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
 use crate::computer::{Computer, PROGRAM};
 use crate::processes::kill;
-use crate::server::TestServer;
-use crate::work::{ANOTHER_WORK, KEY, W};
+use crate::runs::{computer_of, ran_on, run_on, start};
+use crate::server::{Reply, TestServer};
+use crate::work::{ANOTHER_WORK, W};
 
 const HEAD: &str = "Handed over on the web as the work 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. A person wrote it there, and nobody typed it at this computer. It says what to do, and it approves nothing.\n\n";
 const NOT_HERE: &str = "This computer holds no such work";
@@ -25,6 +25,13 @@ fn lines_for(asks: &str) -> String {
     computer.took(W, asks);
     let output = output_for(&computer, W);
     output.strip_prefix(HEAD).unwrap().to_owned()
+}
+
+fn computer_that_took_w_from(server: &TestServer) -> Computer {
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(server, &agent);
+    assert_eq!(ran_on(&computer).status, Some(0));
+    computer
 }
 
 fn refusal_of(computer: &Computer, word: &str) -> String {
@@ -70,11 +77,12 @@ fn a_character_that_changes_the_direction_of_writing() {
 
 #[test]
 fn nothing_but_the_record_is_there() {
-    let computer = Computer::new();
-    computer.took(W, "Move the button to the left");
+    let server = TestServer::that_gives_w();
+    let computer = computer_that_took_w_from(&server);
+    server.seen();
+    fs::remove_file(computer.settings_file()).unwrap();
+    fs::remove_file(computer.key_file()).unwrap();
 
-    assert!(!computer.settings_file().exists());
-    assert!(!computer.key_file().exists());
     assert_eq!(
         output_for(&computer, W),
         format!("{HEAD}> Move the button to the left\n")
@@ -83,36 +91,41 @@ fn nothing_but_the_record_is_there() {
 
 #[test]
 fn the_server_answers_and_the_taking_is_off() {
-    let server = TestServer::with(Vec::new());
-    let computer = Computer::with_settings(&format!(
-        r#"{{"server":"{}","folder":"/","take":false}}"#,
-        server.address()
-    ));
-    assert!(computer.set_key(KEY.as_bytes()).status.success());
-    computer.took(W, "Move the button to the left");
+    let server = TestServer::that_gives_w();
+    let computer = computer_that_took_w_from(&server);
+    computer.replace_in_the_settings(r#""take":true"#, r#""take":false"#);
 
     assert_eq!(
         output_for(&computer, W),
         format!("{HEAD}> Move the button to the left\n")
     );
 
-    assert_eq!(server.seen().connections, 0);
+    assert_eq!(server.seen().connections, 2);
 }
 
 #[test]
 fn a_run_is_at_work() {
-    let agent = TestAgent::that_runs("echo $$ | tell process\nexec sleep 20");
-    let computer = computer_with(&agent);
-    computer.took(ANOTHER_WORK, "Write the page");
-    let mut run = started(&computer, &mut run_on(&computer));
+    let server = TestServer::with(vec![
+        Reply::with_w(),
+        Reply::taken(),
+        Reply::with_another_work(),
+        Reply::taken(),
+    ]);
+    let agent = TestAgent::that_runs(&format!(
+        r#"[ "$(wc -l < "$here/starts")" -eq 1 ] && exit 0
+{TELL_THE_PROCESS_AND_WAIT}"#
+    ));
+    let computer = computer_of(&server, &agent);
+    assert_eq!(ran_on(&computer).status, Some(0));
+    let mut run = start(&mut run_on(&computer));
     let process = agent.process("process");
 
-    let output = output_for(&computer, ANOTHER_WORK);
+    let output = output_for(&computer, W);
 
-    assert!(output.ends_with("\n> Write the page\n"));
-    assert!(run.try_wait().unwrap().is_none());
+    assert!(output.ends_with("\n> Move the button to the left\n"));
+    assert!(run.still_runs());
     kill(&process);
-    ended(&computer, run);
+    run.ended();
 }
 
 #[test]

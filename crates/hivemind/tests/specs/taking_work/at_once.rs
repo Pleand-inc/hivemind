@@ -10,7 +10,7 @@ use crate::work::{ANOTHER_WORK, W};
 
 #[test]
 fn two_runs_at_once() {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
     let agent = TestAgent::that_runs("echo yes | tell started\nsleep 5");
     let computer = computer_of(&server, &agent);
     let mut first = start(&mut run_on(&computer));
@@ -70,7 +70,7 @@ fn a_run_after_one_that_was_killed() {
 
 #[test]
 fn a_run_that_was_stopped_while_it_wrote_a_record() {
-    let server = TestServer::with(vec![Reply::with_w(), Reply::taken()]);
+    let server = TestServer::that_gives_w();
     let agent = TestAgent::that_starts_a_session();
     let computer = computer_of(&server, &agent);
     computer.took(W, "Move the button to the left");
