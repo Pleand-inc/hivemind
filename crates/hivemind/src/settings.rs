@@ -1,0 +1,196 @@
+use std::collections::BTreeMap;
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde::de::IgnoredAny;
+
+use crate::address::Address;
+use crate::own_folder::OwnFolder;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Entry {
+    key: &'static str,
+    form: &'static str,
+}
+
+const SERVER: Entry = Entry {
+    key: "server",
+    form: "an address that starts with https:// and has no user, no query and no fragment. An address that starts with http:// is taken for localhost, 127.0.0.1 and [::1] alone",
+};
+const FOLDER: Entry = Entry {
+    key: "folder",
+    form: "the full path of a folder, which starts with /",
+};
+const TAKE: Entry = Entry {
+    key: "take",
+    form: "true or false",
+};
+const AGENT: Entry = Entry {
+    key: "agent",
+    form: "a list of texts with at least one, such as [\"claude\", \"--bg\"]",
+};
+
+#[derive(Debug)]
+pub enum Failure {
+    NotRead(PathBuf, io::Error),
+    NoObject(PathBuf, serde_json::Error),
+    UnknownKey(PathBuf, String),
+    MissingKey(PathBuf, Entry),
+    AnotherForm(PathBuf, Entry),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotRead(file, cause) => {
+                write!(formatter, "{} could not be read: {cause}", file.display())
+            }
+            Self::NoObject(file, cause) => write!(
+                formatter,
+                "{} is no object in JSON that can be used: {cause}",
+                file.display()
+            ),
+            Self::UnknownKey(file, key) => write!(
+                formatter,
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\" and \"agent\".",
+                file.display()
+            ),
+            Self::MissingKey(file, entry) => write!(
+                formatter,
+                "{} lacks the key \"{}\". Its value is {}.",
+                file.display(),
+                entry.key,
+                entry.form
+            ),
+            Self::AnotherForm(file, entry) => write!(
+                formatter,
+                "In {} the value of \"{}\" cannot be used. It has to be {}.",
+                file.display(),
+                entry.key,
+                entry.form
+            ),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Agent {
+    pub program: String,
+    pub arguments: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct Settings {
+    pub server: Address,
+    pub folder: PathBuf,
+    pub take: bool,
+    pub agent: Agent,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(untagged)]
+enum Value<T> {
+    OfItsForm(T),
+    OfAnotherForm(IgnoredAny),
+    #[default]
+    #[serde(skip)]
+    Missing,
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct Written {
+    #[serde(default)]
+    server: Value<String>,
+    #[serde(default)]
+    folder: Value<String>,
+    #[serde(default)]
+    take: Value<bool>,
+    #[serde(default)]
+    agent: Value<Vec<String>>,
+    #[serde(flatten)]
+    others: BTreeMap<String, Value<()>>,
+}
+
+impl<T> Value<T> {
+    fn narrowed<U>(self, narrow: impl FnOnce(T) -> Option<U>) -> Value<U> {
+        match self {
+            Self::OfItsForm(value) => {
+                narrow(value).map_or(Value::OfAnotherForm(IgnoredAny), Value::OfItsForm)
+            }
+            Self::OfAnotherForm(other) => Value::OfAnotherForm(other),
+            Self::Missing => Value::Missing,
+        }
+    }
+
+    fn given(self, entry: Entry, file: &Path) -> Result<Option<T>, Failure> {
+        match self {
+            Self::OfItsForm(value) => Ok(Some(value)),
+            Self::OfAnotherForm(_) => Err(Failure::AnotherForm(file.to_owned(), entry)),
+            Self::Missing => Ok(None),
+        }
+    }
+
+    fn needed(self, entry: Entry, file: &Path) -> Result<T, Failure> {
+        self.given(entry, file)?
+            .ok_or_else(|| Failure::MissingKey(file.to_owned(), entry))
+    }
+}
+
+fn full_path_in(text: &str) -> Option<PathBuf> {
+    let path = Path::new(text);
+    path.is_absolute().then(|| path.to_owned())
+}
+
+fn agent_in(words: Vec<String>) -> Option<Agent> {
+    let mut words = words.into_iter();
+    words.next().map(|program| Agent {
+        program,
+        arguments: words.collect(),
+    })
+}
+
+fn agent_when_none_is_named() -> Agent {
+    Agent {
+        program: "claude".to_owned(),
+        arguments: vec!["--bg".to_owned()],
+    }
+}
+
+fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
+    if let Some(key) = written.others.into_keys().next() {
+        return Err(Failure::UnknownKey(file.to_owned(), key));
+    }
+    Ok(Settings {
+        server: written
+            .server
+            .narrowed(|text| Address::of(&text))
+            .needed(SERVER, file)?,
+        folder: written
+            .folder
+            .narrowed(|text| full_path_in(&text))
+            .needed(FOLDER, file)?,
+        take: written.take.given(TAKE, file)?.unwrap_or(false),
+        agent: written
+            .agent
+            .narrowed(agent_in)
+            .given(AGENT, file)?
+            .unwrap_or_else(agent_when_none_is_named),
+    })
+}
+
+#[must_use]
+pub fn file_of(own: &OwnFolder) -> PathBuf {
+    own.file("settings.json")
+}
+
+pub fn of_this_computer(own: &OwnFolder) -> Result<Settings, Failure> {
+    let file = file_of(own);
+    let bytes = fs::read(&file).map_err(|cause| Failure::NotRead(file.clone(), cause))?;
+    let written =
+        serde_json::from_slice(&bytes).map_err(|cause| Failure::NoObject(file.clone(), cause))?;
+    settings_in(written, &file)
+}

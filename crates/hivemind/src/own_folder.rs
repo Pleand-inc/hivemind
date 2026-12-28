@@ -1,0 +1,152 @@
+use std::fmt;
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
+use std::io::{self, ErrorKind, Write};
+use std::iter;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+const FOLDER_OF_THE_PERSON_ALONE: u32 = 0o700;
+const FILE_OF_THE_PERSON_ALONE: u32 = 0o600;
+
+#[derive(Debug)]
+pub enum Failure {
+    NotMade(PathBuf, io::Error),
+    NotWritten(PathBuf, io::Error),
+    NotLocked(PathBuf, io::Error),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotMade(folder, cause) => write!(
+                formatter,
+                "The folder {} could not be made for you alone: {cause}",
+                folder.display()
+            ),
+            Self::NotWritten(file, cause) => {
+                write!(
+                    formatter,
+                    "{} could not be written: {cause}",
+                    file.display()
+                )
+            }
+            Self::NotLocked(file, cause) => {
+                write!(formatter, "{} could not be locked: {cause}", file.display())
+            }
+        }
+    }
+}
+
+pub struct OwnFolder {
+    around: Vec<PathBuf>,
+    path: PathBuf,
+}
+
+fn bring_to_the_disk(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+fn make_for_the_person_alone(folder: &Path) -> io::Result<()> {
+    match DirBuilder::new()
+        .mode(FOLDER_OF_THE_PERSON_ALONE)
+        .create(folder)
+    {
+        Ok(()) => folder.parent().map_or(Ok(()), bring_to_the_disk)?,
+        Err(cause) if cause.kind() == ErrorKind::AlreadyExists && folder.is_dir() => {}
+        Err(cause) => return Err(cause),
+    }
+    fs::set_permissions(folder, Permissions::from_mode(FOLDER_OF_THE_PERSON_ALONE))
+}
+
+fn remove_what_a_stopped_run_left(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(cause) if cause.kind() != ErrorKind::NotFound => Err(cause),
+        Ok(()) | Err(_) => Ok(()),
+    }
+}
+
+fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    remove_what_a_stopped_run_left(file)?;
+    let mut opened = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(FILE_OF_THE_PERSON_ALONE)
+        .open(file)?;
+    opened.set_permissions(Permissions::from_mode(FILE_OF_THE_PERSON_ALONE))?;
+    opened.write_all(bytes)?;
+    opened.sync_all()
+}
+
+fn locked(file: &Path) -> io::Result<Option<File>> {
+    let opened = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(FILE_OF_THE_PERSON_ALONE)
+        .open(file)?;
+    opened.set_permissions(Permissions::from_mode(FILE_OF_THE_PERSON_ALONE))?;
+    match opened.try_lock() {
+        Ok(()) => Ok(Some(opened)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(cause)) => Err(cause),
+    }
+}
+
+impl OwnFolder {
+    #[must_use]
+    pub fn of(home: &Path) -> Self {
+        Self {
+            around: Vec::new(),
+            path: home.join(".hivemind"),
+        }
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    #[must_use]
+    pub fn folder(&self, name: &str) -> Self {
+        Self {
+            around: self.around.iter().chain([&self.path]).cloned().collect(),
+            path: self.path.join(name),
+        }
+    }
+
+    #[must_use]
+    pub fn file(&self, name: &str) -> PathBuf {
+        self.path.join(name)
+    }
+
+    fn make(&self) -> Result<(), Failure> {
+        self.around
+            .iter()
+            .chain(iter::once(&self.path))
+            .try_for_each(|folder| {
+                make_for_the_person_alone(folder)
+                    .map_err(|cause| Failure::NotMade(folder.clone(), cause))
+            })
+    }
+
+    fn put_in_place(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let folder = File::open(&self.path)?;
+        folder.lock()?;
+        let unfinished = self.file(&format!("{name}.new"));
+        write_whole(&unfinished, bytes)?;
+        fs::rename(&unfinished, self.file(name))?;
+        folder.sync_all()
+    }
+
+    pub fn write(&self, name: &str, bytes: &[u8]) -> Result<(), Failure> {
+        self.make()?;
+        self.put_in_place(name, bytes)
+            .map_err(|cause| Failure::NotWritten(self.file(name), cause))
+    }
+
+    pub fn lock_unless_held(&self, name: &str) -> Result<Option<File>, Failure> {
+        self.make()?;
+        let file = self.file(name);
+        locked(&file).map_err(|cause| Failure::NotLocked(file, cause))
+    }
+}

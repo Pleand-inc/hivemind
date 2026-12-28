@@ -1,0 +1,22 @@
+[package]
+name = "hivemind"
+description = "Takes the work handed over on a web and starts a session of an agent for it on this computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap = "4.6.10"
+hivemind-rules = { path = "../hivemind-rules" }
+http = "1.6.0"
+nix = "0.32.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+ureq = { version = "~3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
+
+[dev-dependencies]
+nix = { version = "0.32.0", features = ["socket", "term"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std", "aws_lc_rs", "tls12"] }
+tempfile = "3.27.0"
