@@ -1,15 +1,26 @@
 #![cfg(test)]
 
-use hivemind::requests::Step;
+use super::certificates::Authority;
+use crate::agent::TestAgent;
+use crate::runs::{computer_at, computer_of, ran_on, ran_with, run_on};
+use crate::server::{ASKED_FOR_A_WORK, Reply, Seen, TestServer};
+use crate::work::{KEY, W};
 
-use super::{ANSWER_WITH_W, KEY, W, asked_with, server_at, w};
-use crate::server::{Reply, Seen, TestServer};
+const PROXIES: [&str; 6] = [
+    "ALL_PROXY",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "all_proxy",
+    "https_proxy",
+    "http_proxy",
+];
+const TRUSTS_THE_AUTHORITY_OF_A_TEST: bool = !cfg!(target_os = "macos");
 
 fn seen_of_both_requests_at(path: &str) -> Seen {
-    let server = TestServer::with(vec![Reply::of(200, ANSWER_WITH_W), Reply::of(200, "")]);
-    let computer = server_at(&format!("{}{path}", server.address()));
-    computer.next_work().unwrap();
-    computer.tell(Step::SessionStarted, &w()).unwrap();
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_at(&format!("{}{path}", server.address()), &agent);
+    assert_eq!(ran_on(&computer).status, Some(0));
     server.seen()
 }
 
@@ -42,6 +53,35 @@ fn an_address_without_a_path() {
 }
 
 #[test]
+fn a_proxy_in_the_environment() {
+    for proxy in PROXIES {
+        let second = TestServer::with(vec![Reply::of(500, "")]);
+        let plain = TestServer::that_gives_w();
+        let authority = Authority::new();
+        let over_tls = authority.server_for("localhost");
+        let agent = TestAgent::that_starts_a_session();
+
+        for address in [plain.address(), over_tls.address_over_tls()] {
+            let computer = computer_at(&address, &agent);
+            ran_with(
+                run_on(&computer)
+                    .env(proxy, second.address())
+                    .env("SSL_CERT_FILE", authority.file_in(computer.home())),
+            );
+        }
+
+        assert_eq!(plain.seen().requests.len(), 2, "{proxy}");
+        let seen = over_tls.seen();
+        if TRUSTS_THE_AUTHORITY_OF_A_TEST {
+            assert_eq!(seen.requests.len(), 2, "{proxy}");
+        } else {
+            assert_eq!(seen.connections, 1, "{proxy}");
+        }
+        assert_eq!(second.seen().connections, 0, "{proxy}");
+    }
+}
+
+#[test]
 fn the_two_requests() {
     let seen = seen_of_both_requests_at("");
 
@@ -62,9 +102,10 @@ fn the_two_requests() {
 
 #[test]
 fn a_computer_asks() {
-    let (_, seen) = asked_with(Reply::of(200, r#"{"work":null}"#));
+    let server = TestServer::with(vec![Reply::without_a_work()]);
+    let agent = TestAgent::that_starts_a_session();
 
-    assert_eq!(seen.requests.len(), 1);
-    assert_eq!(seen.requests[0].line, "POST /holds HTTP/1.1");
-    assert_eq!(seen.requests[0].body, r#"{"kinds":["session"]}"#);
+    ran_on(&computer_of(&server, &agent));
+
+    assert_eq!(server.seen().said(), [ASKED_FOR_A_WORK]);
 }

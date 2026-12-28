@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use std::fs;
+use std::path::{Path, PathBuf};
 
 use rcgen::{BasicConstraints, Certificate, CertificateParams, DnType, IsCa, Issuer, KeyPair};
 use rustls::ServerConfig;
@@ -10,8 +11,9 @@ use tempfile::TempDir;
 use ureq::Agent;
 use ureq::tls::{Certificate as TrustedCertificate, RootCerts, TlsConfig};
 
-use super::process::{Act, process_of};
-use super::{ANSWER_WITH_W, server_at};
+use super::process::process_that_asks;
+use crate::agent::TestAgent;
+use crate::runs::{computer_at, ran_on};
 use crate::server::{Reply, Seen, TestServer};
 
 pub struct Authority {
@@ -48,7 +50,13 @@ impl Authority {
                 PrivateKeyDer::from(PrivatePkcs8KeyDer::from(key.serialize_der())),
             )
             .unwrap();
-        TestServer::over_tls(vec![Reply::of(200, ANSWER_WITH_W)], config)
+        TestServer::over_tls(vec![Reply::with_w(), Reply::taken()], config)
+    }
+
+    pub fn file_in(&self, folder: &Path) -> PathBuf {
+        let file = folder.join("authorities.pem");
+        fs::write(&file, self.certificate.pem()).unwrap();
+        file
     }
 
     fn client_that_trusts_it(&self) -> Agent {
@@ -69,11 +77,9 @@ fn seen_when_the_system_trusts_the_authority_of(host: &str) -> Seen {
     let authority = Authority::new();
     let server = authority.server_for(host);
     let folder = TempDir::new().unwrap();
-    let authorities = folder.path().join("authorities.pem");
-    fs::write(&authorities, authority.certificate.pem()).unwrap();
 
-    process_of(&Act::Ask, &server.address_over_tls())
-        .env("SSL_CERT_FILE", &authorities)
+    process_that_asks(&server.address_over_tls())
+        .env("SSL_CERT_FILE", authority.file_in(folder.path()))
         .env_remove("SSL_CERT_DIR")
         .output()
         .unwrap();
@@ -112,12 +118,13 @@ fn a_certificate_of_another_host() {
 fn a_certificate_that_the_system_does_not_trust() {
     let authority = Authority::new();
     let server = authority.server_for("localhost");
+    let agent = TestAgent::that_starts_a_session();
 
-    let failure = server_at(&server.address_over_tls())
-        .next_work()
-        .unwrap_err();
+    let ran = ran_on(&computer_at(&server.address_over_tls(), &agent));
 
-    assert!(failure.to_string().contains("certificate"), "{failure}");
+    assert_eq!(ran.status, Some(1));
+    assert!(ran.errors().contains("certificate"), "{}", ran.errors());
+    assert_eq!(agent.works_started(), [""; 0]);
     authority
         .client_that_trusts_it()
         .post(format!("{}/trusted", server.address_over_tls()))

@@ -37,6 +37,10 @@ pub fn children_of(process: u32) -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
+pub fn sockets_of(process: u32) -> String {
+    output_of(Command::new("lsof").args(["-nP", "-a", "-i", "-p", &process.to_string()]))
+}
+
 pub fn numbers_of_the_open_files_of(process: &str) -> Vec<u32> {
     output_of(Command::new("lsof").args(["-nP", "-Ff", "-a", "-p", process]))
         .lines()

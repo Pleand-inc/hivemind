@@ -1,21 +1,12 @@
 #![cfg(test)]
 
-use hivemind::requests::{Failure, Work};
-
-use super::{ANSWER_WITH_W, KEY, W, asked_with};
-use crate::server::Reply;
+use super::{assert_that_w_is_started_after, errors_of_a_run_that_gets_no_work_from};
+use crate::agent::TestAgent;
+use crate::runs::{computer_of, ran_on};
+use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_failed_start_of};
+use crate::work::{ANSWER_WITH_W, KEY, W, answer_with_w_held_for};
 
 const LARGEST_ANSWER: usize = 1_000_000;
-
-fn work_in(body: &str) -> Work {
-    asked_with(Reply::of(200, body)).0.unwrap().unwrap()
-}
-
-fn refusal_of(reply: Reply) -> Failure {
-    let (result, seen) = asked_with(reply);
-    assert_eq!(seen.requests.len(), 1);
-    result.unwrap_err()
-}
 
 fn answer_with_w_of(length: usize) -> String {
     let padding = " ".repeat(length - ANSWER_WITH_W.len());
@@ -24,19 +15,18 @@ fn answer_with_w_of(length: usize) -> String {
 
 #[test]
 fn one_work() {
-    let work = work_in(ANSWER_WITH_W);
-
-    assert_eq!(work.id.text(), W);
-    assert_eq!(work.held_for_seconds, 300);
-    assert_eq!(work.asks, "Move the button to the left");
+    assert_that_w_is_started_after(Reply::with_w());
 }
 
 #[test]
 fn no_work() {
-    let (result, seen) = asked_with(Reply::of(200, r#"{"work":null}"#));
+    let server = TestServer::with(vec![Reply::without_a_work()]);
+    let agent = TestAgent::that_starts_a_session();
 
-    assert!(result.unwrap().is_none());
-    assert_eq!(seen.requests.len(), 1);
+    ran_on(&computer_of(&server, &agent));
+
+    assert_eq!(agent.works_started(), [""; 0]);
+    assert_eq!(server.seen().said(), [ASKED_FOR_A_WORK]);
 }
 
 #[test]
@@ -45,36 +35,51 @@ fn fields_that_the_spec_does_not_name() {
         .replace(r#"{"work""#, r#"{"queue":[1,{"a":null}],"work""#)
         .replace(r#""asks""#, r#""title":"Button","asks""#);
 
-    assert_eq!(work_in(&answer).id.text(), W);
+    assert_that_w_is_started_after(Reply::of(200, &answer));
 }
 
 #[test]
-fn the_longest_and_the_shortest_hold() {
-    for held in [u64::MAX, 0] {
-        let answer = ANSWER_WITH_W.replace("300", &held.to_string());
+fn the_longest_hold() {
+    assert_that_w_is_started_after(Reply::of(200, &answer_with_w_held_for(u64::MAX)));
+}
 
-        assert_eq!(work_in(&answer).held_for_seconds, held);
-    }
+#[test]
+fn the_shortest_hold() {
+    let server = TestServer::with(vec![
+        Reply::of(200, &answer_with_w_held_for(0)),
+        Reply::taken(),
+    ]);
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
+
+    ran_on(&computer);
+
+    assert!(computer.record_file(W).exists());
+    assert_eq!(agent.works_started(), [""; 0]);
+    assert_eq!(
+        server.seen().said(),
+        [
+            ASKED_FOR_A_WORK,
+            &told_a_failed_start_of(W, "hold-too-short")
+        ]
+    );
 }
 
 #[test]
 fn another_status() {
     for status in [201, 401, 404, 500] {
-        let refusal = refusal_of(Reply::of(status, ANSWER_WITH_W));
+        let errors = errors_of_a_run_that_gets_no_work_from(Reply::of(status, ANSWER_WITH_W));
 
-        assert!(matches!(refusal, Failure::AnotherStatus(other) if other.as_u16() == status));
-        assert!(refusal.to_string().contains(&status.to_string()));
+        assert!(errors.contains(&status.to_string()), "{errors}");
     }
 }
 
 #[test]
 fn a_body_that_is_no_answer() {
-    for body in ["", "no JSON", r#"{"work":null"#] {
-        let refusal = refusal_of(Reply::of(200, body));
-
-        assert!(matches!(refusal, Failure::NoJson(_)), "{body}: {refusal}");
-    }
     for body in [
+        "",
+        "no JSON",
+        r#"{"work":null"#,
         "{}",
         "null",
         "[null]",
@@ -82,12 +87,7 @@ fn a_body_that_is_no_answer() {
         r#"{"work":"none"}"#,
         r#"{"work":["0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11","session",300,"Move"]}"#,
     ] {
-        let refusal = refusal_of(Reply::of(200, body));
-
-        assert!(
-            matches!(refusal, Failure::AnotherForm(_)),
-            "{body}: {refusal}"
-        );
+        errors_of_a_run_that_gets_no_work_from(Reply::of(200, body));
     }
 }
 
@@ -114,22 +114,15 @@ fn a_work_that_is_not_of_the_form() {
         let answer = ANSWER_WITH_W.replace(part, &other);
         assert_ne!(answer, ANSWER_WITH_W);
 
-        let refusal = refusal_of(Reply::of(200, &answer));
-
-        assert!(
-            matches!(refusal, Failure::AnotherForm(_) | Failure::AnotherValue(_)),
-            "{answer}: {refusal}"
-        );
+        errors_of_a_run_that_gets_no_work_from(Reply::of(200, &answer));
     }
 }
 
 #[test]
 fn a_body_that_is_too_large() {
-    assert_eq!(work_in(&answer_with_w_of(LARGEST_ANSWER)).id.text(), W);
+    assert_that_w_is_started_after(Reply::of(200, &answer_with_w_of(LARGEST_ANSWER)));
 
-    let refusal = refusal_of(Reply::of(200, &answer_with_w_of(LARGEST_ANSWER + 1)));
-
-    assert!(matches!(refusal, Failure::TooLarge), "{refusal}");
+    errors_of_a_run_that_gets_no_work_from(Reply::of(200, &answer_with_w_of(LARGEST_ANSWER + 1)));
 }
 
 #[test]
@@ -140,6 +133,8 @@ fn a_refusal_repeats_neither_the_key_nor_what_the_server_wrote() {
         ANSWER_WITH_W.replace(W, KEY),
         ANSWER_WITH_W.replace(r#""session""#, &format!("\"{KEY}\"")),
     ] {
-        assert!(!refusal_of(Reply::of(200, &body)).to_string().contains(KEY));
+        let errors = errors_of_a_run_that_gets_no_work_from(Reply::of(200, &body));
+
+        assert!(!errors.contains(KEY), "{errors}");
     }
 }

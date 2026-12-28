@@ -3,35 +3,45 @@
 mod answers;
 mod asking;
 mod certificates;
+mod listening;
 mod process;
+mod reasons;
 mod redirects;
 mod steps;
 mod waiting;
 
-use hivemind::address::Address;
-use hivemind::key;
-use hivemind::requests::{Failure, Reception, Server, Step, Work};
+use crate::agent::TestAgent;
+use crate::runs::{computer_of, ran_on};
+use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
+use crate::work::W;
 
-use crate::computer::Computer;
-use crate::server::{Reply, Seen, TestServer};
-use crate::work::{KEY, W, w};
+fn errors_of_a_run_that_gets_no_work_from(reply: Reply) -> String {
+    let server = TestServer::with(vec![reply, Reply::taken()]);
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
 
-const ANSWER_WITH_W: &str = r#"{"work":{"id":"0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11","kind":"session","heldForSeconds":300,"asks":"Move the button to the left"}}"#;
+    let ran = ran_on(&computer);
 
-fn server_at(address: &str) -> Server {
-    let computer = Computer::with_the_key(KEY);
-    let key = key::of_this_computer(&computer.own()).unwrap();
-    Server::at(Address::of(address).unwrap(), key)
+    let errors = ran.errors();
+    assert_eq!(ran.status, Some(1), "{errors}");
+    assert_eq!(agent.works_started(), [""; 0], "{errors}");
+    assert!(!computer.folder().join("works").exists(), "{errors}");
+    let seen = server.seen();
+    assert_eq!(seen.said(), [ASKED_FOR_A_WORK], "{errors}");
+    assert_eq!(seen.connections, 1, "{errors}");
+    errors
 }
 
-fn asked_with(reply: Reply) -> (Result<Option<Work>, Failure>, Seen) {
-    let server = TestServer::with(vec![reply]);
-    let result = server_at(&server.address()).next_work();
-    (result, server.seen())
-}
+fn assert_that_w_is_started_after(reply: Reply) {
+    let server = TestServer::with(vec![reply, Reply::taken()]);
+    let agent = TestAgent::that_starts_a_session();
 
-fn told_with(reply: Reply, step: Step) -> (Result<Reception, Failure>, Seen) {
-    let server = TestServer::with(vec![reply]);
-    let result = server_at(&server.address()).tell(step, &w());
-    (result, server.seen())
+    let ran = ran_on(&computer_of(&server, &agent));
+
+    assert_eq!(ran.status, Some(0), "{}", ran.errors());
+    assert_eq!(agent.works_started(), [W]);
+    assert_eq!(
+        server.seen().said(),
+        [ASKED_FOR_A_WORK, &told_a_session_of(W)]
+    );
 }

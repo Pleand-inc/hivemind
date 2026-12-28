@@ -1,9 +1,10 @@
 #![cfg(test)]
 
-use hivemind::requests::{Failure, Step};
-
-use super::{ANSWER_WITH_W, asked_with, server_at, told_with, w};
+use super::errors_of_a_run_that_gets_no_work_from;
+use crate::agent::TestAgent;
+use crate::runs::{computer_of, ran_on};
 use crate::server::{Reply, TestServer, answer_with};
+use crate::work::W;
 
 fn redirect(status: u16, address: &str) -> Reply {
     Reply::whole(answer_with(&format!("Location: {address}\r\n"), status, ""))
@@ -12,39 +13,34 @@ fn redirect(status: u16, address: &str) -> Reply {
 #[test]
 fn a_redirect_of_the_request_for_a_work() {
     for status in [301, 302, 303, 307, 308] {
-        let second = TestServer::with(vec![Reply::of(200, ANSWER_WITH_W)]);
+        let second = TestServer::that_gives_w();
 
-        let (result, _) = asked_with(redirect(status, &format!("{}/holds", second.address())));
-
-        assert!(matches!(
-            result.unwrap_err(),
-            Failure::AnotherStatus(other) if other.as_u16() == status
+        let errors = errors_of_a_run_that_gets_no_work_from(redirect(
+            status,
+            &format!("{}/holds", second.address()),
         ));
+
+        assert!(errors.contains(&status.to_string()), "{errors}");
         assert_eq!(second.seen().connections, 0, "{status}");
     }
 }
 
 #[test]
 fn a_redirect_to_the_server_itself() {
-    let server = TestServer::with(vec![
-        redirect(302, "/elsewhere"),
-        Reply::of(200, ANSWER_WITH_W),
-    ]);
-
-    server_at(&server.address()).next_work().unwrap_err();
-
-    assert_eq!(server.seen().connections, 1);
+    errors_of_a_run_that_gets_no_work_from(redirect(302, "/elsewhere"));
 }
 
 #[test]
 fn a_redirect_of_a_step() {
     for status in [302, 307] {
-        let second = TestServer::with(vec![Reply::of(200, "")]);
-        let address = format!("{}/works/{}/steps", second.address(), w().text());
+        let second = TestServer::with(vec![Reply::taken()]);
+        let address = format!("{}/works/{W}/steps", second.address());
+        let server = TestServer::with(vec![Reply::with_w(), redirect(status, &address)]);
+        let agent = TestAgent::that_starts_a_session();
 
-        let (result, _) = told_with(redirect(status, &address), Step::SessionStarted);
+        ran_on(&computer_of(&server, &agent));
 
-        result.unwrap_err();
         assert_eq!(second.seen().connections, 0, "{status}");
+        assert_eq!(server.seen().requests.len(), 2, "{status}");
     }
 }
