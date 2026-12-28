@@ -94,7 +94,9 @@ Each rule of the spec `requests-to-the-server` on a request and on its answer ho
 
 ### Requirement: A step is on the disk before it is sent
 
-A command writes its step into the record of the work, to the disk, before it sends a request. When it cannot write the record, it sends no request, ends with 1, and names the file in its standard error.
+A command writes its step into the record of the work, to the disk, before it sends a request. When it cannot write the record, it sends no request, ends with 1, names the file or its folder in its standard error, and says that the step was not kept. A command that is killed while it writes leaves the record as it was before.
+
+An answer of the server that the command cannot write into the record counts as none: the step waits, and the command sends no further step, ends with 1, names the file in its standard error, and says that the step is kept.
 
 #### Scenario: The command was killed before the server answered
 
@@ -104,7 +106,17 @@ A command writes its step into the record of the work, to the disk, before it se
 #### Scenario: The record cannot be written
 
 - **WHEN** `~/.hivemind/works` cannot be written, and `hivemind work complete` runs for W
-- **THEN** it ends with 1, its standard error names the file of the record or its folder, the server gets no request, and after the folder can be written again `hivemind work fail` is taken for W
+- **THEN** it ends with 1, its standard error names the file of the record or its folder and says that the step was not kept, the server gets no request, and after the folder can be written again `hivemind work fail` is taken for W
+
+#### Scenario: The command was killed while it wrote its step
+
+- **WHEN** a pull request of W waits, `hivemind work complete` for W is killed with the signal 9 while it writes its step, and runs again
+- **THEN** the second command ends with 0, and the server gets the pull request and then `work-completed`
+
+#### Scenario: The answer cannot be written down
+
+- **WHEN** a pull request of W waits, the server holds its answer to it back while `hivemind work complete` runs for W, the record can no longer be written meanwhile, the server answers with 204, the record can be written again, and `hivemind work complete` runs once more
+- **THEN** the first of the two commands ends with 1, its standard error names the file of the record and says that the step is kept, and the server gets the pull request in both commands and `work-completed` in the second alone
 
 ### Requirement: A step that cannot be sent is kept
 

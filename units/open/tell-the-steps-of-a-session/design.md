@@ -171,6 +171,10 @@ Reason: a command can be killed at any point, also by the agent that runs it. A 
 
 A step is kept also when the settings or the key are at fault. Reason: the session is gone when the person has put them right.
 
+An answer that cannot be written into the record counts as none, and the command ends with 1. Reason: the step stands in the record as one that waits, so it is sent again in any case, and the server counts it once. The line names the file that the person has to look at.
+
+Rejected: to end with 0, because the server took the step. A disk that takes no record any more would go unnoticed until a run stops at it.
+
 ### A run and the commands take turns
 
 One lock of the operating system lies around each change of a record together with the sending of its steps. A run holds it from before its first request until its end, and a command for as long as it works. Each waits for it up to 60 seconds. The lock that keeps a second run out stays a lock of its own.
@@ -258,7 +262,8 @@ The record gets the field `steps`, a list in the order in which the session told
 | --- | --- |
 | A new one for the commands | Which works have steps, what is kept, and how a command ends |
 | The one of the address of a pull request, new | The form of the address. It reads the address with the parser of `http`, as the settings do, and adds the rules that the parser does not have |
-| The record | The list of steps, and which of them wait |
+| The one of the steps of a work, new | Their order: whether a step is new, was told or waits, that none comes after the end, and which one is the next |
+| The record | The list of steps, and the step of the start before it |
 | The requests | The bodies of the three steps. The sending stays as it is |
 | The telling of what waits | One function that the run and the commands call |
 | The folder of `hivemind` | A lock that is waited for |
@@ -330,9 +335,13 @@ Nothing was built or run for this unit. The commands, the text and the model exi
 
 ## Scenario review
 
-One run searched the 26 requirements and 70 scenarios of the four deltas. It returned 119 clauses, 17 of them not shown or shown in part, and 10 behaviors. The deltas hold 27 requirements and 80 scenarios now.
+One run searched the 26 requirements and 70 scenarios of the four deltas. It returned 119 clauses, 17 of them not shown or shown in part, and 10 behaviors.
+
+The build added to "A step is on the disk before it is sent" what becomes of an answer that cannot be written down. A second run searched that requirement alone. It returned 10 clauses, 2 of them not shown or shown in part, and 2 behaviors. The deltas hold 27 requirements and 82 scenarios now.
 
 Ended: 2026-12-28T17:17:32Z
+
+Ended: 2026-12-28T17:38:21Z
 
 Cut:
 
@@ -358,6 +367,8 @@ Added:
 | Two persons at once | | "Two persons at once" |
 | The line of a command that waited for 60 seconds | | "A run that stays at work" |
 | A run and a command wait for each other | One that waits itself is not at work | "A run and a command wait for one command" |
+| Half a record in the place of the whole one after a command was killed | A command that is killed while it writes leaves the record as it was before | "The command was killed while it wrote its step" |
+| A command that could not keep its step says that it is kept, or does not say that it is not | It says that the step was not kept, as "The session tells a step with a command, and the command sends it" decided | "The record cannot be written" |
 
 Asked:
 
@@ -372,7 +383,7 @@ Dropped:
 - A step that is sent again when the work is given once more, and one that is sent before the next step: "The server gives a work twice" of `taking-work` and "A step before it waits" show them.
 - Further steps after `session-started`: "A session tells its steps" shows them.
 - The key in the outputs of `hivemind work take`: the scenarios of "A run says how it ended" in the main spec `taking-work` show it.
-- A step that is on the disk and not only in memory when the computer loses its power: no test of this repository can take the power away. It is read at the verification of the unit: the record is written by the function that calls `sync_all` on the file and on its folder.
+- A step that is on the disk and not only in memory when the computer loses its power, which both runs returned: no test of this repository can take the power away. It is read at the verification of the unit: the record is written by the function that calls `sync_all` on the file and on its folder.
 - A session that runs two commands at the same time and finds the work ended: the sentence "of several that wait any can go first" allows it.
 
 Not searched: the scenarios and the sentences that this review added.
