@@ -78,10 +78,10 @@ fn a_session_that_told_its_end() {
                     assert_eq!(ran.status == Some(0), statuses.len() == 1);
 
                     end_the_process_of(&session);
+                    let gone = Instant::now();
 
-                    let watcher = watcher.ended();
-                    assert_eq!(watcher.status, Some(0));
-                    assert!(watcher.lasted < seconds(60), "{:?}", watcher.lasted);
+                    assert_eq!(watcher.ended().status, Some(0));
+                    assert!(gone.elapsed() < seconds(60), "{:?}", gone.elapsed());
                     assert_eq!(session.said(), vec![step; statuses.len()]);
                 });
             }
@@ -185,7 +185,7 @@ fn the_server_comes_back() {
 
 #[test]
 fn a_run_is_at_work_when_the_session_ends() {
-    let held_back = Duration::from_secs(9);
+    let held_back = seconds(38);
     let at_work = 2 * held_back;
     let session = that_answers_the_steps_with(vec![
         Reply::taken_after(held_back),
