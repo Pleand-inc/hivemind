@@ -71,6 +71,20 @@ The agent gets each variable of the environment of the run with its value, and n
 - **WHEN** a run waits for the answer to `POST /holds`, and in another case for the answer to a step
 - **THEN** the run has no child process that it started for the request
 
+### Requirement: The agent gets no open file that the run was started with
+
+A run closes each open file that it was started with but its standard input, output and error, before it sends its first request. So neither the agent nor what the agent leaves behind holds a file of the program that started the run. When the run was started without a standard error, what the agent writes goes into no file of `hivemind`.
+
+#### Scenario: A run that was started with an open file
+
+- **WHEN** a run is started with a file open for reading under the number 9 and the writing end of a pipe under the number 200, the server holds its answer to `POST /holds` back until the reader of the pipe saw its end, and the agent writes down its open files
+- **THEN** the reader of the pipe sees its end while the run waits for that answer, and the agent has no open file but its standard input, output and error
+
+#### Scenario: A run without a standard error
+
+- **WHEN** a run is started with its standard error closed, and the agent prints `session 7c1f` to its standard output and `no login` to its standard error and ends with 0
+- **THEN** the run ends with 0, and neither text stands in a file of `~/.hivemind`
+
 ### Requirement: The end of the agent says whether its session was started
 
 When the agent ends with 0 within 30 seconds, its session was started. A run waits for the end of the agent and not for the end of its outputs. The standard output and the standard error of the agent are the standard error of the run itself, so what the agent leaves behind can write to them after the run ended.

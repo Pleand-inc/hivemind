@@ -14,7 +14,7 @@ What was seen of `claude --bg "<text>"` on macOS with Claude Code 2.1.358:
 
 One work goes this way:
 
-1. `hivemind work take` reads the settings, looks at the folder, the key and the records, and takes the lock.
+1. `hivemind work take` closes the open files that it was started with, reads the settings, looks at the folder for sessions, reads the key, takes the lock, and reads the records.
 2. It tells each step that the server has not taken yet.
 3. It asks the server for a work and gets one, with its text.
 4. It writes the record of the work to the disk, with the state `starting`.
@@ -167,6 +167,20 @@ Rejected: to take the variables that name a proxy out for the agent.
 
 Cost: a secret that a person has set as a variable in the environment of `hivemind` reaches the agent, the key among them if somebody put it there. `hivemind` itself puts the key into no variable.
 
+### A run closes the open files that it was started with
+
+A run closes each open file but its standard input, output and error as the first thing that it does. A standard one that is closed at the start is no gap that a file of `hivemind` could take: Rust opens `/dev/null` in its place before the program begins.
+
+Reason: a program gives each open file that is not marked as its own to the programs that it starts, and Rust marks the files that it opens itself and not the ones that it was started with. The agent leaves a session behind that runs for hours. A file that the starter of `hivemind` had open would stay open in that session: a file with a secret could be read there, a lock would stay held, and a reader of a pipe would wait for its end.
+
+Rejected:
+
+- To leave them open, as most programs do. The person or the program that starts a run mostly does not know that it hands a file on, and the session is steered by a text from the web.
+- To mark them as not to be handed on, in place of closing them. A run has no use for them, and the call that marks a file by its number is `unsafe` in Rust, which the lint of the repository forbids. `nix` closes one without it.
+- To close them in `hivemind work show` and `hivemind key set` too. These two start no program.
+
+Cost: a person cannot hand an open file to the agent through `hivemind`. A run lists its open files in `/dev/fd`, and ends with 1 on a system without it.
+
 ### An agent has 30 seconds, and a start needs 30 seconds of the hold
 
 Reason: a start that began within the hold also ends within it, so no other computer gets the work while this one starts it. An agent that has not ended after 30 seconds is not one that starts a session and ends, and without a limit the run would hold every later run back.
@@ -279,12 +293,14 @@ After 30 seconds the run ends the process of the agent and leaves alone what tha
 | `~/.hivemind/lock` | Nothing. A run locks it |
 | `~/.hivemind/works/<identifier>.json` | The record: `id`, `asks`, `state` and `told` |
 
-`state` is `"starting"`, `"started"`, or `{"failed":"<reason>"}` with a word that the server gets as a reason. The program reads a record whole or not at all, and refuses one whose `id` is not the name of its file. It names a record that it refuses by its file, with the line and the column, and without the words of the parser, which can quote the text of a work. `told` is true when the server took the step or refused it with 404 or 409. A file is written under its name with `.new` after it in the same folder, brought to the disk with `sync_all`, and renamed. The folder is brought to the disk after it. A write takes away what a stopped one left under that name, and locks the folder until its end, so that two writes at once do not share the name.
+`state` is `"starting"`, `"started"`, or `{"failed":"<reason>"}` with a word that the server gets as a reason. The program reads a record whole or not at all, and refuses one whose `id` is not the name of its file. It names a record that it refuses by its file, with the line and the column, and without the words of the parser, which can quote the text of a work. A record in the state `"starting"` at the begin of a run comes from one that was stopped, and is told as `outcome-unknown`. `told` is true when the server took the step or refused it with 404 or 409, and false again when the server gives the work once more and does not take its step. When the end of a start cannot be written into the record, the run tells no step, and the next one tells what the disk says: `outcome-unknown`. Two different steps of one work would contradict each other at the server. A file in `works/` whose name is no identifier followed by `.json` is passed over.
+
+A file is written under its name with `.new` after it in the same folder, brought to the disk with `sync_all`, and renamed. The folder is brought to the disk after it. A write takes away what a stopped one left under that name, and locks the folder until its end, so that two writes at once do not share the name.
 
 ### The crates
 
 - `crates/hivemind-rules`: the function that is proven. It depends on nothing, as cargo-anneal asks.
-- `crates/hivemind`: the program. It uses `clap` for the command line, `serde` and `serde_json` for JSON, `http` for the form of an address, and `ureq` with rustls and the verifier of the platform for HTTPS. The commands are described to `clap` by calls and not by its derive macros, whose code turns lints off that the lint of Rust forbids to turn off. `ureq` takes its addresses in the types of `http`, so what the settings take is read by the same parser as what is sent.
+- `crates/hivemind`: the program. It uses `clap` for the command line, `serde` and `serde_json` for JSON, `http` for the form of an address, `nix` for closing an open file by its number, and `ureq` with rustls and the verifier of the platform for HTTPS. The commands are described to `clap` by calls and not by its derive macros, whose code turns lints off that the lint of Rust forbids to turn off. `ureq` takes its addresses in the types of `http`, so what the settings take is read by the same parser as what is sent.
 
 `ureq` is pinned to the minor version 3.6 (`~3.6.1`), because a minor version may change the provider of the cryptography: 3.5 takes `ring` and 3.6 takes `aws-lc-rs`. 3.6 is taken, because rustls marks its provider of `ring` as deprecated. Cost: the build needs a compiler of C. It needed no CMake on macOS with Apple silicon.
 
@@ -368,7 +384,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 | Level | Question | Answer | Where it is checked |
 | --- | --- | --- | --- |
-| Code | Is the responsibility clear? | One module each for the settings, the key, the records, the requests, the agent, what `hivemind work show` prints, and the run. The run alone knows the order | The scenarios of each spec |
+| Code | Is the responsibility clear? | One module each for the settings, the key, the records, the requests, the hold with its clocks, the agent, the open files, what `hivemind work show` prints, and the run. The run alone knows the order | The scenarios of each spec |
 | Code | Are different reasons to change kept apart? | What an answer means is read in the requests, whether to start is decided in the run, and how to start is in the agent | "The server gives a work twice", "An agent with arguments" |
 | Code | Are external values kept apart? | The answer of the server, the settings and a record are each read once into a type of their own, and another form is refused as a whole | "A work that is not of the form", "Settings that cannot be used are named" |
 | Code | Does success also hold on the combined path? | The program runs from the command to the told step | "The server has two works" |
@@ -388,7 +404,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 
 ## Not verified
 
-`hivemind key set`, `hivemind work show`, the reading of the settings and of the key, the two requests, the record of a work and the start of an agent of the tests were run by their tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
+The three commands were run by their tests, against a server and an agent of the tests, on macOS alone. Nothing else of this unit was run, and neither the model nor the proof is written.
 
 | What is not known | What shows it |
 | --- | --- |
@@ -407,13 +423,17 @@ One run searched the 39 requirements and 76 scenarios of the four deltas. It ret
 
 A second run searched the two requirements of `requests-to-the-server` that the build of the requests added or reworded: "The computer uses no proxy of its environment" and "The computer gives a request up after 10 seconds". It returned 5 clauses, 3 of them shown in part, and 2 behaviors. The deltas held 41 requirements and 99 scenarios after it.
 
-A third run searched the three requirements of `sessions-of-a-work` that the decision on the environment of the agent and the build of `hivemind work show` added or reworded: "The agent gets the environment of the run as it is", "The agent is not given the key" and "`hivemind work show` names a record that it cannot read". It returned 9 clauses, 4 of them shown in part, and 4 behaviors. The deltas hold 43 requirements and 103 scenarios now.
+A third run searched the three requirements of `sessions-of-a-work` that the decision on the environment of the agent and the build of `hivemind work show` added or reworded: "The agent gets the environment of the run as it is", "The agent is not given the key" and "`hivemind work show` names a record that it cannot read". It returned 9 clauses, 4 of them shown in part, and 4 behaviors. The deltas held 43 requirements and 103 scenarios after it.
+
+A fourth run searched the requirement of `sessions-of-a-work` that the decision on the open files of a run added: "The agent gets no open file that the run was started with". It returned 3 clauses, 2 of them not shown or shown in part, and 1 behavior. The deltas hold 44 requirements and 105 scenarios now.
 
 Ended: 2026-12-28T14:34:46Z
 
 Ended: 2026-12-28T15:14:01Z
 
 Ended: 2026-12-28T15:32:55Z
+
+Ended: 2026-12-28T15:49:45Z
 
 Cut:
 
@@ -427,6 +447,7 @@ Cut:
 - `sessions-of-a-work`, "The agent gets the environment of the run as it is": written, with its scenario. The decision on the variables that name a proxy asks for it.
 - `sessions-of-a-work`, "The agent is not given the key": reworded. It said that the key stands in no variable that the agent gets, and a key that a person put into a variable reaches it. The requirement says now where `hivemind` puts the key, and so does the proposal.
 - `sessions-of-a-work`, "`hivemind work show` names a record that it cannot read": written, with its scenario. No requirement said what the command does with a record that is broken.
+- `sessions-of-a-work`, "The agent gets no open file that the run was started with": written, with its scenario. The decision to close the open files that a run was started with asks for it.
 
 Added:
 
@@ -473,6 +494,8 @@ Added:
 | A run hands the key to another program that sends its requests | `hivemind` hands the key to no other program either | "No other program sends the requests" |
 | The text and the identifier in the record of another work | | "A record that is broken" |
 | `hivemind work show` takes a broken record away, and the work is started a second time | The command leaves the file as it is | "A record that is broken" |
+| A run closes the files that it was started with, itself and early | A run closes them before it sends its first request. The sentence said "before it opens one of its own" before, which nothing outside of the run can see | "A run that was started with an open file" |
+| The outputs of the agent go into the lock or a record when the run was started without a standard error | When the run was started without a standard error, what the agent writes goes into no file of `hivemind` | "A run without a standard error" |
 
 Asked:
 
