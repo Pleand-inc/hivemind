@@ -12,7 +12,10 @@
   "scope": {
     "kind": "selected_unit",
     "roots": [
-      "is_time_for_a_start"
+      "is_time_for_a_start",
+      "act_beside_the_process",
+      "act_without_the_process",
+      "is_the_process"
     ]
   },
   "proof": {
