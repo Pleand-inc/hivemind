@@ -8,7 +8,10 @@ use std::time::{Duration, Instant};
 use hivemind::key;
 use nix::pty::openpty;
 
+use crate::agent::TestAgent;
 use crate::computer::{Computer, PROGRAM, text_of};
+use crate::runs::{computer_of, ran_on};
+use crate::server::{Reply, Seen, TestServer};
 
 const WHAT_A_KEY_IS: &str = "1 to 4,096 characters of ASCII without a space";
 const LONGEST_WAIT: Duration = Duration::from_secs(20);
@@ -26,16 +29,49 @@ fn output_before_the_longest_wait(mut started: Child) -> Output {
     started.wait_with_output().unwrap()
 }
 
+fn keys_in(seen: &Seen) -> Vec<&str> {
+    seen.requests
+        .iter()
+        .map(|request| {
+            let header = request.header("authorization").unwrap();
+            header.strip_prefix("Bearer ").unwrap()
+        })
+        .collect()
+}
+
+fn assert_that_the_next_request_carries_the_key_before(refuse: impl FnOnce(&Computer)) {
+    let server = TestServer::with(vec![Reply::without_a_work()]);
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
+
+    refuse(&computer);
+
+    assert_eq!(ran_on(&computer).status, Some(0));
+    assert_eq!(keys_in(&server.seen()), ["k-3f9a"]);
+}
+
 #[test]
 fn a_first_key_and_a_second() {
-    let computer = Computer::new();
+    let server = TestServer::with(vec![
+        Reply::with_w(),
+        Reply::taken(),
+        Reply::with_another_work(),
+        Reply::taken(),
+    ]);
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
     for (input, key) in [("k-3f9a\n", "k-3f9a"), ("k-77b2", "k-77b2")] {
         let output = computer.set_key(input.as_bytes());
 
         assert_eq!(output.status.code(), Some(0));
         assert!(!text_of(&output).contains(key));
-        assert_eq!(computer.key(), key);
+        assert_eq!(ran_on(&computer).status, Some(0));
     }
+
+    assert_eq!(
+        keys_in(&server.seen()),
+        ["k-3f9a", "k-3f9a", "k-77b2", "k-77b2"]
+    );
 }
 
 #[test]
@@ -46,14 +82,20 @@ fn a_line_end_of_two_characters_is_left_out() {
 #[test]
 fn the_shortest_and_the_longest_key() {
     for key in ["!", &"~".repeat(4096)] {
-        assert_eq!(Computer::with_the_key(key).key(), key);
+        let server = TestServer::that_gives_w();
+        let agent = TestAgent::that_starts_a_session();
+        let computer = computer_of(&server, &agent);
+
+        assert_eq!(computer.set_key(key.as_bytes()).status.code(), Some(0));
+
+        assert_eq!(ran_on(&computer).status, Some(0));
+        assert_eq!(keys_in(&server.seen()), [key, key]);
         assert_eq!(Computer::with_the_key(&format!("{key}\r\n")).key(), key);
     }
 }
 
 #[test]
 fn an_input_that_is_no_key() {
-    let computer = Computer::with_the_key("k-3f9a");
     for input in [
         "",
         "\n",
@@ -64,11 +106,12 @@ fn an_input_that_is_no_key() {
         "k-77b2\n\n",
         "k-77b2\u{7f}",
     ] {
-        let output = computer.set_key(input.as_bytes());
+        assert_that_the_next_request_carries_the_key_before(|computer| {
+            let output = computer.set_key(input.as_bytes());
 
-        assert_eq!(output.status.code(), Some(1), "{input:?}");
-        assert!(text_of(&output).contains(WHAT_A_KEY_IS), "{input:?}");
-        assert_eq!(computer.key(), "k-3f9a", "{input:?}");
+            assert_eq!(output.status.code(), Some(1), "{input:?}");
+            assert!(text_of(&output).contains(WHAT_A_KEY_IS), "{input:?}");
+        });
     }
 }
 
@@ -83,42 +126,42 @@ fn a_key_with_a_mistake_in_it() {
 
 #[test]
 fn a_terminal() {
-    let computer = Computer::with_the_key("k-3f9a");
-    let terminal = openpty(None, None).unwrap();
-    let started = computer
-        .at_home(PROGRAM)
-        .args(["key", "set"])
-        .stdin(terminal.slave)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    assert_that_the_next_request_carries_the_key_before(|computer| {
+        let terminal = openpty(None, None).unwrap();
+        let started = computer
+            .at_home(PROGRAM)
+            .args(["key", "set"])
+            .stdin(terminal.slave)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
 
-    let output = output_before_the_longest_wait(started);
+        let output = output_before_the_longest_wait(started);
 
-    assert_eq!(output.status.code(), Some(1));
-    assert!(
-        String::from_utf8(output.stderr)
-            .unwrap()
-            .contains("| hivemind key set")
-    );
-    assert_eq!(computer.key(), "k-3f9a");
+        assert_eq!(output.status.code(), Some(1));
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("| hivemind key set")
+        );
+    });
 }
 
 #[test]
 fn a_key_as_an_argument() {
-    let computer = Computer::with_the_key("k-3f9a");
     for argument in ["k-77b2", "--k-77b2"] {
-        let output = computer
-            .at_home(PROGRAM)
-            .args(["key", "set", argument])
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
+        assert_that_the_next_request_carries_the_key_before(|computer| {
+            let output = computer
+                .at_home(PROGRAM)
+                .args(["key", "set", argument])
+                .stdin(Stdio::null())
+                .output()
+                .unwrap();
 
-        assert_eq!(output.status.code(), Some(2));
-        assert!(!text_of(&output).contains("k-77b2"));
-        assert_eq!(computer.key(), "k-3f9a");
+            assert_eq!(output.status.code(), Some(2));
+            assert!(!text_of(&output).contains("k-77b2"));
+        });
     }
 }
 

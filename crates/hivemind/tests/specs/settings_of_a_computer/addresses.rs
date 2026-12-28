@@ -1,9 +1,10 @@
 #![cfg(test)]
 
+use super::assert_refused_for;
 use crate::computer::Computer;
 
-fn computer_of(server: &str) -> Computer {
-    Computer::with_settings(&format!(r#"{{"server":"{server}","folder":"/srv"}}"#))
+fn settings_with(server: &str) -> String {
+    format!(r#"{{"server":"{server}","folder":"/","take":true}}"#)
 }
 
 #[test]
@@ -15,7 +16,8 @@ fn addresses_that_are_taken() {
         "http://127.0.0.1:4000",
         "http://[::1]:4000",
     ] {
-        assert_eq!(computer_of(server).settings().server.text(), server);
+        let computer = Computer::with_settings(&settings_with(server));
+        assert_eq!(computer.settings().server.text(), server);
     }
 }
 
@@ -34,12 +36,18 @@ fn addresses_that_are_not_taken() {
         "https://work.example:99999",
         "https://work.example:port",
     ] {
-        let computer = computer_of(server);
-        let refusal = computer.refusal_of_the_settings();
-        assert!(
-            refusal.contains(computer.settings_file().to_str().unwrap()),
-            "{server}: {refusal}"
-        );
-        assert!(refusal.contains("\"server\""), "{server}: {refusal}");
+        assert_refused_for("server", |_| settings_with(server));
+    }
+}
+
+#[test]
+fn a_server_that_answers_gets_no_request_at_an_address_that_is_not_taken() {
+    assert_refused_for("server", |address| {
+        settings_with(&address.replace("//", "//ada@"))
+    });
+    for end in ["/?a=1", "/#a"] {
+        assert_refused_for("server", |address| {
+            settings_with(&format!("{address}{end}"))
+        });
     }
 }

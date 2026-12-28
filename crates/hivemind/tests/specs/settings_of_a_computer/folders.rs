@@ -1,9 +1,23 @@
 #![cfg(test)]
 
 use std::fs;
+use std::path::Path;
 use std::thread;
 
+use crate::agent::TestAgent;
 use crate::computer::{Computer, PROGRAM, give, mode_of, output_with};
+use crate::runs::{computer_of, ran_on, ran_with, run_through_a_shell, settings_with};
+use crate::server::TestServer;
+use crate::work::W;
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort_unstable();
+    names
+}
 
 #[test]
 fn a_computer_without_the_folder() {
@@ -18,12 +32,51 @@ fn a_computer_without_the_folder() {
             ]),
             b"k-3f9a",
         );
-
         assert_eq!(output.status.code(), Some(0), "{umask}");
+        let server = TestServer::that_gives_w();
+        let agent = TestAgent::that_starts_a_session();
+        let settings = settings_with(
+            &server.address(),
+            &[agent.program().to_str().unwrap()],
+            agent.folder(),
+        );
+        fs::write(computer.settings_file(), settings).unwrap();
+
+        let ran = ran_with(&mut run_through_a_shell(
+            &computer,
+            &format!(r#"umask {umask}; exec "$0" "$@""#),
+        ));
+
+        assert_eq!(ran.status, Some(0), "{umask}: {}", ran.errors());
+        let works = computer.folder().join("works");
         assert_eq!(mode_of(&computer.folder()), 0o700, "{umask}");
-        assert_eq!(mode_of(&computer.key_file()), 0o600, "{umask}");
-        assert_eq!(computer.key(), "k-3f9a", "{umask}");
+        assert_eq!(mode_of(&works), 0o700, "{umask}");
+        assert_eq!(names_in(&works), [format!("{W}.json")], "{umask}");
+        assert_eq!(
+            names_in(&computer.folder()),
+            ["key", "lock", "settings.json", "works"],
+            "{umask}"
+        );
+        for file in [
+            computer.key_file(),
+            computer.folder().join("lock"),
+            computer.record_file(W),
+        ] {
+            assert_eq!(mode_of(&file), 0o600, "{umask}: {}", file.display());
+        }
     }
+}
+
+#[test]
+fn a_folder_that_the_person_opened_to_others_before_a_run() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
+    give(&computer.folder(), 0o755);
+
+    assert_eq!(ran_on(&computer).status, Some(0));
+
+    assert_eq!(mode_of(&computer.folder()), 0o700);
 }
 
 #[test]
