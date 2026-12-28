@@ -4,19 +4,14 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::computer::Computer;
+use crate::quick_watcher::seconds;
 use crate::server::{
-    ASKED_FOR_A_WORK, Reply, told_a_pull_request_of, told_as_completed, told_as_failed,
+    ASKED_FOR_A_WORK, Replies, Reply, told_a_pull_request_of, told_as_completed, told_as_failed,
 };
 use crate::session::{
     P, Session, answered_with, assert_kept_for_later, assert_taken, errors_of_a_refused,
 };
 use crate::work::{KEY, W};
-
-fn put_a_folder_where_the_record_is_written(computer: &Computer) -> PathBuf {
-    let folder = computer.record_file(W).with_extension("json.new");
-    fs::create_dir(&folder).unwrap();
-    folder
-}
 
 fn assert_told_after(break_it: impl Fn(&Computer) -> PathBuf, put_it_right: impl Fn(&Computer)) {
     let session = Session::with(vec![Reply::taken(), Reply::without_a_work()]);
@@ -39,7 +34,7 @@ fn assert_told_after(break_it: impl Fn(&Computer) -> PathBuf, put_it_right: impl
 #[test]
 fn the_record_cannot_be_written() {
     let session = Session::answered(&[204]);
-    let folder = put_a_folder_where_the_record_is_written(&session.computer);
+    let folder = session.computer.cannot_write_the_record_of(W);
 
     let errors = errors_of_a_refused(&session.ends_with("complete"));
 
@@ -138,7 +133,7 @@ fn the_answer_cannot_be_written_down() {
     assert_eq!(session.server.next_arrival(), pull_request);
     let command = session.starts(&["complete", W]);
     assert_eq!(session.server.next_arrival(), pull_request);
-    let folder = put_a_folder_where_the_record_is_written(&session.computer);
+    let folder = session.computer.cannot_write_the_record_of(W);
     fs::write(answers, "").unwrap();
 
     let ran = command.ended();
@@ -219,6 +214,23 @@ fn a_step_waits_while_the_taking_is_off() {
         .replace_in_the_settings(r#""take":false"#, r#""take":true"#);
     assert_eq!(session.takes_work().status, Some(0));
     assert_eq!(session.said(), [&step, &step, ASKED_FOR_A_WORK]);
+}
+
+#[test]
+fn a_step_waits_at_a_watcher_while_the_taking_is_off() {
+    let session = Session::that_lives_with(Replies {
+        to_heartbeats: Vec::new(),
+        to_others: answered_with(&[500, 204]),
+    });
+    session
+        .computer
+        .replace_in_the_settings(r#""take":true"#, r#""take":false"#);
+    let _watcher = session.is_watched();
+    assert_kept_for_later(&session.ends_with("complete"));
+    let step = told_as_completed(W);
+    session.server.arrivals_until(&step, seconds(10));
+
+    session.server.arrivals_until(&step, seconds(75));
 }
 
 #[test]

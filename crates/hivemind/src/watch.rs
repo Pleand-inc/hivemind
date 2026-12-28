@@ -1,22 +1,65 @@
-use std::thread;
 use std::time::Duration;
 
+pub use hivemind_rules::Act;
+use hivemind_rules::{act_beside_the_process, act_without_the_process};
+
+use crate::moment::Moment;
 use crate::process::Process;
 
-const TIME_BETWEEN_LOOKS: Duration = Duration::from_secs(10);
-const LOOKS_WITHOUT_THE_PROCESS_WHEN_IT_IS_GONE: u64 = 3;
+pub const TIME_BETWEEN_LOOKS: Duration = Duration::from_secs(10);
 
-pub fn until_it_is_gone(process: &Process) {
-    let mut looks_without_the_process = 0;
-    loop {
-        if process.is_there() {
-            looks_without_the_process = 0;
-        } else {
-            looks_without_the_process += 1;
+pub struct Clock<Now, Pause> {
+    pub now: Now,
+    pub pause: Pause,
+}
+
+pub struct Watch {
+    process: Process,
+    heartbeat_was_due: Moment,
+    looks_without_the_process: u64,
+    tries: u64,
+}
+
+impl Watch {
+    #[must_use]
+    pub const fn begun_at(moment: Moment, process: Process) -> Self {
+        Self {
+            process,
+            heartbeat_was_due: moment,
+            looks_without_the_process: 0,
+            tries: 0,
         }
-        if looks_without_the_process >= LOOKS_WITHOUT_THE_PROCESS_WHEN_IT_IS_GONE {
+    }
+
+    pub fn look(&mut self, find_the_one_that_replaced_it: impl FnOnce() -> Option<Process>) {
+        if self.tries > 0 {
             return;
         }
-        thread::sleep(TIME_BETWEEN_LOOKS);
+        if self.process.is_there() {
+            self.looks_without_the_process = 0;
+        } else if let Some(process) = find_the_one_that_replaced_it() {
+            self.process = process;
+            self.looks_without_the_process = 0;
+        } else {
+            self.looks_without_the_process += 1;
+        }
+    }
+
+    pub fn act_at(&mut self, now: Moment, has_to_tell: impl FnOnce() -> bool) -> Act {
+        let act = if self.looks_without_the_process == 0 {
+            let gone = now.gone_since(&self.heartbeat_was_due);
+            act_beside_the_process(
+                gone.on_the_steady_clock.as_secs(),
+                gone.by_the_day.as_secs(),
+            )
+        } else {
+            act_without_the_process(self.looks_without_the_process, has_to_tell(), self.tries)
+        };
+        match act {
+            Act::SendAHeartbeat => self.heartbeat_was_due = now,
+            Act::TellTheEnd => self.tries += 1,
+            Act::Wait | Act::End => {}
+        }
+        act
     }
 }

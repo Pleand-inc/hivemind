@@ -3,15 +3,18 @@ use std::fmt;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::thread;
 
 use hivemind::command_line::{self, Command};
 use hivemind::key;
+use hivemind::moment::Moment;
 use hivemind::open_files;
 use hivemind::own_folder::OwnFolder;
 use hivemind::record;
 use hivemind::show;
 use hivemind::take;
 use hivemind::tell;
+use hivemind::watch::Clock;
 use hivemind::watcher;
 
 enum Failure {
@@ -81,7 +84,13 @@ fn run(command: &Command) -> Result<(), Failure> {
     let own = own_folder()?;
     match command {
         Command::KeySet => key::set(&own, io::stdin().lock()).map_err(Failure::Key),
-        Command::SessionWatch(work) => watcher::watch(&own, work).map_err(Failure::Watch),
+        Command::SessionWatch(work) => {
+            let of_the_computer = Clock {
+                now: Moment::now,
+                pause: thread::sleep,
+            };
+            watcher::watch(own, work, &of_the_computer).map_err(Failure::Watch)
+        }
         Command::WorkComplete(work) => {
             say_what_was_told(tell::that_a_work_is_completed(&own, work))
         }

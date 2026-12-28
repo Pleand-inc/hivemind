@@ -1,10 +1,15 @@
 #![cfg(test)]
 
+use std::env;
+use std::fs::File;
+use std::thread;
 use std::time::Duration;
 
+use hivemind::start_of_a_watcher::{self, Failure};
 use tempfile::TempDir;
 
 use crate::agent::TestAgent;
+use crate::computer::Computer;
 use crate::processes::processes_with_the_file;
 use crate::runs::{computer_of, copy_of_hivemind_in, ran_with, run_of, run_on, start};
 use crate::server::{Reply, TestServer, told_a_session_of};
@@ -54,6 +59,45 @@ fn the_server_is_slow_to_take_the_start() {
     assert_ne!(watcher, run.process().to_string());
     assert_eq!(process.number.to_string(), agent.process_of_the_session());
     assert_eq!(run.ended().status, Some(0));
+}
+
+#[test]
+#[ignore = "a test starts it as a watcher"]
+fn a_watcher_that_takes_no_lock_and_opens_the_file_that_its_last_word_names() {
+    let _open_until_it_ends = File::create(env::args().next_back().unwrap()).unwrap();
+    thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn a_watcher_that_takes_no_lock_is_ended_and_not_counted_as_started() {
+    let computer = Computer::new();
+    let file = computer.home().join("opened");
+
+    let started = start_of_a_watcher::start(
+        &computer.own(),
+        W,
+        &[
+            "--ignored",
+            "watching_a_session::starts::a_watcher_that_takes_no_lock_and_opens",
+            "--skip",
+            file.to_str().unwrap(),
+        ],
+    );
+
+    assert!(matches!(started, Err(Failure::DidNotTakeTheLock)));
+    assert!(file.exists());
+    assert_eq!(processes_with_the_file(&file), [""; 0]);
+}
+
+#[test]
+fn a_watcher_that_ends_before_it_takes_its_lock_is_not_counted_as_started() {
+    let started = start_of_a_watcher::start(
+        &Computer::new().own(),
+        W,
+        &["--exact", "the name of no test"],
+    );
+
+    assert!(matches!(started, Err(Failure::Ended(_))));
 }
 
 #[test]

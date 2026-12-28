@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use hivemind::hold::{Hold, Moment};
+use hivemind::hold::Hold;
+use hivemind::moment::Moment;
 
 use crate::agent::TestAgent;
 use crate::runs::{computer_of, ran_on};

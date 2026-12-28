@@ -4,10 +4,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::agent;
-use crate::hold::{Hold, Moment};
+use crate::hold::Hold;
 use crate::identifier::Identifier;
 use crate::key;
 use crate::list_of_sessions::Session;
+use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
 use crate::record::{self, Record, State};
 use crate::requests::{self, Reason, Server, Work};
@@ -105,7 +106,7 @@ impl fmt::Display for UntakenStep {
         match self {
             Self::Waits(id, cause) => write!(
                 formatter,
-                "A step of the work {} waits, and the next run tells it. {cause}",
+                "A step of the work {} waits, and hivemind tells it later. {cause}",
                 id.text()
             ),
             Self::WorkOfAnotherComputer(id) => write!(

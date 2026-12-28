@@ -18,7 +18,7 @@ use crate::runs::{
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
 use crate::work::{KEY, W};
 
-const STEP_FOR_THE_NEXT_RUN: &str = "the next run tells it";
+const TOLD_LATER: &str = "hivemind tells it later";
 const NOT_OF_THIS_COMPUTER: &str =
     "does not count 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11 as a work of this computer";
 
@@ -123,7 +123,7 @@ fn a_watcher_that_was_not_started_is_told_beside_a_step_that_was_not_taken() {
     let ran = ran_on(&computer);
 
     assert_eq!(ran.status, Some(1));
-    for told in ["Nothing watches the session", STEP_FOR_THE_NEXT_RUN] {
+    for told in ["Nothing watches the session", TOLD_LATER] {
         assert_eq!(ran.errors().matches(told).count(), 1, "{told}");
     }
 }
@@ -161,7 +161,7 @@ fn the_server_did_not_take_the_step() {
 
     assert_eq!(ran.status, Some(1));
     assert_eq!(ran.output, line_of_w());
-    assert!(ran.errors().contains(STEP_FOR_THE_NEXT_RUN));
+    assert!(ran.errors().contains(TOLD_LATER));
     assert!(!ran.errors().contains(KEY));
 }
 
@@ -173,7 +173,7 @@ fn a_failed_start_whose_step_was_not_taken_is_told_with_both() {
 
     assert_eq!(ran.status, Some(1));
     assert_eq!(ran.output, "");
-    assert!(ran.errors().contains(STEP_FOR_THE_NEXT_RUN));
+    assert!(ran.errors().contains(TOLD_LATER));
     assert!(ran.errors().contains("agent-failed"));
 }
 
@@ -187,7 +187,7 @@ fn the_server_gave_the_work_to_another_computer() {
         assert_eq!(ran.status, Some(1), "{status}");
         assert_eq!(ran.output, line_of_w(), "{status}");
         assert!(ran.errors().contains(NOT_OF_THIS_COMPUTER), "{status}");
-        assert!(!ran.errors().contains(STEP_FOR_THE_NEXT_RUN), "{status}");
+        assert!(!ran.errors().contains(TOLD_LATER), "{status}");
     }
 }
 

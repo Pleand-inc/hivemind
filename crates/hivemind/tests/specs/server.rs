@@ -1,11 +1,12 @@
 #![cfg(test)]
 
 use std::io::{BufRead, BufReader, Read, Write};
+use std::iter;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::vec::IntoIter;
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
@@ -24,6 +25,7 @@ pub enum Then {
     OneByteEachSecond(Vec<u8>),
     After(Duration, Vec<u8>),
     OnceThereIs(PathBuf, Vec<u8>),
+    SayWhenTheClientCloses(Sender<Instant>),
 }
 
 #[derive(Clone)]
@@ -45,10 +47,22 @@ pub struct Seen {
     pub requests: Vec<Request>,
 }
 
+#[derive(Default)]
+pub struct Replies {
+    pub to_heartbeats: Vec<Reply>,
+    pub to_others: Vec<Reply>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Arrival {
+    pub at: Instant,
+    pub said: String,
+}
+
 pub struct TestServer {
     address: SocketAddr,
     thread: JoinHandle<Seen>,
-    arrivals: Receiver<String>,
+    arrivals: Receiver<Arrival>,
 }
 
 pub const ASKED_FOR_A_WORK: &str = r#"POST /holds {"kinds":["session"]}"#;
@@ -93,6 +107,18 @@ pub fn answer_with(headers: &str, status: u16, body: &str) -> Vec<u8> {
         body.len()
     )
     .into_bytes()
+}
+
+pub fn heartbeat_of(work: &str) -> String {
+    format!("POST /works/{work}/heartbeats {{}}")
+}
+
+pub fn told_the_end_of_the_session_of(work: &str) -> String {
+    told_of(work, r#"{"step":"session-ended"}"#)
+}
+
+fn read_until_the_client_closes(stream: &mut impl Read) {
+    while stream.read(&mut [0; 64]).is_ok_and(|count| count > 0) {}
 }
 
 impl Reply {
@@ -158,7 +184,11 @@ impl Reply {
         }
         match self.then {
             Then::Close => {}
-            Then::Wait => while stream.read(&mut [0; 64]).is_ok_and(|count| count > 0) {},
+            Then::Wait => read_until_the_client_closes(stream),
+            Then::SayWhenTheClientCloses(closed) => {
+                read_until_the_client_closes(stream);
+                closed.send(Instant::now()).unwrap();
+            }
             Then::OneByteEachSecond(bytes) => {
                 for byte in bytes {
                     if stream.write_all(&[byte]).is_err() || stream.flush().is_err() {
@@ -238,46 +268,70 @@ fn is_the_end(stream: &TcpStream) -> bool {
     stream.peek(&mut start).is_ok() && start == *END
 }
 
+fn listener_at(address: &str) -> TcpListener {
+    TcpListener::bind(address).unwrap()
+}
+
 struct Desk {
-    replies: IntoIter<Reply>,
-    arrived: Sender<String>,
+    to_heartbeats: IntoIter<Reply>,
+    to_others: IntoIter<Reply>,
+    arrived: Sender<Arrival>,
 }
 
 impl Desk {
-    fn request_answered_on(&mut self, mut stream: impl Read + Write) -> Option<Request> {
-        let request = Request::from(&mut stream)?;
-        self.arrived.send(request.said()).unwrap();
-        if let Some(reply) = self.replies.next() {
-            reply.send(&mut stream);
-        }
-        Some(request)
+    fn request_and_reply_on(&mut self, stream: &mut impl Read) -> Option<(Request, Reply)> {
+        let request = Request::from(stream)?;
+        let arrival = Arrival {
+            at: Instant::now(),
+            said: request.said(),
+        };
+        let reply = if arrival.is_a_heartbeat() {
+            self.to_heartbeats.next().unwrap_or_else(Reply::taken)
+        } else {
+            self.to_others.next().unwrap_or_else(Reply::closed)
+        };
+        self.arrived.send(arrival).unwrap();
+        Some((request, reply))
     }
 }
 
 fn serve(listener: &TcpListener, mut desk: Desk, tls: Option<&ServerConfig>) -> Seen {
     let mut seen = Seen::default();
-    loop {
-        let (stream, _) = listener.accept().unwrap();
-        if is_the_end(&stream) {
-            return seen;
-        }
-        seen.connections += 1;
-        seen.requests.extend(match tls {
-            None => desk.request_answered_on(stream),
-            Some(config) => {
-                let connection = ServerConnection::new(config.clone().into()).unwrap();
-                desk.request_answered_on(StreamOwned::new(connection, stream))
+    thread::scope(|scope| {
+        loop {
+            let (mut stream, _) = listener.accept().unwrap();
+            if is_the_end(&stream) {
+                return;
             }
-        });
+            seen.connections += 1;
+            if let Some(config) = tls {
+                let connection = ServerConnection::new(config.clone().into()).unwrap();
+                let mut stream = StreamOwned::new(connection, stream);
+                if let Some((request, reply)) = desk.request_and_reply_on(&mut stream) {
+                    seen.requests.push(request);
+                    scope.spawn(move || reply.send(&mut stream));
+                }
+            } else if let Some((request, reply)) = desk.request_and_reply_on(&mut stream) {
+                seen.requests.push(request);
+                scope.spawn(move || reply.send(&mut stream));
+            }
+        }
+    });
+    seen
+}
+
+impl Arrival {
+    pub fn is_a_heartbeat(&self) -> bool {
+        self.said.contains("/heartbeats")
     }
 }
 
 impl TestServer {
-    fn start(replies: Vec<Reply>, tls: Option<ServerConfig>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    fn start(listener: TcpListener, replies: Replies, tls: Option<ServerConfig>) -> Self {
         let (arrived, arrivals) = channel();
         let desk = Desk {
-            replies: replies.into_iter(),
+            to_heartbeats: replies.to_heartbeats.into_iter(),
+            to_others: replies.to_others.into_iter(),
             arrived,
         };
         Self {
@@ -288,15 +342,55 @@ impl TestServer {
     }
 
     pub fn next_arrival(&self) -> String {
-        self.arrivals.recv_timeout(LONGEST_WAIT).unwrap()
+        self.arrivals.recv_timeout(LONGEST_WAIT).unwrap().said
     }
 
     pub fn arrivals_since_the_last_look(&self) -> Vec<String> {
-        self.arrivals.try_iter().collect()
+        self.arrivals
+            .try_iter()
+            .map(|arrival| arrival.said)
+            .collect()
+    }
+
+    pub fn arrivals_within(&self, time: Duration) -> Vec<Arrival> {
+        let end = Instant::now() + time;
+        iter::from_fn(|| {
+            self.arrivals
+                .recv_timeout(end.saturating_duration_since(Instant::now()))
+                .ok()
+        })
+        .collect()
+    }
+
+    pub fn arrivals_until(&self, said: &str, longest: Duration) -> Vec<Arrival> {
+        let end = Instant::now() + longest;
+        let mut arrivals = Vec::new();
+        while arrivals
+            .last()
+            .is_none_or(|last: &Arrival| last.said != said)
+        {
+            let left = end.saturating_duration_since(Instant::now());
+            let Ok(arrival) = self.arrivals.recv_timeout(left) else {
+                panic!("{said} did not come within {longest:?}, but {arrivals:#?}");
+            };
+            arrivals.push(arrival);
+        }
+        arrivals
     }
 
     pub fn with(replies: Vec<Reply>) -> Self {
-        Self::start(replies, None)
+        Self::that_answers(Replies {
+            to_heartbeats: Vec::new(),
+            to_others: replies,
+        })
+    }
+
+    pub fn that_answers(replies: Replies) -> Self {
+        Self::start(listener_at("127.0.0.1:0"), replies, None)
+    }
+
+    pub fn at(address: &str) -> Self {
+        Self::start(listener_at(address), Replies::default(), None)
     }
 
     pub fn that_gives_w() -> Self {
@@ -304,7 +398,11 @@ impl TestServer {
     }
 
     pub fn over_tls(replies: Vec<Reply>, config: ServerConfig) -> Self {
-        Self::start(replies, Some(config))
+        let replies = Replies {
+            to_heartbeats: Vec::new(),
+            to_others: replies,
+        };
+        Self::start(listener_at("127.0.0.1:0"), replies, Some(config))
     }
 
     pub fn address(&self) -> String {

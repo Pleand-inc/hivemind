@@ -52,6 +52,10 @@ pub fn output_with(command: &mut Command, input: &[u8]) -> Output {
     started.wait_with_output().unwrap()
 }
 
+pub fn address_with(number: usize) -> String {
+    format!("https://code.example/ada/engine/pull/{number}")
+}
+
 fn record_after_the_start_of(work: &str, state: State) -> Record {
     Record {
         id: id_of(work),
@@ -125,18 +129,30 @@ impl Computer {
     }
 
     pub fn kept_pull_requests_of(&self, work: &str, count: usize) {
-        let mut steps = Steps::default();
-        for number in 1..=count {
-            let address = format!("https://code.example/ada/engine/pull/{number}");
-            steps.keep(&SessionStep::PullRequestOpened {
-                address: PullRequest::try_from(address).unwrap(),
-            });
-        }
-        let record = Record {
-            steps,
-            ..record_after_the_start_of(work, State::Started)
-        };
+        self.told_the_start_of(work, State::Started);
+        self.keeps_pull_requests_of(work, count);
+    }
+
+    pub fn keeps_pull_requests_of(&self, work: &str, count: usize) {
+        self.change_the_record_of(work, |record| {
+            for number in 1..=count {
+                record.steps.keep(&SessionStep::PullRequestOpened {
+                    address: PullRequest::try_from(address_with(number)).unwrap(),
+                });
+            }
+        });
+    }
+
+    pub fn change_the_record_of(&self, work: &str, change: impl FnOnce(&mut Record)) {
+        let mut record = self.record_of(work);
+        change(&mut record);
         record.write(&self.own()).unwrap();
+    }
+
+    pub fn cannot_write_the_record_of(&self, work: &str) -> PathBuf {
+        let folder = self.record_file(work).with_extension("json.new");
+        fs::create_dir(&folder).unwrap();
+        folder
     }
 
     pub fn shown(&self, word: impl AsRef<OsStr>) -> Output {

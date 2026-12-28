@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::PathBuf;
 use std::process::{self, Command, Stdio};
 use std::thread;
@@ -10,7 +11,8 @@ use tempfile::TempDir;
 
 use super::given::PUT_THERE_BY_MACOS;
 use crate::agent::{LIST_THE_SESSIONS, TestAgent};
-use crate::processes::{is_running, numbers_of_the_open_files_of, processes_with_the_file};
+use crate::computer::Computer;
+use crate::processes::{is_running, kill, numbers_of_the_open_files_of, processes_with_the_file};
 use crate::runs::{
     PATH, computer_of, copy_of_hivemind_in, ran_on, ran_with, run_of, run_on, start,
 };
@@ -214,24 +216,11 @@ fn variables_in(environment: &str) -> BTreeMap<&str, &str> {
         .collect()
 }
 
-#[test]
-fn what_the_program_of_the_list_gets_from_a_run() {
-    let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_starts_a_session();
-    agent.lists_with(&format!("{TELL_WHAT_IT_GETS}\n{LIST_THE_SESSIONS}"));
-    let computer = computer_of(&server, &agent);
-    computer.replace_in_the_settings(r#"/list"]"#, r#"/list","--all","a b"]"#);
-    let projects = TempDir::new().unwrap();
-
-    let run = start(
-        run_on(&computer)
-            .current_dir(projects.path())
-            .env("EMPTY", ""),
-    );
+fn assert_that_the_program_of_the_list_gets_no_more_than_the_agent(
+    agent: &TestAgent,
+    computer: &Computer,
+) {
     let open_files = numbers_of_the_open_files_of(&agent.process("process"));
-    let ran = run.ended();
-
-    assert_eq!(ran.status, Some(0));
     assert_eq!(open_files, [0, 1, 2]);
     assert_eq!(agent.told("arguments"), "--all\na b\n");
     assert_eq!(agent.told("folder"), "/\n");
@@ -250,6 +239,30 @@ fn what_the_program_of_the_list_gets_from_a_run() {
         assert!(!told.contains(KEY), "{told}");
         assert!(!told.contains("Move the button to the left"), "{told}");
     }
+}
+
+#[test]
+fn what_the_program_of_the_list_gets_from_a_run_and_from_a_watcher() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session();
+    agent.lists_with(&format!("{TELL_WHAT_IT_GETS}\n{LIST_THE_SESSIONS}"));
+    let computer = computer_of(&server, &agent);
+    computer.replace_in_the_settings(r#"/list"]"#, r#"/list","--all","a b"]"#);
+    let projects = TempDir::new().unwrap();
+
+    let run = start(
+        run_on(&computer)
+            .current_dir(projects.path())
+            .env("EMPTY", ""),
+    );
+    assert_that_the_program_of_the_list_gets_no_more_than_the_agent(&agent, &computer);
+    assert_eq!(run.ended().status, Some(0));
+
+    for told in ["process", "arguments", "folder", "environment", "input"] {
+        fs::remove_file(agent.folder().join(told)).unwrap();
+    }
+    kill(&agent.process_of_the_session());
+    assert_that_the_program_of_the_list_gets_no_more_than_the_agent(&agent, &computer);
 }
 
 #[test]

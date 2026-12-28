@@ -1,31 +1,24 @@
 #![cfg(test)]
 
 use std::fs;
-use std::os::unix::process::CommandExt;
 use std::time::Duration;
 
 use hivemind::record::State;
 use hivemind::requests::Reason;
 
-use crate::processes::{is_running, kill, wait_until};
-use crate::runs::{ran_with, start, watcher_on};
-use crate::server::Reply;
+use crate::quick_watcher::{assert_that_from_one_heartbeat_to_the_next_go, heartbeats_in, seconds};
+use crate::runs::{ran_with, watcher_on};
+use crate::server::{Replies, heartbeat_of};
 use crate::session::Session;
 use crate::work::{ANOTHER_WORK, THIRD_WORK, W};
 
 const OF_AN_EARLIER_PROGRAM: &str = "2f1d7a34-8a0e-4d0c-9a4b-6a4f0f8b1c22";
 const RECORD_OF_AN_EARLIER_PROGRAM: &str = r#"{"id":"2f1d7a34-8a0e-4d0c-9a4b-6a4f0f8b1c22","asks":"Move the button","state":"started","told":true}"#;
 
-fn that_took_w() -> Session {
-    let session = Session::not_started_yet_with(vec![Reply::with_w(), Reply::taken()]);
-    assert_eq!(session.takes_work().status, Some(0));
-    session
-}
-
 #[test]
 fn two_watchers() {
-    let session = that_took_w();
-    let watcher = session.computer.watcher_of(W);
+    let session = Session::that_lives_with(Replies::default());
+    let mut watcher = session.is_watched();
 
     let second = ran_with(&mut watcher_on(&session.computer, W));
 
@@ -36,23 +29,20 @@ fn two_watchers() {
         second.lasted
     );
     assert!(second.errors().contains("is watched already"));
-    assert_eq!(session.computer.watcher_of(W), watcher);
+    let arrivals = session.server.arrivals_within(seconds(210));
+    assert_eq!(heartbeats_in(&arrivals).len(), 3, "{arrivals:#?}");
+    assert_that_from_one_heartbeat_to_the_next_go(&(seconds(60)..seconds(75)), &arrivals);
+    assert!(watcher.still_runs());
 }
 
 #[test]
 fn a_watcher_after_one_that_was_killed() {
-    let session = that_took_w();
-    let killed = session.computer.watcher_of(W);
-    kill(&killed);
-    wait_until("the end of the watcher", || !is_running(&killed));
+    let session = Session::that_lives_with(Replies::default());
+    session.is_watched().killed();
 
-    let watcher = start(watcher_on(&session.computer, W).process_group(0));
+    let _watcher = session.is_watched();
 
-    let process = watcher.process().to_string();
-    wait_until("the lock", || {
-        session.computer.watchers_of(W) == [process.as_str()]
-    });
-    watcher.killed();
+    session.server.arrivals_until(&heartbeat_of(W), seconds(75));
 }
 
 #[test]

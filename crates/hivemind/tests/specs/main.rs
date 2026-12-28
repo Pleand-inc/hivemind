@@ -3,6 +3,7 @@
 mod agent;
 mod computer;
 mod processes;
+mod quick_watcher;
 mod requests_to_the_server;
 mod runs;
 mod server;

@@ -54,6 +54,15 @@ impl Steps {
         self.0.last()?.step.end()
     }
 
+    #[must_use]
+    pub fn hold_an_end_of_the_session(&self) -> bool {
+        self.end().is_some()
+            || self
+                .0
+                .iter()
+                .any(|kept| kept.step == SessionStep::SessionEnded)
+    }
+
     pub fn keep(&mut self, step: &SessionStep) -> Keeping {
         if let Some(kept) = self.0.iter().find(|kept| kept.step == *step) {
             return if kept.told {

@@ -11,7 +11,7 @@ use crate::settings;
 use crate::steps::Keeping;
 use crate::waiting_steps;
 
-const WHO_TELLS_IT: &str = "The next command for this work or the next run of hivemind work take tells it, and this command need not be run again.";
+const WHO_TELLS_IT: &str = "hivemind tells it later, and this command need not be run again.";
 
 #[derive(Debug)]
 pub enum Unsent {
@@ -108,7 +108,7 @@ impl fmt::Display for Notice {
     }
 }
 
-fn server_of_this_computer(own: &OwnFolder) -> Result<Server, Unsent> {
+pub fn server_of_this_computer(own: &OwnFolder) -> Result<Server, Unsent> {
     let settings = settings::of_this_computer(own).map_err(Unsent::Settings)?;
     let key = key::of_this_computer(own).map_err(Unsent::Key)?;
     Ok(Server::at(settings.server, key))

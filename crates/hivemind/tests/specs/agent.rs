@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use hivemind::process::Process;
 use tempfile::TempDir;
 
 use crate::computer::output_with;
@@ -51,7 +52,7 @@ pub fn copy_a_program(from: &Path, to: &Path) {
 }
 
 impl TestAgent {
-    fn write(&self, program: &Path, script: &str) {
+    pub fn write(&self, program: &Path, script: &str) {
         write_a_program(
             program,
             &format!(
@@ -85,11 +86,22 @@ impl TestAgent {
 
     pub fn lists(&self, id: &str, process: u32) {
         let sessions = fs::read_to_string(self.file_of_the_sessions()).unwrap();
-        fs::write(
-            self.file_of_the_sessions(),
-            format!("{sessions}{id} {process}\n"),
-        )
-        .unwrap();
+        let longer = self.folder().join("sessions.new");
+        fs::write(&longer, format!("{sessions}{id} {process}\n")).unwrap();
+        fs::rename(longer, self.file_of_the_sessions()).unwrap();
+    }
+
+    pub fn leaves_a_session(&self) -> Process {
+        let started = Command::new("/bin/sh")
+            .args([
+                "-c",
+                "sleep 300 < /dev/null > /dev/null 2>&1 & printf '%s' $!",
+            ])
+            .output()
+            .unwrap();
+        let number = String::from_utf8(started.stdout).unwrap().parse().unwrap();
+        self.lists("7c5dcf5d", number);
+        Process::with_the_number(number).unwrap()
     }
 
     pub fn processes_of_the_sessions(&self) -> Vec<String> {
