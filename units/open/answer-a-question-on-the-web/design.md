@@ -36,6 +36,8 @@ Tried on 2026-12-29 with Claude Code 2.1.358 on macOS 27.2.1, with a hook that w
 | `ExitPlanMode`, and the hook printed `allow` | Nothing: the question stayed at the terminal |
 | `--settings` was given twice | The last one counted, and the first was dropped without a word |
 
+Tried again on the same day with the program itself, in five sessions and with a server of the trial on the same computer: an allow and a deny of the web, a yes and a no at the terminal, a yes there with a no on the web while the command ran, `answers` turned off, a session that was stopped at a question, and one whose process was killed there. Each did what this table and the specs say, but for one thing: the new process of the killed session asked for another call, and not the same one again.
+
 The documentation ([hooks](https://code.claude.com/docs/en/hooks), read on 2026-12-29) says that a hook which ends with 2 decides nothing at this event, that an `allow` for `AskUserQuestion` and `ExitPlanMode` needs a changed input, that a rule which denies a call holds against a hook, and that no hook runs for the question about the network of a command in a sandbox.
 
 ## Decisions
@@ -99,6 +101,8 @@ Rejected:
 
 An end that is not taken holds the others back until the next heartbeat, so that a slow server does not delay the heartbeats. The one that was tried the longest ago goes first, so that none holds the others back for good.
 
+The watcher keeps in its memory which ends the server answered, beside what it writes into the files. Reason: it looks every second, and with a file that cannot be written it would send the same end each time. Cost: a watcher that is started later knows the files alone, and tells such an end once more. The server takes an end that arrives twice.
+
 Cost: an answer shows as handed over up to about 3 seconds after the hook ended, and 10 seconds later than that when the watcher waits for another answer. The watcher wakes every second and reads one folder. When the watcher was killed after the session had told the end of its work, no run starts another one, and the ends are missing. To start one for them would change when a session is watched, for a case that takes a signal 9 and that the missing heartbeats show all the same.
 
 ### An end says what was handed over
@@ -128,7 +132,9 @@ Nothing in the events says which of two equal calls ran. So the calls that ran a
 
 Reason: which of the two runs makes no difference to anybody, since their inputs are the same. What counts is that a question which still stands at the terminal is not taken from the web. One that ended and still shows costs an answer that changes nothing.
 
-`tool_use_id` is written down beside a call that ran, so that no call counts twice.
+`tool_use_id` is written down beside a call that ran, so that a call which is told twice counts once. A call without it counts under an identifier that is made at random, so that its question ends all the same. Told twice, such a call counts twice, and can end an equal question that still waits.
+
+The files of the equal questions for which one call counts are written one after the other, and the first that cannot be written ends the writing. The count then stands in some of them and not in the others. No reason was recorded for this and against a way that writes all or none. Cost: when it was the last call, the questions whose file was not written stay open on the web until the web answers them, another equal call ran, or the session ends. When a hook could not take the call that goes with its answer out of the other files, the next call can end, with three equal questions or more, one that still waits. No test shows either, and the model writes all the files at once.
 
 Rejected:
 
@@ -174,6 +180,7 @@ Reason: a file would have to be protected, removed and explained. What the hook 
 - Who writes a file changes what stands in it at that moment. The watcher that writes `told` as it read the file before its request would take away a call that counted meanwhile, and the end `deny` of a call that ran would stay.
 - `hivemind question settle` alone decides whether questions end by a call. The hook that writes `allowed` or `denied` takes the call that goes with it out of the other files in the same turn of the lock.
 - A call ran at the moment at which its `hivemind question settle` started. A question whose `asked` is later is none that it counts for.
+- `hivemind question settle` waits at most 5 seconds for that lock, and then ends with 0 without counting. That is within the 10 seconds after which Claude Code ends it; why it is 5 was not recorded. Cost: the session goes on up to 5 seconds later, and the question of that call stays open on the web, as when the file cannot be written.
 
 The folder goes when the watcher ends because the session is gone. When the watcher was killed and the session had told the end of its work, no run starts another one, and the folder stays. It holds no text.
 
@@ -243,7 +250,7 @@ A fifth model, `models/questioning.qnt`: one session that can be killed, replace
 
 Reason for a model: four processes and Claude Code change what is known of one question, and each can stop between any two steps. The scenarios show single orders of them.
 
-What it leaves out: the times, the text of a question, more than two questions, the end of the work, the five tries of the watcher, a second server, equal calls for which nobody was asked, and a hook that ended before it wrote its file or between its writing and its end. That the watcher does not end before the hook of a process that is gone is taken as given. It rests on the times: the hook sees it within 3 seconds, and the watcher ends at its third look.
+What it leaves out: the times, the text of a question, more than two questions, the end of the work, the five tries of the watcher, a second server, equal calls for which nobody was asked, a call that was counted in the files of some equal questions and not of the others, a `hivemind question settle` that did not get the lock, and a hook that ended before it wrote its file or between its writing and its end. That the watcher does not end before the hook of a process that is gone is taken as given. It rests on the times: the hook sees it within 3 seconds, and the watcher ends at its third look.
 
 ## What the proof is to show
 
@@ -276,7 +283,7 @@ What the proof leaves out: the reading of the answer into the number, and that n
 - The hooks rest on what Claude Code 2.1.358 does. When a later version ends the hook after a yes at the terminal, the lock is free and the end is told as well. When it drops `prompt_id` from one of the two events, a yes at the terminal is not noticed, and the question stays open on the web until the session ends.
 - A call can run with another input than the one that was asked, such as one that a hook of the person changed. It is then not equal to its question, which shows as open until the session ends. Whether Claude Code gives `PostToolUse` the changed input was not tried.
 - A person can have a hook of their own that answers questions. It decides first, and the question shows on the web until the call ended. When that call ended before `hivemind question ask` wrote its file, the question shows until the session ends.
-- Each call of a tool starts `hivemind` once. How long that holds a session back was not measured, since nothing is built.
+- Each call of a tool starts `hivemind` once. For a call that nobody was asked for that took 8 milliseconds in the middle of 50 runs of a release build on a Mac, and 333 the slowest. On Linux it was not measured.
 
 ## Not verified
 
