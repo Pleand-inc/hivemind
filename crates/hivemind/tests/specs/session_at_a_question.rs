@@ -2,7 +2,7 @@
 
 use std::process::Command;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hivemind::kept_questions::QuestionsOfAWork;
 use tempfile::TempDir;
@@ -128,12 +128,14 @@ impl SessionAtAQuestion {
     }
 
     pub fn next_telling(&self) -> String {
-        loop {
+        let since = Instant::now();
+        while since.elapsed() < LONGEST_WAIT {
             let arrival = self.session.server.next();
             if arrival.tells_a_question() {
                 return arrival.said;
             }
         }
+        panic!("No question was told within {LONGEST_WAIT:?}");
     }
 
     pub fn told_question(&self) -> String {
