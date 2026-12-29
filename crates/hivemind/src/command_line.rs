@@ -29,7 +29,7 @@ pub enum Command {
     WorkFail(OsString),
     WorkLink { work: OsString, address: OsString },
     WorkList,
-    WorkOnTheRecord(Order),
+    WorkOnTheRecord(Box<Order>),
     WorkShow(OsString),
     WorkTake,
 }
@@ -148,10 +148,16 @@ fn commands() -> clap::Command {
         )
 }
 
+fn on_the_record(act: Act, words: &ArgMatches) -> Option<Command> {
+    order_in(act, words)
+        .map(Box::new)
+        .map(Command::WorkOnTheRecord)
+}
+
 fn completion_in(words: &ArgMatches) -> Option<Command> {
     order_in(Act::Complete, words).map(|order| {
         if NameOfAWork::of(&order.word).is_ok() {
-            Command::WorkOnTheRecord(order)
+            Command::WorkOnTheRecord(Box::new(order))
         } else {
             Command::WorkComplete(order.word.into())
         }
@@ -188,7 +194,7 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
             .map(Command::SessionAccompany),
         ("session", "list") => Some(Command::SessionList),
         ("session", "watch") => given(IDENTIFIER).map(Command::SessionWatch),
-        ("work", "claim") => order_in(Act::Claim, words).map(Command::WorkOnTheRecord),
+        ("work", "claim") => on_the_record(Act::Claim, words),
         ("work", "complete") => completion_in(words),
         ("work", "fail") => given(IDENTIFIER).map(Command::WorkFail),
         ("work", "link") => Some(Command::WorkLink {
@@ -196,12 +202,15 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
             address: given(ADDRESS)?,
         }),
         ("work", "list") => Some(Command::WorkList),
-        ("work", "note") => order_in(Act::Note, words).map(Command::WorkOnTheRecord),
-        ("work", "open") => order_in(Act::Open, words).map(Command::WorkOnTheRecord),
-        ("work", "release") => order_in(Act::Release, words).map(Command::WorkOnTheRecord),
+        ("work", "note") => on_the_record(Act::Note, words),
+        ("work", "open") => on_the_record(Act::Open, words),
+        ("work", "release") => on_the_record(Act::Release, words),
+        ("work", "request") => on_the_record(Act::Request, words),
         ("work", "show") => given(IDENTIFIER).map(Command::WorkShow),
-        ("work", "start") => order_in(Act::Start, words).map(Command::WorkOnTheRecord),
+        ("work", "start") => on_the_record(Act::Start, words),
         ("work", "take") => Some(Command::WorkTake),
+        ("work", "tick") => on_the_record(Act::Tick, words),
+        ("work", "untick") => on_the_record(Act::Untick, words),
         _ => None,
     }
 }

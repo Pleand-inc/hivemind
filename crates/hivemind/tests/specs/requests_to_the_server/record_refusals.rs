@@ -1,13 +1,13 @@
 #![cfg(test)]
 
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NOTE, OPEN, RELEASE, START,
-    SessionOnTheRecord, counted_after, line_of_a_refusal, refused_with,
+    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NOTE, OPEN, RELEASE, REQUEST, START,
+    SessionOnTheRecord, TICK, UNTICK, counted_after, line_of_a_refusal, refused_with,
 };
 
 const HOLDER: &str = r#","holder":{"session":"0a1b2c3d"}"#;
-const ON_A_WORK_THAT_IS_THERE: [Act; 4] = [CLAIM, NOTE, RELEASE, COMPLETE];
-const OF_THE_HOLDER: [Act; 3] = [NOTE, RELEASE, COMPLETE];
+const ON_A_WORK_THAT_IS_THERE: [Act; 7] = [CLAIM, REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE];
+const OF_THE_HOLDER: [Act; 6] = [REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE];
 
 fn assert_refused(act: Act, word: &str, beside: &str) {
     assert_eq!(
@@ -26,6 +26,8 @@ fn each_word() {
         ("not-held", &OF_THE_HOLDER, &[""]),
         ("done", &ON_A_WORK_THAT_IS_THERE, &[""]),
         ("missing", &ON_A_WORK_THAT_IS_THERE, &[""]),
+        ("bad-request", &[START, OPEN, REQUEST], &[""]),
+        ("no-part", &[TICK, UNTICK], &[""]),
         ("branch-taken", &[NOTE], &[r#","work":"move-the-door""#]),
         ("handed-over", &[RELEASE, COMPLETE], &[""]),
         ("unknown-organisation", &EACH_THAT_WRITES, &[""]),

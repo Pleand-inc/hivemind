@@ -240,6 +240,7 @@ fn another_form() {
         r#"{"yours":[{"what":"a"}],"others":[],"free":[]}"#,
         r#"{"yours":[],"others":[],"free":[{"name":"  next: Buy oil"}]}"#,
         r#"{"yours":[],"others":[{"name":"paint-the-door"}],"free":[]}"#,
+        r#"{"yours":[{"name":"paint-the-door","request":"a","parts":[{"text":"b"}]}],"others":[],"free":[]}"#,
         &list_with_bytes(LARGEST_ANSWER + 1),
     ] {
         assert_no_list(&listed(answer));

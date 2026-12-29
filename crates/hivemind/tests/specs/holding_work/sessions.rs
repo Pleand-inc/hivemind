@@ -11,7 +11,7 @@ use crate::computer::Computer;
 use crate::runs::{computer_of, ran_on, ran_with};
 use crate::server::{Reply, TestServer};
 use crate::session_on_the_record::{
-    CLAIM, EACH_THAT_WRITES, EMPTY_LIST, S, SessionOnTheRecord, VARIABLE_OF_THE_SESSION,
+    CLAIM, COMMANDS, EACH_THAT_WRITES, EMPTY_LIST, S, SessionOnTheRecord, VARIABLE_OF_THE_SESSION,
     assert_done, assert_holds_each, command_in_no_session, command_in_the_session, done_each,
     line_of_a_failure, words_of_each_command,
 };
@@ -55,7 +55,7 @@ fn the_session_of_a_person() {
 
     let said = session.said();
 
-    assert_eq!(said.len(), 7);
+    assert_eq!(said.len(), COMMANDS);
     for said in said {
         assert!(said.contains(S), "{said}");
     }
@@ -121,7 +121,7 @@ fn the_session_of_a_work() {
         .iter()
         .filter(|said| said.contains("paint-the-door") || said.starts_with("GET /works?"))
         .collect();
-    assert_eq!(told.len(), 7, "{said:#?}");
+    assert_eq!(told.len(), COMMANDS, "{said:#?}");
     for told in told {
         assert!(told.contains(W), "{told}");
         assert!(!told.contains(PRINTED), "{told}");

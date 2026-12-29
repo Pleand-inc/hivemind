@@ -16,43 +16,77 @@ pub const VARIABLE_OF_THE_SESSION: &str = "CLAUDE_CODE_SESSION_ID";
 const NOT_KNOWN: &str = "It is not known whether the record was written";
 const WROTE_NOTHING: &str = "This command wrote nothing";
 
+const LEFT_IS_NOT_DONE_AND_RIGHT_IS: &str =
+    r#","request":"Move it","parts":[{"text":"Left","done":false},{"text":"Right","done":true}]"#;
+
 pub const START: Act = Act {
     word: "start",
     values: &["--what", "Move the button to the left"],
     state: "held",
     session: Some(S),
+    request: "",
 };
 pub const OPEN: Act = Act {
     word: "open",
     values: &["--what", "Move the button to the left"],
     state: "open",
     session: None,
+    request: "",
 };
 pub const CLAIM: Act = Act {
     word: "claim",
     values: &[],
     state: "held",
     session: Some(S),
+    request: "",
+};
+pub const REQUEST: Act = Act {
+    word: "request",
+    values: &["--request", "Move it", "--part", "Left", "--part", "Right"],
+    state: "held",
+    session: Some(S),
+    request: LEFT_IS_NOT_DONE_AND_RIGHT_IS,
+};
+pub const TICK: Act = Act {
+    word: "tick",
+    values: &["2"],
+    state: "held",
+    session: Some(S),
+    request: LEFT_IS_NOT_DONE_AND_RIGHT_IS,
+};
+pub const UNTICK: Act = Act {
+    word: "untick",
+    values: &["1"],
+    state: "held",
+    session: Some(S),
+    request: LEFT_IS_NOT_DONE_AND_RIGHT_IS,
 };
 pub const NOTE: Act = Act {
     word: "note",
     values: &["--progress", "Half of it"],
     state: "held",
     session: Some(S),
+    request: "",
 };
 pub const RELEASE: Act = Act {
     word: "release",
     values: &[],
     state: "open",
     session: None,
+    request: "",
 };
 pub const COMPLETE: Act = Act {
     word: "complete",
     values: &[],
     state: "done",
     session: Some(S),
+    request: "",
 };
-pub const EACH_THAT_WRITES: [Act; 6] = [START, OPEN, CLAIM, NOTE, RELEASE, COMPLETE];
+pub const ON_A_REQUEST: [Act; 3] = [REQUEST, TICK, UNTICK];
+pub const EACH_THAT_WRITES: [Act; 9] = [
+    START, OPEN, CLAIM, REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE,
+];
+pub const COMMANDS: usize = EACH_THAT_WRITES.len() + 1;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Act {
@@ -60,6 +94,7 @@ pub struct Act {
     pub values: &'static [&'static str],
     pub state: &'static str,
     pub session: Option<&'static str>,
+    pub request: &'static str,
 }
 
 pub struct SessionOnTheRecord {
@@ -107,10 +142,15 @@ impl Act {
 
     pub fn work_with(self, beside: &str) -> String {
         format!(
-            r#""name":"{NAME}","state":"{}","session":{}{beside}"#,
+            r#""name":"{NAME}","state":"{}","session":{}{}{beside}"#,
             self.state,
-            session_in_json(self.session)
+            session_in_json(self.session),
+            self.request
         )
+    }
+
+    pub fn done_with_the_request(self, request: &'static str) -> Reply {
+        Self { request, ..self }.done()
     }
 
     pub fn answer_with(self, beside: &str) -> String {
@@ -281,6 +321,10 @@ pub fn counted_with(reply: Reply, words: &[String]) -> Counted {
     let seen = session.seen();
     assert_eq!(seen.connections, 1, "{}", ran.errors());
     counted(&ran)
+}
+
+pub fn body_with(values: &str) -> String {
+    format!(r#"{{"session":"{S}",{values}}}"#)
 }
 
 pub fn listed(answer: &str) -> Ran {

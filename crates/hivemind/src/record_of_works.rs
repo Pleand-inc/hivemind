@@ -25,7 +25,7 @@ impl fmt::Display for Failure {
             }
             Self::Request(cause) => cause.fmt(formatter),
             Self::OfAnotherCommand => formatter.write_str(
-                "The server answered with a work, but its name, its state, its session or its organisation is not the one that this command leads to.",
+                "The server answered with a work, but its name, its state, its session, its organisation, its request or a part of the request is not the one that this command leads to.",
             ),
         }
     }
@@ -36,6 +36,9 @@ pub enum Act {
     Start,
     Open,
     Claim,
+    Request,
+    Tick,
+    Untick,
     Note,
     Release,
     Complete,
@@ -63,6 +66,12 @@ pub struct NotedBranch {
 pub struct Given {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub what: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<String>,
+    #[serde(rename = "part", skip_serializing_if = "Option::is_none")]
+    pub number_of_a_part: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -103,10 +112,22 @@ pub struct Branch {
 
 #[derive(Debug, Deserialize)]
 #[serde(expecting = "an object")]
+pub struct Part {
+    pub text: String,
+    pub done: bool,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
 pub struct Work {
     pub name: NameInTheRecord,
     #[serde(default, rename = "organisation")]
     pub place: Place,
+    pub request: Option<String>,
+    #[serde(default)]
+    pub parts: Vec<Part>,
     pub what: Option<String>,
     pub progress: Option<String>,
     pub waits: Option<String>,
@@ -156,6 +177,8 @@ pub enum Refusal {
     HeldByNoSession,
     Done,
     Missing,
+    RequestNotTaken,
+    NoSuchPart,
     BranchOfAnotherWork(Option<String>),
     HandedOver,
     UnknownOrganisation,
@@ -236,6 +259,25 @@ impl Place {
     }
 }
 
+impl Given {
+    fn has_its_request_in(&self, work: &Work) -> bool {
+        let texts = work.parts.iter().map(|part| &part.text);
+        (self.request.is_none() || self.request == work.request)
+            && (self.parts.is_empty() || self.parts.iter().eq(texts))
+    }
+}
+
+impl Work {
+    pub fn numbered_parts(&self) -> impl Iterator<Item = (u32, &Part)> {
+        (1..).zip(&self.parts)
+    }
+
+    fn has_a_part_that_is(&self, done: bool, number: Option<u32>) -> bool {
+        self.numbered_parts()
+            .any(|(place, part)| Some(place) == number && part.done == done)
+    }
+}
+
 impl Act {
     #[must_use]
     pub const fn word(self) -> &'static str {
@@ -243,6 +285,9 @@ impl Act {
             Self::Start => "start",
             Self::Open => "open",
             Self::Claim => "claim",
+            Self::Request => "request",
+            Self::Tick => "tick",
+            Self::Untick => "untick",
             Self::Note => "note",
             Self::Release => "release",
             Self::Complete => "complete",
@@ -251,7 +296,9 @@ impl Act {
 
     const fn state_after_it(self) -> &'static str {
         match self {
-            Self::Start | Self::Claim | Self::Note => "held",
+            Self::Start | Self::Claim | Self::Request | Self::Tick | Self::Untick | Self::Note => {
+                "held"
+            }
             Self::Open | Self::Release => "open",
             Self::Complete => "done",
         }
@@ -259,7 +306,13 @@ impl Act {
 
     const fn leaves_the_session_on_the_work(self) -> bool {
         match self {
-            Self::Start | Self::Claim | Self::Note | Self::Complete => true,
+            Self::Start
+            | Self::Claim
+            | Self::Request
+            | Self::Tick
+            | Self::Untick
+            | Self::Note
+            | Self::Complete => true,
             Self::Open | Self::Release => false,
         }
     }
@@ -277,6 +330,8 @@ impl AnswerWithARefusal {
             "not-held" => Some(Refusal::HeldByNoSession),
             "done" => Some(Refusal::Done),
             "missing" => Some(Refusal::Missing),
+            "bad-request" => Some(Refusal::RequestNotTaken),
+            "no-part" => Some(Refusal::NoSuchPart),
             "branch-taken" => Some(Refusal::BranchOfAnotherWork(self.work.read())),
             "handed-over" => Some(Refusal::HandedOver),
             "unknown-organisation" => Some(Refusal::UnknownOrganisation),
@@ -295,6 +350,15 @@ impl AnswerWithARefusal {
 }
 
 impl Command {
+    fn has_written_into(&self, work: &Work) -> bool {
+        match self.act {
+            Act::Request => self.given.has_its_request_in(work),
+            Act::Tick => work.has_a_part_that_is(true, self.given.number_of_a_part),
+            Act::Untick => work.has_a_part_that_is(false, self.given.number_of_a_part),
+            Act::Start | Act::Open | Act::Claim | Act::Note | Act::Release | Act::Complete => true,
+        }
+    }
+
     fn is_done_in(&self, answered: &WorkAfterACommand) -> bool {
         let session = self
             .act
@@ -304,6 +368,7 @@ impl Command {
             && answered.state == self.act.state_after_it()
             && answered.session.as_deref() == session
             && self.given.place.is_answered_with(&answered.work.place)
+            && self.has_written_into(&answered.work)
     }
 
     fn read(&self, answer: &WholeAnswer) -> Result<Answer, Failure> {

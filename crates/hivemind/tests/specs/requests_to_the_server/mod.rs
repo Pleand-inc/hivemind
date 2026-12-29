@@ -16,6 +16,7 @@ mod record_answers;
 mod record_commands;
 mod record_lists;
 mod record_refusals;
+mod record_requests;
 mod record_rules;
 pub mod redirects;
 mod retry_after;

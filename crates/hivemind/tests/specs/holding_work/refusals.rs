@@ -3,8 +3,8 @@
 use hivemind::process::Process;
 
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, RELEASE, START, SessionOnTheRecord,
-    assert_holds_each, line_of_a_refusal, refused_with,
+    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, ON_A_REQUEST, OPEN, RELEASE, REQUEST, START,
+    SessionOnTheRecord, TICK, UNTICK, assert_holds_each, line_of_a_refusal, refused_with,
 };
 use crate::work::W;
 
@@ -100,6 +100,50 @@ fn a_refusal_without_its_holder() {
         let line = line_after(act, word, "");
 
         assert!(line.ends_with(whole), "{line}");
+    }
+}
+
+#[test]
+fn a_request_and_a_number_that_the_record_does_not_take() {
+    for act in [START, OPEN, REQUEST] {
+        assert_holds_each(
+            &line_after(act, "bad-request", ""),
+            &[
+                "The record does not take this request: the request or a part is white space alone, one part stands twice, or the work would have parts without a request.",
+            ],
+        );
+    }
+    for act in [TICK, UNTICK] {
+        let seventh = Act {
+            values: &["7"],
+            ..act
+        };
+
+        assert_holds_each(
+            &line_after(seventh, "no-part", ""),
+            &[
+                "The work has no part with the number 7.",
+                "`hivemind work list` shows the parts with their numbers",
+            ],
+        );
+    }
+}
+
+#[test]
+fn the_commands_on_a_request_at_a_work_that_the_session_does_not_hold() {
+    for act in ON_A_REQUEST {
+        for (word, beside, parts) in [
+            (
+                "not-holder",
+                r#","holder":{"session":"0a1b2c3d"}"#,
+                &[HELD_BY_ANOTHER, NOT_HELD_BY_THIS_ONE, "0a1b2c3d"][..],
+            ),
+            ("not-held", "", &["No session holds the work"]),
+            ("done", "", &["The work is done"]),
+            ("missing", "", &["No work of this name was found"]),
+        ] {
+            assert_holds_each(&line_after(act, word, beside), parts);
+        }
     }
 }
 

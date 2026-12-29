@@ -111,6 +111,14 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
         Refusal::Missing => format!(
             "No work of this name was found. `hivemind work start` begins one. `hivemind work list` shows of which organisation a work is, and {NO_ORGANISATION_OR_ONE} names it."
         ),
+        Refusal::RequestNotTaken => "The record does not take this request: the request or a part is white space alone, one part stands twice, or the work would have parts without a request.".to_owned(),
+        Refusal::NoSuchPart => format!(
+            "The work has no part with {}. `hivemind work list` shows the parts with their numbers.",
+            command.given.number_of_a_part.map_or_else(
+                || "this number".to_owned(),
+                |number| format!("the number {number}")
+            )
+        ),
         Refusal::BranchOfAnotherWork(work) => format!(
             "Another work has the branch{}.",
             work.as_ref()
@@ -171,7 +179,9 @@ impl fmt::Display for Failure {
 
 const fn how_a_work_is_after(act: Act) -> &'static str {
     match act {
-        Act::Start | Act::Claim | Act::Note => HELD_BY_THIS_SESSION,
+        Act::Start | Act::Claim | Act::Request | Act::Tick | Act::Untick | Act::Note => {
+            HELD_BY_THIS_SESSION
+        }
         Act::Open | Act::Release => HELD_BY_NO_SESSION,
         Act::Complete => COMPLETED,
     }

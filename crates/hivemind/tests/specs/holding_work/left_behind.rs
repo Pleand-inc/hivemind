@@ -11,12 +11,10 @@ use crate::processes::processes_with_the_file;
 use crate::runs::{Ran, copy_of_hivemind_in, in_the_environment_of_a_test, ran_with};
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    S, SessionOnTheRecord, VARIABLE_OF_THE_SESSION, assert_done, done_each, line_of_a_failure,
-    refused_with, words_of_each_command,
+    COMMANDS, S, SessionOnTheRecord, VARIABLE_OF_THE_SESSION, assert_done, done_each,
+    line_of_a_failure, refused_with, words_of_each_command,
 };
 use crate::work::KEY;
-
-const COMMANDS: usize = 7;
 
 fn files_in(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut files = BTreeMap::new();

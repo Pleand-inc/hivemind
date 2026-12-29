@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, EACH_THAT_WRITES, NAME, OPEN, RELEASE, SessionOnTheRecord, assert_done,
-    assert_holds_each, line_of_a_failure, line_of_a_refusal, refused_with,
+    Act, CLAIM, EACH_THAT_WRITES, NAME, ON_A_REQUEST, OPEN, RELEASE, SessionOnTheRecord,
+    assert_done, assert_holds_each, line_of_a_failure, line_of_a_refusal, refused_with,
 };
 
 const NOT_TO_COUNT_ON: [&str; 5] = [
@@ -65,6 +65,17 @@ fn each_command_without_an_answer() {
                 ),
             ],
         );
+    }
+}
+
+#[test]
+fn a_server_that_knows_no_request_of_a_work() {
+    for act in ON_A_REQUEST {
+        let session = SessionOnTheRecord::with(vec![Reply::of(404, "")]);
+
+        let line = line_of_a_failure(&session.runs(act.words()));
+
+        assert_holds_each(&line, &NOT_TO_COUNT_ON);
     }
 }
 
