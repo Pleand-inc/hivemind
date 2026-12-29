@@ -153,6 +153,13 @@ theorem is_at_least (l : Reads env left width first) (r : Reads env right width 
     decoded r.1]
   exact decided (int_ofNat_le_iff second first)
 
+theorem is_above (l : Reads env left width first) (r : Reads env right width second) :
+    SymBool.eval env (.cmp .gt left right) = decide (second < first) := by
+  dsimp only [SymBool.eval]
+  rw [l.2, r.2, evalBinOpComp_eq, (evalBinOp_cmp_eq width false _ _).2.2.2.2.1, decoded l.1,
+    decoded r.1]
+  exact decided (int_ofNat_lt_iff second first)
+
 theorem same_integer (first second : Nat) :
     (Int.ofNat first == Int.ofNat second) = decide (first = second) := by
   cases Decidable.em (first = second) with
@@ -220,6 +227,20 @@ theorem ends_with_test {test : SymBool} {asked : Prop} [Decidable asked]
 theorem ends_with_false (right : isRight read 0) :
     Holds program env isRight read (givesTruth false) := by
   show condsHold env [] = true ∧ isRight read (bit false)
+  exact And.intro rfl right
+
+theorem ends_with_true (right : isRight read 1) :
+    Holds program env isRight read (givesTruth true) := by
+  show condsHold env [] = true ∧ isRight read (bit true)
+  exact And.intro rfl right
+
+theorem ends_with_what_reads {width : IntWidth} {result : SymVal} {value : Nat}
+    (small : value < intWidthModulus width) (known : result.eval env = number width value)
+    (right : isRight read value) : Holds program env isRight read (.ret result []) := by
+  show condsHold env [] = true ∧ isRight read (reading (result.eval env))
+  rw [known]
+  show condsHold env [] = true ∧ isRight read (BitVec.ofNat 128 value).toNat
+  rw [bits_of small]
   exact And.intro rfl right
 
 end Trees
@@ -343,6 +364,65 @@ theorem two (found : Trusted.MirSemantics.getElem? program.bodies id = some body
     rw [symbol_of readsFirst, symbol_of readsSecond]
   · dsimp only [List.map]
     rw [reading_of smallFirst, reading_of smallSecond]
+
+theorem one (found : Trusted.MirSemantics.getElem? program.bodies id = some body)
+    (admitted : BodyStaticAdmitted program body = true)
+    (takes : takenBy body = [.int width false])
+    (walked : symProgExecTree (entryProgForBody program id) [] fuel
+      (symProgEntry id body [symbol width 0]) = some tree)
+    (holds : ∀ env first, Reads env (taken width 0) width first →
+      Holds (entryProgForBody program id) env isRight [first] tree) :
+    Answers program id body isRight := by
+  intro args valid
+  have matched : checkArgsMatch args [.int width false] = true := by
+    rw [← takes]
+    exact valid
+  let ⟨first, last, smallFirst, sameFirst, nothing⟩ := next_number matched
+  have empty := checkArgsMatch_nil_iff.mp nothing
+  subst empty
+  subst sameFirst
+  have readsFirst := reads_taken (env := pick [number width first]) (place := 0) smallFirst rfl
+  refine answer _ found admitted walked valid ?_ ?_ (holds _ first readsFirst)
+  · dsimp only [List.map]
+    rw [symbol_of readsFirst]
+  · dsimp only [List.map]
+    rw [reading_of smallFirst]
+
+theorem two_before_a_flag (found : Trusted.MirSemantics.getElem? program.bodies id = some body)
+    (admitted : BodyStaticAdmitted program body = true)
+    (takes : takenBy body = [.int width false, .int width false, .bool])
+    (walked : symProgExecTree (entryProgForBody program id) [] fuel
+      (symProgEntry id body [symbol width 0, symbol width 1, flagAt 2]) = some tree)
+    (holds : ∀ env first second flag, Reads env (taken width 0) width first →
+      Reads env (taken width 1) width second → SymBool.eval env (.var 2) = flag →
+      Holds (entryProgForBody program id) env isRight [first, second, bit flag] tree) :
+    Answers program id body isRight := by
+  intro args valid
+  have matched : checkArgsMatch args [.int width false, .int width false, .bool] = true := by
+    rw [← takes]
+    exact valid
+  let ⟨first, rest, smallFirst, sameFirst, afterFirst⟩ := next_number matched
+  let ⟨second, more, smallSecond, sameSecond, afterSecond⟩ := next_number afterFirst
+  let ⟨flag, last, sameFlag, nothing⟩ := next_flag afterSecond
+  have empty := checkArgsMatch_nil_iff.mp nothing
+  subst empty
+  subst sameFlag
+  subst sameSecond
+  subst sameFirst
+  have readsFirst := reads_taken
+    (env := pick [number width first, number width second, .bool flag])
+    (place := 0) smallFirst rfl
+  have readsSecond := reads_taken
+    (env := pick [number width first, number width second, .bool flag])
+    (place := 1) smallSecond rfl
+  have told : SymBool.eval (pick [number width first, number width second, .bool flag])
+    (.var 2) = flag := rfl
+  refine answer _ found admitted walked valid ?_ ?_
+    (holds _ first second flag readsFirst readsSecond told)
+  · dsimp only [List.map]
+    rw [symbol_of readsFirst, symbol_of readsSecond] <;> rfl
+  · dsimp only [List.map]
+    rw [reading_of smallFirst, reading_of smallSecond] <;> rfl
 
 theorem flag_between_two (found : Trusted.MirSemantics.getElem? program.bodies id = some body)
     (admitted : BodyStaticAdmitted program body = true)

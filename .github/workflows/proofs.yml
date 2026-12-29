@@ -68,9 +68,9 @@ jobs:
           echo "The proof ended with $status after $((SECONDS - started)) s"
           if [ "$status" -ne 0 ]; then
             for file in capture/Captured.lean generated/Expected.lean; do
-              echo "::group::$file, its first 600 lines and 300 characters of each"
+              echo "::group::$file, its first 1,200 lines and 300 characters of each"
               if [ -f "$said/$file" ]; then
-                head -n 600 "$said/$file" | cut -c1-300
+                head -n 1200 "$said/$file" | cut -c1-300
               fi
               echo "::endgroup::"
             done
@@ -86,6 +86,10 @@ jobs:
             -e 's/ || gone_by_the_day >= from_one_heartbeat_to_the_next//' \
             -e 's/looks_without_it < 3/looks_without_it < 1/' \
             -e 's/ && began_then == began_now//' \
+            -e 's/return true;/return false;/' \
+            -e '/if failed_in_a_row == 3 {/,/}/d' \
+            -e '/if start_failed && pause < own {/,/}/d' \
+            -e 's/at_work < concurrent/at_work <= concurrent/' \
             "$wrong/src/lib.rs"
           sed -i \
             -e 's/Keeps/Breaks/' \
