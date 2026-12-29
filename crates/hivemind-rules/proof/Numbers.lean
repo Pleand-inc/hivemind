@@ -496,6 +496,41 @@ theorem flag_before_two (found : Trusted.MirSemantics.getElem? program.bodies id
   · dsimp only [List.map]
     rw [reading_of smallSecond, reading_of smallThird] <;> rfl
 
+theorem number_before_two_flags
+    (found : Trusted.MirSemantics.getElem? program.bodies id = some body)
+    (admitted : BodyStaticAdmitted program body = true)
+    (takes : takenBy body = [.int width false, .bool, .bool])
+    (walked : symProgExecTree (entryProgForBody program id) [] fuel
+      (symProgEntry id body [symbol width 0, flagAt 1, flagAt 2]) = some tree)
+    (holds : ∀ env first flag other, Reads env (taken width 0) width first →
+      SymBool.eval env (.var 1) = flag → SymBool.eval env (.var 2) = other →
+      Holds (entryProgForBody program id) env isRight [first, bit flag, bit other] tree) :
+    Answers program id body isRight := by
+  intro args valid
+  have matched : checkArgsMatch args [.int width false, .bool, .bool] = true := by
+    rw [← takes]
+    exact valid
+  let ⟨first, rest, smallFirst, sameFirst, afterFirst⟩ := next_number matched
+  let ⟨flag, more, sameFlag, afterFlag⟩ := next_flag afterFirst
+  let ⟨other, last, sameOther, nothing⟩ := next_flag afterFlag
+  have empty := checkArgsMatch_nil_iff.mp nothing
+  subst empty
+  subst sameOther
+  subst sameFlag
+  subst sameFirst
+  have readsFirst := reads_taken
+    (env := pick [number width first, .bool flag, .bool other]) (place := 0) smallFirst rfl
+  have told : SymBool.eval (pick [number width first, .bool flag, .bool other])
+    (.var 1) = flag := rfl
+  have toldToo : SymBool.eval (pick [number width first, .bool flag, .bool other])
+    (.var 2) = other := rfl
+  refine answer _ found admitted walked valid ?_ ?_
+    (holds _ first flag other readsFirst told toldToo)
+  · dsimp only [List.map]
+    rw [symbol_of readsFirst] <;> rfl
+  · dsimp only [List.map]
+    rw [reading_of smallFirst] <;> rfl
+
 end Calls
 
 end Numbers

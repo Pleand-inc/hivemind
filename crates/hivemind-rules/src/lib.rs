@@ -89,3 +89,23 @@ pub fn pause_with_the_server(own: u64, said: u64, start_failed: bool) -> u64 {
 pub fn has_room(at_work: u64, concurrent: u64) -> bool {
     at_work < concurrent
 }
+
+pub const NOTHING: u8 = 0;
+pub const ALLOW: u8 = 1;
+pub const DENY: u8 = 2;
+
+#[must_use]
+pub fn decision_on(answer: u8, cut: bool, is_open: bool) -> u8 {
+    if is_open {
+        if answer == DENY {
+            return DENY;
+        }
+        if cut {
+            return NOTHING;
+        }
+        if answer == ALLOW {
+            return ALLOW;
+        }
+    }
+    NOTHING
+}
