@@ -4,13 +4,15 @@ use std::env;
 use std::fs::File;
 use std::io::Read;
 use std::process::Command;
+use std::sync::mpsc::channel;
+use std::thread;
 
 use nix::unistd::{Pid, getsid};
 
 use crate::companions::{OpenSession, variables_of_a_hook};
 use crate::processes::{
-    folder_of, is_running, names_of_the_open_files_of, processes_with_the_file, terminal_of,
-    variables_of, wait_until,
+    LONGEST_WAIT, folder_of, is_running, names_of_the_open_files_of, processes_with_the_file,
+    terminal_of, variables_of, wait_until,
 };
 use crate::server::ASKED_FOR_A_WORK;
 use crate::session::Session;
@@ -38,10 +40,15 @@ fn what_the_companion_has() {
     );
 
     let mut terminal = a_terminal_that_runs(&hook, computer);
-    File::open(&pipe)
-        .unwrap()
-        .read_to_end(&mut Vec::new())
-        .unwrap();
+    let (reader, end_of_the_pipe) = channel();
+    thread::spawn(move || {
+        File::open(&pipe)
+            .unwrap()
+            .read_to_end(&mut Vec::new())
+            .unwrap();
+        reader.send(()).unwrap();
+    });
+    end_of_the_pipe.recv_timeout(LONGEST_WAIT).unwrap();
     terminal.wait().unwrap();
 
     assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);

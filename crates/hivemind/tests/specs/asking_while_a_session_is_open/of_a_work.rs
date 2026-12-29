@@ -6,7 +6,7 @@ use hivemind::record::State;
 use hivemind::requests::SessionStep;
 
 use crate::agent::TestAgent;
-use crate::companions::Accompanied;
+use crate::companions::{Accompanied, OpenSession, companion_on};
 use crate::computer::PROGRAM;
 use crate::processes::{LONGEST_WAIT, is_running, wait_until};
 use crate::quick_watcher::heartbeats_in;
@@ -23,6 +23,25 @@ read -r id process < "$here/sessions"
 '{PROGRAM}' session accompany "$process" > /dev/null 2>&1 &
 echo $! | tell companion"#
     ))
+}
+
+#[test]
+fn the_companion_of_the_session_of_a_work_ends_while_the_taking_is_off() {
+    let session = Session::that_waits_for_a_work();
+    let of_a_work = OpenSession::new();
+    session
+        .computer
+        .holds_a_session_of(W, of_a_work.process.clone());
+    session
+        .computer
+        .replace_in_the_settings(r#""take":true"#, r#""take":false"#);
+    let mut companion = companion_on(&session.computer, &of_a_work.number());
+
+    let mut open = of_a_work.accompanied_by(&mut companion);
+
+    open.wait_for_the_end_of_the_companion(LONGEST_WAIT);
+    assert!(is_running(&open.session.number()));
+    assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
 }
 
 #[test]
