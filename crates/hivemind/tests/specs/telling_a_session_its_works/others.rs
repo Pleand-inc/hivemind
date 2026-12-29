@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use super::{HOLDS_MOVE_THE_BUTTON, Start, numbers_of};
+use super::{HOLDS_MOVE_THE_BUTTON, Start, numbers_beside_those_let_go_of, numbers_of};
 use crate::session_on_the_record::assert_holds_each;
 
 const VALUES: [&str; 10] = [
@@ -50,6 +50,20 @@ fn works_with_every_value() {
     for value in VALUES.iter().chain(&names).chain(&of_the_holder) {
         assert!(!reminder.contains(value), "{value}: {reminder}");
     }
+}
+
+#[test]
+fn works_that_were_let_go_of() {
+    let start = Start::answered_with(
+        r#"{"yours":[],"others":[{"name":"paint-the-door","holder":{"session":"0a1b2c3d"}}],"free":[{"name":"oil-the-lift","wasYours":true},{"name":"move-the-button","wasYours":true}]}"#,
+    );
+
+    let reminder = start.reminder();
+
+    assert_eq!(
+        reminder.lines().last(),
+        Some(numbers_beside_those_let_go_of(1, 0).as_str())
+    );
 }
 
 #[test]
