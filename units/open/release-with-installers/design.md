@@ -12,6 +12,7 @@
 - `rustc --print deployment-target` of Rust 1.100.1, the `RUST_RELEASE` of `checks.yml`, gives 11.0 for `aarch64-apple-darwin` and 10.12 for `x86_64-apple-darwin`. With `MACOSX_DEPLOYMENT_TARGET=11.0` a small program that it built for each of the two names 11.0 as `minos`.
 - Tried on macOS 27.2.1 on 2026-12-29 with a package whose one step does nothing, and `installer -target CurrentUserHomeDirectory`: with `99.0` as the oldest version in `allowed-os-versions` it ended with 1 and printed `Cannot install on volume / because it is disabled.` With a script of `installation-check` that refuses it ended with 1 and printed the message of that script.
 - `cargo tree` with the edges `normal,no-proc-macro` gave, on 2026-12-29, 62 libraries for the program on macOS and 56 on Linux, the same for both processors of a system. 53 are in both, 9 on macOS alone and 3 on Linux alone. The packages of two of them, `objc2-core-foundation` and `objc2-io-kit` 0.3.2, hold no file of a licence.
+- Tried on the runners of GitHub on 2026-12-29: aws-lc builds for x86-64 on `macos-26`, which has arm64, and for arm64 on `ubuntu-24.04-arm`. Rosetta can be installed on `macos-26`, and root can give `/usr/local` there to a user.
 
 ## Decisions
 
@@ -320,7 +321,7 @@ The jobs of `installers.yml` run for the files that the decision on them names.
 | The lines of the README for the hook and for the taking away | The lines for Linux in tests with a home folder of their own, those for macOS in `try-pkg.sh` |
 | What a release holds, its addresses, and the lines of the README that install | By hand after a release, on a Mac and on Linux with each processor |
 
-`/usr/local/bin` of the runner for macOS belongs to its user with the mode 775. For the scenario "A folder of a user" the job gives the two folders of the notices the same owner and mode, and `/usr/local` too where macOS allows it.
+`/usr/local/bin` of the runner for macOS belongs to its user with the mode 775. For the scenario "A folder of a user" the job gives `/usr/local` and the two folders of the notices to that user with the same mode.
 
 ## Design levels
 
@@ -358,13 +359,10 @@ The unit touches the levels code, architecture and content. Its content is what 
 
 | What is not known | What shows it |
 | --- | --- |
-| Whether aws-lc builds for x86-64 on a Mac with arm64, and on Linux with arm64 | The jobs of `installers.yml` in the pull request |
-| Whether Rosetta can be installed on the runner `macos-26` | The job `macos` of `installers.yml` in the pull request |
 | Which words macOS shows for a package that a browser downloaded, and that Open Anyway opens a package as it opens an app. The steps were read on the pages of Apple for an app | A download with a browser on a Mac, after the first release |
 | Which older Linux the program starts on, and with which release of the C library | `sh install.sh` there |
 | Whether the program runs on macOS 11.0 and on each one up to 26. It is built for 11.0 and started on macOS 26 before a release | An installation on an older Mac |
 | Whether the installer of an older macOS shows the message of the check as macOS 27.2.1 does | The package on a macOS older than 11.0 |
-| Whether macOS lets anyone give `/usr/local` itself to a user. That folder is of root on the Mac of the trials, and to try a change needs the rights of root | The job `macos` of `installers.yml` in the pull request |
 | The program on a Mac with an Intel processor. The job starts that half under Rosetta | An installation there |
 
 ## Domains read
