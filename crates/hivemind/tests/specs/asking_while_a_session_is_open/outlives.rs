@@ -14,11 +14,13 @@ use crate::processes::{
     LONGEST_WAIT, folder_of, is_running, names_of_the_open_files_of, processes_with_the_file,
     terminal_of, variables_of, wait_until,
 };
+use crate::runs::SHELL_THAT_OPENS_FILES_BEYOND_9;
 use crate::server::ASKED_FOR_A_WORK;
 use crate::session::Session;
 use crate::watching_a_session::outlives::a_terminal_that_runs;
 
 const NOTHING: &str = "/dev/null";
+const WITH_AN_OPEN_FILE_BEYOND_9: &str = r#"exec 200>"$HOME/pipe"; exec "$0" "$@""#;
 
 #[test]
 fn what_the_companion_has() {
@@ -34,7 +36,7 @@ fn what_the_companion_has() {
             .success()
     );
     let hook = format!(
-        r#"exec 200>"$HOME/pipe"; export MARK=7 {}; '{}' --ignored --exact companions::a_hook_that_starts_a_companion"#,
+        "export MARK=7 {}; exec {SHELL_THAT_OPENS_FILES_BEYOND_9} -c '{WITH_AN_OPEN_FILE_BEYOND_9}' '{}' --ignored --exact companions::a_hook_that_starts_a_companion",
         variables_of_a_hook(&open.process),
         env::current_exe().unwrap().display()
     );
@@ -48,8 +50,9 @@ fn what_the_companion_has() {
             .unwrap();
         reader.send(()).unwrap();
     });
+    let status_of_the_hook = terminal.wait().unwrap().code();
+    assert_eq!(status_of_the_hook, Some(0));
     end_of_the_pipe.recv_timeout(LONGEST_WAIT).unwrap();
-    terminal.wait().unwrap();
 
     assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
     let lock = computer.lock_of_the_companion_of(&open.process);
