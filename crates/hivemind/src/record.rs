@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::identifier::Identifier;
 use crate::list_of_sessions::Session;
 use crate::own_folder::{self, OwnFolder};
+use crate::process::Process;
 use crate::requests::{Reason, Step};
 use crate::steps::Steps;
 
@@ -93,6 +94,16 @@ struct Written {
     session: Option<Session>,
     #[serde(default)]
     steps: Steps,
+}
+
+impl AllRecords {
+    #[must_use]
+    pub fn name_as_a_session(&self, process: &Process) -> bool {
+        self.read
+            .iter()
+            .filter_map(|record| record.session.as_ref())
+            .any(|session| session.process == *process)
+    }
 }
 
 fn file_name(id: &Identifier) -> String {

@@ -47,7 +47,7 @@ pub fn turn_that_is_free(own: &OwnFolder) -> Result<Option<File>, own_folder::Fa
 }
 
 pub fn tell_the_first(
-    server: &Server,
+    server: &mut Server,
     own: &OwnFolder,
     record: &mut Record,
 ) -> Result<Told, Failure> {
@@ -64,7 +64,7 @@ pub fn tell_the_first(
     })
 }
 
-pub fn tell(server: &Server, own: &OwnFolder, record: &mut Record) -> Telling {
+pub fn tell(server: &mut Server, own: &OwnFolder, record: &mut Record) -> Telling {
     let mut given_up = Vec::new();
     let end = loop {
         match tell_the_first(server, own, record) {

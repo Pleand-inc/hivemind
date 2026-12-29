@@ -11,7 +11,7 @@ use hivemind::record::State;
 use hivemind::requests::SessionStep;
 
 use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
-use crate::companions::{Accompanied, OpenSession, companion_on};
+use crate::companions::{Accompanied, OpenSession, companion_on, quick_companion_on};
 use crate::computer::PROGRAM;
 use crate::processes::{LONGEST_WAIT, is_running, kill, numbers_of_the_open_files_of};
 use crate::quick_watcher::{said_in, seconds};
@@ -85,12 +85,12 @@ fn the_companion_was_killed_while_the_agent_started() {
         Reply::with_w(),
         TestAgent::that_runs(TELL_THE_PROCESS_AND_WAIT),
     );
-    let mut open = Accompanied::on(&session.computer);
+    let mut open = Accompanied::quickly_on(&session.computer);
     let agent = session.agent.process("process");
     open.loses_its_companion();
     assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
 
-    let mut again = companion_on(&session.computer, &open.session.number());
+    let mut again = quick_companion_on(&session.computer, &open.session.process);
     let _again = OpenSession::new().accompanied_by(&mut again);
 
     let arrivals = session

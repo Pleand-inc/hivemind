@@ -79,10 +79,10 @@ impl WatchedWork {
 
     fn tell_what_waits(&self, mut record: Record) -> Record {
         loop {
-            let Ok(server) = server_of_this_computer(&self.own) else {
+            let Ok(mut server) = server_of_this_computer(&self.own) else {
                 return record;
             };
-            match tell_the_first(&server, &self.own, &mut record) {
+            match tell_the_first(&mut server, &self.own, &mut record) {
                 Ok(Told::Taken | Told::GivenUp(_)) => {}
                 Ok(Told::Nothing) | Err(waiting_steps::Failure::NotTaken(_)) => return record,
                 Err(waiting_steps::Failure::AnswerNotKept(_)) => {
@@ -104,7 +104,7 @@ impl WatchedWork {
         if !self.record_after_its_turn().is_ok_and(|record| record.told) {
             return;
         }
-        if let Ok(server) = server_of_this_computer(&self.own) {
+        if let Ok(mut server) = server_of_this_computer(&self.own) {
             match server.send_a_heartbeat_of(&self.id) {
                 Ok(()) | Err(_) => {}
             }

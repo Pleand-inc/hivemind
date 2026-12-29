@@ -1,16 +1,20 @@
 #![cfg(test)]
 
+use std::fs;
+use std::thread;
 use std::time::Duration;
 
 use hivemind::record::State;
 use hivemind::requests::SessionStep;
 
 use crate::agent::TestAgent;
-use crate::companions::{Accompanied, OpenSession, companion_on};
+use crate::companions::{
+    Accompanied, OpenSession, companion_on, quick_companion_on, within_a_pause_of,
+};
 use crate::computer::PROGRAM;
 use crate::processes::{LONGEST_WAIT, is_running, wait_until};
-use crate::quick_watcher::heartbeats_in;
-use crate::server::{Reply, told_a_session_of};
+use crate::quick_watcher::{heartbeats_in, said_in, seconds};
+use crate::server::{Reply, told_a_session_of, told_as_completed};
 use crate::session::{Session, assert_taken};
 use crate::work::{ANOTHER_WORK, W};
 
@@ -41,6 +45,67 @@ fn the_companion_of_the_session_of_a_work_ends_while_the_taking_is_off() {
 
     open.wait_for_the_end_of_the_companion(LONGEST_WAIT);
     assert!(is_running(&open.session.number()));
+    assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
+}
+
+#[test]
+fn the_record_of_its_own_session_cannot_be_read_for_a_time() {
+    let session = Session::that_waits_for_a_work();
+    let computer = &session.computer;
+    let of_a_work = OpenSession::new();
+    computer.holds_a_session_of(W, of_a_work.process.clone());
+    let record = computer.record_file(W);
+    let aside = computer.home().join("aside");
+    fs::rename(&record, &aside).unwrap();
+    fs::write(&record, "{").unwrap();
+    session.server.gets(Reply::with_another_work());
+    let mut companion = quick_companion_on(computer, &of_a_work.process);
+    let mut open = of_a_work.accompanied_by(&mut companion);
+    let time_of_two_rounds = seconds(50);
+    let meanwhile = session.server.arrivals_within(time_of_two_rounds);
+    assert_eq!(said_in(&meanwhile), [""; 0]);
+    assert!(open.has_its_companion());
+    let met = computer.text_of_the_last_round();
+    assert!(met.contains(record.to_str().unwrap()), "{met}");
+
+    fs::rename(aside, record).unwrap();
+
+    open.wait_for_the_end_of_the_companion(within_a_pause_of(30).end);
+    assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
+    assert_eq!(session.agent.works_started(), [""; 0]);
+}
+
+#[test]
+fn the_record_of_its_own_session_can_be_read_again_while_a_round_waits_for_its_turn() {
+    let session = Session::of_a_server_that_goes_on_after(
+        vec![Reply::taken_after(Duration::from_secs(8))],
+        TestAgent::that_starts_a_session(),
+    );
+    let computer = &session.computer;
+    let of_a_work = OpenSession::new();
+    computer.holds_a_session_of(W, of_a_work.process.clone());
+    computer.told_the_start_of(ANOTHER_WORK, State::Started);
+    let record = computer.record_file(W);
+    let aside = computer.home().join("aside");
+    fs::rename(&record, &aside).unwrap();
+    fs::write(&record, "{").unwrap();
+    let command = session.starts(&["complete", ANOTHER_WORK]);
+    assert_eq!(
+        session.server.next_arrival(),
+        told_as_completed(ANOTHER_WORK)
+    );
+    let mut companion = companion_on(computer, &of_a_work.number());
+    let mut open = of_a_work.accompanied_by(&mut companion);
+    wait_until("the lock of the run", || {
+        computer.own().holds_a_lock("lock").unwrap()
+    });
+    let time_for_the_first_reading = Duration::from_secs(1);
+    thread::sleep(time_for_the_first_reading);
+
+    fs::rename(aside, record).unwrap();
+
+    open.wait_for_the_end_of_the_companion(Duration::from_secs(12));
+    assert_taken(&command.ended());
     assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
 }
 

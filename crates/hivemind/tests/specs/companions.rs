@@ -1,25 +1,33 @@
 #![cfg(test)]
 
 use std::env;
-use std::path::Path;
+use std::fs;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hivemind::companion::{self, Companion};
+use hivemind::companion;
+use hivemind::moment::Moment;
 use hivemind::own_folder::OwnFolder;
 use hivemind::process::Process;
+use hivemind::round::Rounds;
+use hivemind::watch::Clock;
 
 use crate::agent::TestAgent;
 use crate::computer::{Computer, PROGRAM};
 use crate::processes::{LONGEST_WAIT, kill};
-use crate::quick_watcher::quick_clock;
+use crate::quick_watcher::{quick_clock, seconds};
 use crate::runs::{Started, computer_of, in_the_environment_of_a_test, start};
-use crate::server::{Reply, TestServer};
+use crate::server::{ASKED_FOR_A_WORK, Arrival, Reply, TestServer};
 use crate::session::Session;
 
 const NUMBER: &str = "NUMBER_OF_THE_SESSION";
 const BEGAN: &str = "BEGINNING_OF_THE_SESSION";
+pub const PROGRAM_OF_THE_COMPANION: &str = "PROGRAM_OF_THE_COMPANION";
+const LONGEST_TIME_TO_THE_LOOK_AFTER_A_PAUSE: u64 = 13;
+const ROOM_OF_A_BUSY_COMPUTER: Duration = Duration::from_secs(2);
 
 pub struct OpenSession {
     child: Child,
@@ -44,15 +52,53 @@ fn own_folder_in_the_environment() -> OwnFolder {
     OwnFolder::of(Path::new(&env::var_os("HOME").unwrap()))
 }
 
+fn file_of_the_moved_time(home: &Path) -> PathBuf {
+    home.join("seconds-by-which-the-time-of-the-day-moved")
+}
+
+fn moved_by(file: &Path, moment: Moment) -> Moment {
+    let seconds: i64 =
+        fs::read_to_string(file).map_or(0, |seconds| seconds.trim().parse().unwrap());
+    let by = Duration::from_secs(seconds.unsigned_abs());
+    Moment {
+        by_the_day: if seconds < 0 {
+            moment.by_the_day - by
+        } else {
+            moment.by_the_day + by
+        },
+        ..moment
+    }
+}
+
+impl Computer {
+    pub fn moves_the_time_of_the_day_by(&self, seconds: i64) {
+        let file = file_of_the_moved_time(self.home());
+        let whole = file.with_extension("new");
+        fs::write(&whole, seconds.to_string()).unwrap();
+        fs::rename(whole, file).unwrap();
+    }
+}
+
+pub fn within_a_pause_of(pause: u64) -> Range<Duration> {
+    seconds(pause)
+        ..seconds(pause + LONGEST_TIME_TO_THE_LOOK_AFTER_A_PAUSE) + ROOM_OF_A_BUSY_COMPUTER
+}
+
 #[test]
 #[ignore = "a test starts it as a companion"]
 fn a_companion_whose_clock_is_five_times_as_quick() {
-    let companion = Companion {
+    let quick = quick_clock();
+    let moved = file_of_the_moved_time(Path::new(&env::var_os("HOME").unwrap()));
+    let clock = Clock {
+        now: || moved_by(&moved, (quick.now)()),
+        pause: quick.pause,
+    };
+    let rounds = Rounds {
         own: own_folder_in_the_environment(),
         process: process_in_the_environment(),
-        hivemind: PROGRAM.into(),
+        hivemind: env::var_os(PROGRAM_OF_THE_COMPANION).unwrap().into(),
     };
-    companion.accompany(&quick_clock()).unwrap();
+    companion::accompany(&rounds, &clock).unwrap();
 }
 
 #[test]
@@ -61,7 +107,7 @@ fn a_hook_that_starts_a_companion() {
     companion::start(
         &own_folder_in_the_environment(),
         &process_in_the_environment(),
-        Path::new(PROGRAM),
+        Path::new(&env::var_os(PROGRAM_OF_THE_COMPANION).unwrap()),
     )
     .unwrap();
 }
@@ -72,12 +118,16 @@ fn command_of_a_test(name: &str, computer: &Computer, session: &Process) -> Comm
     let mut command = in_the_environment_of_a_test(computer, command);
     command
         .env(NUMBER, session.number.to_string())
-        .env(BEGAN, session.began.to_string());
+        .env(BEGAN, session.began.to_string())
+        .env(PROGRAM_OF_THE_COMPANION, PROGRAM);
     command
 }
 
 pub fn variables_of_a_hook(session: &Process) -> String {
-    format!("{NUMBER}={} {BEGAN}={}", session.number, session.began)
+    format!(
+        "{NUMBER}={} {BEGAN}={} {PROGRAM_OF_THE_COMPANION}='{PROGRAM}'",
+        session.number, session.began
+    )
 }
 
 pub fn quick_companion_on(computer: &Computer, session: &Process) -> Command {
@@ -200,5 +250,12 @@ impl Session {
 
     pub fn that_waits_for_a_work() -> Self {
         Self::of_a_server_that_goes_on_after(Vec::new(), TestAgent::that_starts_a_session())
+    }
+
+    pub fn next_question(&self) -> Arrival {
+        self.server
+            .arrivals_until(ASKED_FOR_A_WORK, LONGEST_WAIT)
+            .pop()
+            .unwrap()
     }
 }

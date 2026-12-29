@@ -13,7 +13,7 @@ use crate::server::{
 };
 use crate::work::W;
 
-fn put_a_link_to_nothing_in_the_place_of_the_records_of(computer: &Computer) -> PathBuf {
+pub fn put_a_link_to_nothing_in_the_place_of_the_records_of(computer: &Computer) -> PathBuf {
     let works = computer.folder().join("works");
     symlink(computer.home().join("nothing"), &works).unwrap();
     works

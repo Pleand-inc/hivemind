@@ -6,6 +6,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use hivemind::key;
 use hivemind::list_of_sessions::Session;
@@ -18,7 +19,7 @@ use hivemind::settings::{self, Settings};
 use hivemind::steps::Steps;
 use tempfile::TempDir;
 
-use crate::processes::{end_what_is_left_of, processes_with_the_file};
+use crate::processes::{end_what_is_left_of, processes_with_the_file, wait_until};
 use crate::work::id_of;
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_hivemind");
@@ -219,6 +220,37 @@ impl Computer {
             &format!(r#""take":true,"sessions":[{program:?}]"#),
         );
         self
+    }
+
+    pub fn file_of_the_last_round(&self) -> PathBuf {
+        self.folder().join("round.json")
+    }
+
+    pub fn text_of_the_last_round(&self) -> String {
+        fs::read_to_string(self.file_of_the_last_round()).unwrap_or_default()
+    }
+
+    pub fn holds_a_round_that_ended_at(&self, time: SystemTime, pause: u64) {
+        let at = time.duration_since(UNIX_EPOCH).unwrap().as_millis();
+        fs::write(
+            self.file_of_the_last_round(),
+            format!(r#"{{"at":{at},"pause":{pause},"failed":0,"met":""}}"#),
+        )
+        .unwrap();
+    }
+
+    pub fn waits_until_no_run_is_at_work(&self) {
+        wait_until("the end of the run", || {
+            !self.own().holds_a_lock("lock").unwrap()
+        });
+    }
+
+    pub fn waits_for_the_end_of_the_round(&self) {
+        wait_until("the end of the round", || {
+            let met = self.text_of_the_last_round();
+            !met.is_empty() && !met.contains("did not end yet")
+        });
+        self.waits_until_no_run_is_at_work();
     }
 
     pub fn folder_of_the_companions(&self) -> PathBuf {

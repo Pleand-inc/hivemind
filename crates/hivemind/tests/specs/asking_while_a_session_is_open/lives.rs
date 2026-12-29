@@ -3,17 +3,18 @@
 use std::fs;
 use std::process::Command;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use hivemind::process::Process;
+use hivemind::record::State;
 use hivemind::requests::SessionStep;
 
 use crate::agent::TestAgent;
 use crate::companions::{Accompanied, OpenSession, quick_companion_on};
-use crate::processes::{LONGEST_WAIT, is_running};
+use crate::processes::{LONGEST_WAIT, is_running, wait_until};
 use crate::quick_watcher::{heartbeats_in, quick_watcher_on, said_in, seconds, watching};
-use crate::server::{ASKED_FOR_A_WORK, Reply, heartbeat_of, told_a_session_of};
-use crate::session::Session;
+use crate::server::{ASKED_FOR_A_WORK, Reply, heartbeat_of, told_a_session_of, told_as_completed};
+use crate::session::{Session, assert_taken};
 use crate::work::{ANOTHER_WORK, W};
 
 const END_OF_A_COMPANION: Duration = Duration::from_secs(12);
@@ -50,16 +51,45 @@ fn the_session_ends() {
 }
 
 #[test]
-fn the_session_ends_between_the_last_look_and_the_one_at_which_a_round_is_due() {
+fn the_session_ends_right_before_a_round() {
     let session = Session::that_waits_for_a_work();
-    let mut open = Accompanied::quickly_on(&session.computer);
-    assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
-    thread::sleep(seconds(25));
+    session
+        .computer
+        .holds_a_round_that_ended_at(SystemTime::now(), 7);
+    let mut open = Accompanied::on(&session.computer);
+    thread::sleep(Duration::from_secs(3));
 
     open.session.is_killed();
 
-    assert_that_nothing_arrives_for(seconds(40), &session);
-    assert!(!open.has_its_companion());
+    open.wait_for_the_end_of_the_companion(END_OF_A_COMPANION);
+    assert_that_nothing_arrives_for(Duration::from_secs(1), &session);
+    assert!(
+        session
+            .computer
+            .text_of_the_last_round()
+            .contains(r#""pause":7"#)
+    );
+}
+
+#[test]
+fn the_session_ends_while_a_round_waits_for_its_turn() {
+    let session = Session::of_a_server_that_goes_on_after(
+        vec![Reply::taken_after(Duration::from_secs(8))],
+        TestAgent::that_starts_a_session(),
+    );
+    session.computer.told_the_start_of(W, State::Started);
+    let command = session.starts(&["complete", W]);
+    assert_eq!(session.server.next_arrival(), told_as_completed(W));
+    let mut open = Accompanied::on(&session.computer);
+    wait_until("the lock of the run", || {
+        session.computer.own().holds_a_lock("lock").unwrap()
+    });
+
+    open.session.is_killed();
+
+    open.wait_for_the_end_of_the_companion(LONGEST_WAIT);
+    assert_taken(&command.ended());
+    assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
 }
 
 #[test]

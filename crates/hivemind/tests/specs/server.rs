@@ -134,6 +134,14 @@ impl Reply {
         Self::whole(answer(status, body))
     }
 
+    pub fn with_retry_after(value: &str, status: u16, body: &str) -> Self {
+        Self::whole(answer_with(
+            &format!("Retry-After: {value}\r\n"),
+            status,
+            body,
+        ))
+    }
+
     pub fn with_w() -> Self {
         Self::of(200, ANSWER_WITH_W)
     }

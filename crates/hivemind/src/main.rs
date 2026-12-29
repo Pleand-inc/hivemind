@@ -7,13 +7,14 @@ use std::thread;
 use std::time::Duration;
 
 use hivemind::command_line::{self, Command};
-use hivemind::companion::{self, Companion};
+use hivemind::companion;
 use hivemind::key;
 use hivemind::living_sessions;
 use hivemind::moment::Moment;
 use hivemind::open_files;
 use hivemind::own_folder::OwnFolder;
 use hivemind::record;
+use hivemind::round::Rounds;
 use hivemind::show;
 use hivemind::take;
 use hivemind::tell;
@@ -98,14 +99,12 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
 
 fn accompany_the_process_with(number: u32, own: OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
-    let companion = Companion {
+    let rounds = Rounds {
         own,
         process: companion::process_with(number).map_err(Failure::Accompany)?,
         hivemind: own_path()?,
     };
-    companion
-        .accompany(&clock_of_the_computer())
-        .map_err(Failure::Accompany)
+    companion::accompany(&rounds, &clock_of_the_computer()).map_err(Failure::Accompany)
 }
 
 fn list_the_living_sessions(own: &OwnFolder) -> Result<(), Failure> {

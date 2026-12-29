@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::companions::{Accompanied, OpenSession, companion_on};
+use crate::companions::{Accompanied, OpenSession, companion_on, quick_companion_on};
 use crate::quick_watcher::said_in;
 use crate::runs::{Ran, ran_with};
 use crate::server::ASKED_FOR_A_WORK;
@@ -37,13 +37,12 @@ fn two_companions_at_once() {
 #[test]
 fn a_companion_after_one_that_was_killed() {
     let session = Session::that_waits_for_a_work();
-    let mut open = Accompanied::on(&session.computer);
+    let mut open = Accompanied::quickly_on(&session.computer);
     assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
     open.loses_its_companion();
-    let number = open.session.number();
 
-    let mut again =
-        OpenSession::new().accompanied_by(&mut companion_on(&session.computer, &number));
+    let mut again = quick_companion_on(&session.computer, &open.session.process);
+    let mut again = OpenSession::new().accompanied_by(&mut again);
 
     assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
     assert!(again.has_its_companion());

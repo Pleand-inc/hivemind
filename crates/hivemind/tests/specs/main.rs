@@ -14,5 +14,6 @@ mod sessions_of_a_work;
 mod settings_of_a_computer;
 mod steps_of_a_session;
 mod taking_work;
+mod timed_rounds;
 mod watching_a_session;
 mod work;

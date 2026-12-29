@@ -6,7 +6,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hivemind::moment::Moment;
 use hivemind::own_folder::OwnFolder;
@@ -27,11 +27,15 @@ pub fn seconds(of_the_watcher: u64) -> Duration {
     Duration::from_secs(of_the_watcher) / TIMES
 }
 
+pub fn quick_time_of_the_day() -> SystemTime {
+    UNIX_EPOCH + SystemTime::now().duration_since(UNIX_EPOCH).unwrap() * TIMES
+}
+
 fn quicker(began: &Moment) -> Moment {
     let gone = Moment::now().gone_since(began);
     Moment {
         on_the_steady_clock: began.on_the_steady_clock + gone.on_the_steady_clock * TIMES,
-        by_the_day: began.by_the_day + gone.by_the_day * TIMES,
+        by_the_day: quick_time_of_the_day(),
     }
 }
 
