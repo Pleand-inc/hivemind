@@ -27,9 +27,9 @@ const LET_GO_OF: &str = "Let go of when the person left this session, and held b
 const HOLDS_MOVE_THE_BUTTON: &str = r#"{"name":"move-the-button"}"#;
 const HOLDS_PAINT_THE_DOOR: &str = r#"{"name":"paint-the-door"}"#;
 
-struct Start {
-    session: Session,
-    open: OpenSession,
+pub struct Start {
+    pub session: Session,
+    pub open: OpenSession,
 }
 
 fn list_of(yours: &str) -> String {
@@ -67,7 +67,7 @@ fn at_the_time_of_the_scenarios(reminder: &str) -> String {
     reminder.replace(time_in(reminder), TIME_OF_THE_SCENARIOS)
 }
 
-fn assert_says_that_no_works_were_read(line: &str, causes: &[&str]) {
+pub fn assert_says_that_no_works_were_read(line: &str, causes: &[&str]) {
     assert_eq!(line.lines().count(), 1, "{line}");
     assert!(!line.contains("Held by this session:"), "{line}");
     assert_holds_each(
@@ -88,7 +88,7 @@ impl Start {
         }
     }
 
-    fn of_a_computer_that_takes_no_work() -> Self {
+    pub fn of_a_computer_that_takes_no_work() -> Self {
         let session = Session::that_waits_for_a_work();
         session.computer.takes_no_work();
         Self::on(session)
@@ -106,11 +106,11 @@ impl Start {
             .answers_each_list_with(Reply::of(200, list));
     }
 
-    fn hook(&self) -> Command {
+    pub fn hook(&self) -> Command {
         hook_on(&self.session.computer, &self.open.process)
     }
 
-    fn hook_of_the_session_of_w(&self) -> Command {
+    pub fn hook_of_the_session_of_w(&self) -> Command {
         let mut hook = self.hook();
         hook.env(ATTENDED, "0")
             .env(VARIABLE_OF_THE_SESSION, SESSION_OF_W);
@@ -121,7 +121,7 @@ impl Start {
         reminder_after(&mut self.hook())
     }
 
-    fn said(self) -> Vec<String> {
+    pub fn said(self) -> Vec<String> {
         self.session.said()
     }
 }

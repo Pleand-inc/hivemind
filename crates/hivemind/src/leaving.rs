@@ -4,7 +4,7 @@ use std::io::ErrorKind;
 
 use crate::hook::{self, Opened};
 use crate::key::{self, Key};
-use crate::one_line::in_one_line;
+use crate::one_line::as_a_sentence;
 use crate::own_folder::OwnFolder;
 use crate::requests::{self, ReceptionOfALeaving, Server};
 use crate::session_of_a_command::{self, session_that_runs_it};
@@ -19,15 +19,6 @@ pub enum Failure {
     Settings(settings::Failure),
     Key(key::Failure),
     NotKnownWhetherItWasTaken(requests::Failure),
-}
-
-fn as_a_sentence(cause: &impl Display) -> String {
-    let cause = in_one_line(&cause.to_string());
-    if cause.ends_with('.') {
-        cause
-    } else {
-        cause + "."
-    }
 }
 
 #[must_use]
