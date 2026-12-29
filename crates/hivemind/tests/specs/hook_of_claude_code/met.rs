@@ -18,7 +18,7 @@ use crate::work::{ANOTHER_WORK, ANSWER_WITH_W, KEY, THIRD_WORK, W};
 fn line_of_the_round_on(computer: &Computer) -> String {
     let shown = computer.runs_the_hook_command("show");
     assert_done(&shown);
-    let line = shown.output.lines().last().unwrap().to_owned();
+    let line = shown.output.lines().nth(2).unwrap().to_owned();
     assert!(line.starts_with("round\t2"), "{line}");
     line
 }

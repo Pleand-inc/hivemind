@@ -145,8 +145,9 @@ fn remove_the_hook(own: &OwnFolder) -> Result<(), Failure> {
 }
 
 fn show_the_hook(own: &OwnFolder) -> Result<(), Failure> {
+    let hivemind = own_path()?;
     let program = settings_of_claude_code()?
-        .program_of_the_hook(&own_path()?)
+        .program_of_the_hook(&hivemind)
         .map_err(Failure::SettingsOfClaudeCode);
     let of_the_hook = program.as_ref().map_or_else(
         |_| String::new(),
@@ -154,7 +155,8 @@ fn show_the_hook(own: &OwnFolder) -> Result<(), Failure> {
     );
     let others = asking::lines_of_the_companions_and_the_last_round(own)
         .map_err(Failure::CompanionsNotCounted)?;
-    print(&format!("{of_the_hook}{others}")).map_err(Failure::NotPrinted)?;
+    let of_the_questions = asking::line_of_the_questions(own, &hivemind);
+    print(&format!("{of_the_hook}{others}{of_the_questions}")).map_err(Failure::NotPrinted)?;
     program.map(drop)
 }
 
