@@ -21,9 +21,12 @@ What is built is these commands. No server comes with them.
 | `hivemind work link <identifier> <address>` | The session | Tells the server that the session opened the pull request at this address |
 | `hivemind work complete <identifier>` | The session | Tells the server that the session did what the work asks |
 | `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
-| `hivemind work start <name> --what <text>` | A session | Begins a work that the session holds, for others to see |
-| `hivemind work open <name> --what <text>` | A session | Writes a work down that another session is to do |
+| `hivemind work start <name> --what <text>` | A session | Begins a work that the session holds, for others to see, with `--request <text>` and one or more `--part <text>` beside it or without |
+| `hivemind work open <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without |
 | `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds |
+| `hivemind work request <name>` | A session | Writes what a person asked for with a work that the session holds: `--request <text>`, the whole list of `--part <text>`, or both |
+| `hivemind work tick <name> <number>` | A session | Marks the part with this number as done |
+| `hivemind work untick <name> <number>` | A session | Marks the part with this number as not done |
 | `hivemind work note <name>` | A session | Writes how a work stands that the session holds: `--progress`, `--waits`, `--next`, and `--branch <repository>:<branch>` with or without `--pr <number>` |
 | `hivemind work release <name>` | A session | Gives a work back that the session holds, with `--next` or without |
 | `hivemind work complete <name>` | A session | Ends a work that the session holds as done |
@@ -209,9 +212,13 @@ What is kept of a question in `~/.hivemind/questions` holds nothing of its text,
 A session of Claude Code writes down at the server what it works on, so that no second session begins the same and another one can go on with what is left. This holds for a session that you opened and for one that was started for a work. It needs the address of the server and the key, and neither the taking nor the hook.
 
 ```sh
-hivemind work start move-the-button --what "Move the button to the left"
-hivemind work note move-the-button --progress "The button moved" --next "Look at the phone" --branch engine:feat/move --pr 12
+hivemind work start move-the-button --what 'Move the button to the left' \
+  --request 'Move the button to the left, and look at the phone too' \
+  --part 'Move the button' --part 'Look at the phone'
+hivemind work note move-the-button --progress 'The button moved' --branch engine:feat/move --pr 12
+hivemind work tick move-the-button 1
 hivemind work list
+hivemind work tick move-the-button 2
 hivemind work complete move-the-button
 ```
 
@@ -220,11 +227,15 @@ Nothing tells a session these commands by itself. Name them where your sessions 
 - A name is made of lower-case letters from `a` to `z`, digits and hyphens. The identifier of a work that was handed over is no name.
 - The server decides who holds a work. A command that ends with 0 prints the work as the record then has it. One that ends with 1 says that it wrote nothing and why, or that nobody knows whether it wrote. In the second case the session gives the same command again.
 - `hivemind` keeps nothing of these commands on the computer and sends none of them later.
-- A note replaces the values that it names and leaves the others. An empty text empties a value, and a branch is added to those that the work has.
+- The request is what the person asked for, in the words of the person, and a part is one thing of it that is done or not done. The list shows both, so that the next session sees what was asked and what of it is left.
+- `request` writes the request or the parts in place of those that the work has, such as when the person asks for one thing more. A part that is given again keeps its mark only with the same text. The list can show a long text shortened, and `claim` of a work that the session holds prints the texts whole.
+- `complete` ends a work also while parts are not done, and then says how many.
+- A note replaces the values that it names and leaves the others, and the request and its parts too. An empty text empties a value, and a branch is added to those that the work has.
+- Put the words of a person between single quotes in a shell, and write a single quote in them as `'\''`. Between double quotes the shell runs what stands between backticks or in `$(…)`, and puts its output into the request.
 - The commands that write run in a session of Claude Code alone, because the session is the holder. `list` runs at each terminal, and then shows no work as held by this session.
 - When the server keeps the works of several organisations apart, a work goes to the default that the server has for the computer. `--organisation <organisation>` names another place and `--without-organisation` the one of no organisation. `list` shows every place and names each that the server could not read.
 
-Whoever the server shows a work can read each text that a session wrote into it, and an organisation can have many members. `hivemind` sends the texts as they are and looks for no password and no path in them. Beside them the server gets the id of the session, or the identifier of its work, and with the key it knows the computer. The spec `requests-to-the-server` has a server give other sessions the first eight characters of that id alone.
+Whoever the server shows a work can read each text that a session wrote into it, the words of the person in the request among them, and an organisation can have many members. Put nothing into them that those people are not to read: `hivemind` sends the texts as they are and looks for no password and no path in them. Beside them the server gets the id of the session, or the identifier of its work, and with the key it knows the computer. The spec `requests-to-the-server` has a server give other sessions the first eight characters of that id alone.
 
 ## Checks
 

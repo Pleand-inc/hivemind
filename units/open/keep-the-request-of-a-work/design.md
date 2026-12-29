@@ -180,7 +180,7 @@ The filed design has none for these commands, for reasons that hold here: each i
 
 ### The modules
 
-No module is new. `record_of_works` gets the three commands, the fields and the comparison with the answer, `words_on_the_record` the options and the number, `printed_work` the lines of an entry, and `command_on_the_record` the lines of the table above. `printed_work` has a function `part` for something else, which gets another name.
+No module is new. `record_of_works` gets the three commands, the fields and the comparison with the answer, `words_on_the_record` the options and the number, `command_line` the names of the three, `printed_work` the lines of an entry, and `command_on_the_record` the lines of the table above. `printed_work` has a function `part` for something else, which gets another name.
 
 ### The `README.md`
 
