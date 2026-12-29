@@ -77,6 +77,17 @@ What a server does with the request of a work:
 - It decides whose works it gives with their request. Without the request and the parts in an entry of `others`, a session does not take what was asked of another one for its own.
 - When it keeps no request of works, it passes over the two fields of `start` and `open`, gives neither in its answers, and answers `request`, `tick` and `untick` with 404.
 
+What a server does with a work that a session takes over:
+
+- A `claim` can hold in `said` the words in which a person asked the session to take the work over. The computer found them in a message that a person wrote in the conversation of that session, and sends none that it did not find. The server cannot check that, and learns of the person no more than the key says.
+- It answers a `claim` with `said` like one without it when no other session holds the work: when nobody holds it, when the session holds it already, when it is done and when it is missing. The words then count for nothing.
+- When another session holds the work, it makes the session of the request the holder, in one act with the look at who holds it. It does so also when that other session is one of another person, in a place to which both belong. It leaves the request, the parts, the notes and the branches as they are.
+- Whether it does that also for a work that was handed over while the heartbeats of its session come is its own decision. When it refuses, it does so with a word of its own.
+- It refuses a taking over with `no-words` when the words are white space alone, and with `name-not-said` when the name of the work does not stand in them as it is written. A name inside a longer one, such as `move-the-button` in `move-the-button-again`, does not stand there. Without the name nobody can tell later which work the person meant.
+- It keeps with the change the words as they came, the holder before and the time, so that a person can see who took a work from whom, and for which words.
+- It answers the commands of the holder before from then on like those of each other session that does not hold the work, `request`, `tick`, `untick`, `note`, `release` and `complete` with `not-holder`. Nothing else tells that session of the change.
+- When it knows no taking over, it passes over `said` and refuses the `claim` with `held`.
+
 In the scenarios the server is one that the test starts, its address is `https://work.example/hivemind`, the key of the computer is `k-3f9a`, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`, Q is the identifier of a question, and P is the address `https://code.example/ada/engine/pull/12`. The commands with which a session tells a step are those of the spec `steps-of-a-session`, the watcher, which sends the heartbeats, is that of the spec `watching-a-session`, the companion of an open session, which asks by itself, is that of the spec `asking-while-a-session-is-open`, and the spec `questions-of-a-session` says when a session has a question, when it is told with what it asks, and when it ended. In the scenarios on a question it asks for the call of `Bash` with the input `{"command":"uname -s"}`, and `answers` is `true` in the settings of the computer, unless a scenario says otherwise. The spec `holding-work` says how a session gives the commands and what they print. In the scenarios on the record S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened, and the work has the name `move-the-button`.
 
 ## Requirements
@@ -778,7 +789,7 @@ When the computer told `{"answer":"deny"}` and then a call ran that counts for t
 | --- | --- | --- |
 | `/works/<name>/start` | `{"session":"<session>","what":"<text>"}`, with `"request":"<text>"` beside it when the session gave a request, and `"parts":["<text>"]` when it gave parts | A new work that it holds |
 | `/works/<name>/open` | The same as for `start` | A new work that nobody holds |
-| `/works/<name>/claim` | `{"session":"<session>"}` | To hold a work that nobody holds |
+| `/works/<name>/claim` | `{"session":"<session>"}`, with `"said":"<text>"` beside it when the session gave the words of a person | To hold a work that nobody holds, and with `said` also one that another session holds |
 | `/works/<name>/request` | `{"session":"<session>"}` with `"request":"<text>"`, with `"parts":["<text>"]`, or with both, as the session gave them | To write the request of the work that it holds, its list of parts, or both |
 | `/works/<name>/tick` | `{"session":"<session>","part":<number>}` | To mark a part of the work that it holds as done |
 | `/works/<name>/untick` | `{"session":"<session>","part":<number>}` | To mark a part of the work that it holds as not done |
@@ -786,7 +797,7 @@ When the computer told `{"answer":"deny"}` and then a call ran that counts for t
 | `/works/<name>/release` | `{"session":"<session>"}`, with `"next":"<text>"` beside it when the session gave one, also an empty one | To hold the work no longer |
 | `/works/<name>/complete` | `{"session":"<session>"}` | To end the work that it holds as done |
 
-`parts` holds one text for each part that the session gave, in their order, and is never an empty list. `<number>` is the number of the part, a whole number from 1 to 4294967295.
+`parts` holds one text for each part that the session gave, in their order, and is never an empty list. `<number>` is the number of the part, a whole number from 1 to 4294967295. `said` holds the words as the session gave them, and is never empty.
 
 #### Scenario: Each command
 
@@ -812,6 +823,11 @@ When the computer told `{"answer":"deny"}` and then a call ran that counts for t
 
 - **WHEN** S gives `request` with a request and a part that each are a text with a space at its begin and at its end, `"`, `\`, two line feeds, a tab, `é` and an emoji
 - **THEN** the body is JSON, and its field `request` and the one entry of `parts` hold exactly that text
+
+#### Scenario: The words of a person
+
+- **WHEN** S gives `claim` with words that a person wrote, which are a text with a space at its begin and at its end, `"`, `\`, two line feeds, a tab, `é`, an emoji and `move-the-button`, and in another case with these words for the organisation `Acme`
+- **THEN** the server gets one `POST` at `/hivemind/works/move-the-button/claim` whose body holds beside `session` only the field `said` with exactly that text, and in the other case `"organisation":"Acme"` too
 
 ### Requirement: A command says of which organisation a work is
 
@@ -942,7 +958,9 @@ When the server does not do what the command asks, the answer has the status 409
 | `refused` | Answers | Why |
 | --- | --- | --- |
 | `exists` | `start`, `open` | A work has this name already. For `start`, one that this session holds is no reason to refuse |
-| `held` | `claim` | Another session holds the work |
+| `held` | `claim` | Another session holds the work, and the request has no `said`, or the server knows no taking over |
+| `no-words` | `claim` | Another session holds the work, and `said` is white space alone |
+| `name-not-said` | `claim` | Another session holds the work, and its name does not stand in `said`, or only inside a longer name |
 | `not-holder` | `request`, `tick`, `untick`, `note`, `release`, `complete` | Another session holds the work |
 | `not-held` | `request`, `tick`, `untick`, `note`, `release`, `complete` | No session holds the work |
 | `done` | each but `start` and `open` | The work is done |
