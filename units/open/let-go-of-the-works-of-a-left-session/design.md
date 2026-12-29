@@ -177,9 +177,10 @@ A proof is for a function of numbers and choices whose every value counts. The o
 | Before this unit, with the settings of this one | Any | The hook at the end acts as at a start and lets go of nothing. Its `hook add` takes the entry under `SessionEnd` out |
 | With this unit, `hook add` not given again | Any | No leaving is told. The line `leaving` of `hook show` says so |
 | With this unit | Knows no leaving and answers 404 | The hook ends without a word, and the works stay held. No `wasYours` comes, and the reminder is the one from before |
+| With this unit | Knows no leaving and answers an address that it does not know with another status, such as 403 | The hook ends with the line on a leaving of which it is not known whether it was taken, at each end of a session, and the works stay held |
 | With this unit | Knows leavings | As above |
 
-Neither has to come first.
+A server that answers 404 to an address that it does not know can come before the program or after it. A server that answers otherwise has to know leavings before a person gives `hivemind hook add` again: the contract asks 404 of a server that knows no leaving, and a server from before the contract had that sentence does not have to keep it. The one server that is built answers 403 there, read in its code. 403 is not taken like 404, because a proxy on the way answers so too, and a leaving that it kept from the server would be passed over without a word.
 
 ## What the server has to build
 

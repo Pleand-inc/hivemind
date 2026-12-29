@@ -42,7 +42,7 @@ Held by other sessions: 3. Held by no session, beside the ones above: 1. None of
 
 ## Not in this change
 
-- the part of the server: until it knows a leaving, it answers 404, and everything is as before
+- the part of the server: until it knows a leaving, it answers 404, and everything is as before. A server that answers another status there has to know leavings before a person gives `hivemind hook add` again
 - having the session after `/clear` hold the works of the one before
 - a session that is reached through a bridge and is archived there
 - what becomes of the works that the session of a handed-over work holds beside that work when it ends
