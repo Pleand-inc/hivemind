@@ -46,10 +46,16 @@ pub fn event() -> String {
     event_with("Bash", INPUT)
 }
 
+fn event_of_the_call(id: &str, name: &str, asked: &str) -> String {
+    asked.replace("PermissionRequest", name).replacen(
+        '{',
+        &format!(r#"{{"tool_use_id":"{id}","#),
+        1,
+    )
+}
+
 pub fn event_of_a_call(name: &str, asked: &str) -> String {
-    asked
-        .replace("PermissionRequest", name)
-        .replacen('{', r#"{"tool_use_id":"toolu_01","#, 1)
+    event_of_the_call("toolu_01", name, asked)
 }
 
 pub fn question_in(said: &str) -> String {
@@ -162,8 +168,23 @@ impl SessionAtAQuestion {
         question
     }
 
+    pub fn call_ran_in(&self, work: &str, event_of_the_call: &str) -> Ran {
+        start_with(
+            event_of_the_call,
+            &mut self.hook_that_runs(["settle", work]),
+        )
+        .ended()
+    }
+
     pub fn call_ran(&self, event_of_the_call: &str) -> Ran {
-        start_with(event_of_the_call, &mut self.hook_that_runs(["settle", W])).ended()
+        self.call_ran_in(W, event_of_the_call)
+    }
+
+    pub fn equal_call_ran(&self, id: &str) {
+        assert_ended_with(
+            "",
+            &self.call_ran(&event_of_the_call(id, "PostToolUse", &event())),
+        );
     }
 
     pub fn next_end_within(&self, longest: Duration) -> Arrival {
@@ -249,6 +270,11 @@ pub fn assert_that_it_ends_soon_without_a_decision(hook: Started) {
         "{lasted:?}"
     );
     assert_ended_with("", &ran);
+}
+
+pub fn assert_that_they_run_5_seconds_later<const COUNT: usize>(hooks: [&mut Started; COUNT]) {
+    thread::sleep(Duration::from_secs(5));
+    assert_eq!(hooks.map(Started::still_runs), [true; COUNT]);
 }
 
 pub fn assert_that_it_waits_and_printed_nothing(mut hook: Started) {

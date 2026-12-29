@@ -19,7 +19,9 @@ use crate::server::{
     told_the_end_of_the_session_of,
 };
 use crate::session::{P, Session, answered_with};
-use crate::session_at_a_question::{LONGEST_TIME_TO_AN_END, SessionAtAQuestion};
+use crate::session_at_a_question::{
+    DENIES, LONGEST_TIME_TO_AN_END, SessionAtAQuestion, assert_ended_with,
+};
 use crate::work::{ANOTHER_WORK, W, id_of};
 
 const LONGER_THAN_SOME_LOOKS: Duration = Duration::from_secs(3);
@@ -250,6 +252,31 @@ fn one_end_is_never_taken() {
         &told_the_end_of_the_question(others[0], "null"),
         seconds(90) + ROOM_OF_A_BUSY_COMPUTER,
     );
+}
+
+#[test]
+fn a_call_that_counts_while_the_server_holds_its_answer_to_the_end_back() {
+    let waiting = SessionAtAQuestion::new();
+    let _watcher = waiting.session.is_watched();
+    let hook = waiting.asks();
+    let question = waiting.told_question();
+    waiting
+        .session
+        .server
+        .answers_the_ends_of(&question, vec![Reply::taken_after(Duration::from_secs(5))]);
+    waiting.session.server.web_says(r#""deny""#, &question);
+    assert_ended_with(DENIES, &hook.ended());
+    waiting.end_arrives_soon(&question, r#""deny""#);
+
+    waiting.equal_call_ran("toolu_01");
+
+    assert_eq!(
+        waiting.ends_within(Duration::from_secs(5) + seconds(75)),
+        [told_the_end_of_the_question(&question, "null")]
+    );
+    let kept = waiting.questions().read(&id_of(&question)).unwrap();
+    assert_eq!(kept.calls, ["toolu_01"]);
+    assert_eq!(kept.told, Some(ToldEnd::Null));
 }
 
 #[test]

@@ -2,6 +2,7 @@ pub mod accompanied_session;
 pub mod address;
 pub mod agent;
 pub mod asking;
+pub mod calls_that_ran;
 pub mod command_line;
 pub mod companion;
 pub mod decision;

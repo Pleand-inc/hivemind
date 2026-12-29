@@ -6,6 +6,8 @@ use serde::de::IgnoredAny;
 use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
 
+use crate::calls_that_ran::CallThatRan;
+use crate::identifier::Identifier;
 use crate::json::Json;
 use crate::requests::Asked;
 
@@ -41,6 +43,7 @@ impl fmt::Display for Failure {
 #[serde(expecting = "an object")]
 pub struct Event {
     prompt_id: Option<String>,
+    tool_use_id: Option<String>,
     #[serde(default)]
     tool_name: String,
     tool_input: Option<Box<RawValue>>,
@@ -81,6 +84,16 @@ impl Event {
             .flat_map(|byte| [byte >> 4, byte & 15])
             .filter_map(|half| char::from_digit(half.into(), 16))
             .collect())
+    }
+
+    pub fn call_that_ran_at(self, millisecond: u64) -> Result<CallThatRan, Failure> {
+        Ok(CallThatRan {
+            digest: self.digest()?,
+            id: self
+                .tool_use_id
+                .unwrap_or_else(|| Identifier::made_at_random().text().to_owned()),
+            at: millisecond,
+        })
     }
 
     #[must_use]

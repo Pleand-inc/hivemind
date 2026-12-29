@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::calls_that_ran::{CallThatRan, EqualQuestion, counted_for};
 use crate::decision::Decision;
 use crate::identifier::Identifier;
 use crate::moment::millisecond_of;
@@ -15,6 +16,7 @@ const FOLDER: &str = "questions";
 const LOCK_OF_THE_FILES: &str = "files.lock";
 const LONGEST_WAIT_FOR_A_FIRST_WRITING: Duration = Duration::from_secs(10);
 const LONGEST_WAIT_FOR_A_CHANGE: Duration = Duration::from_secs(1);
+const LONGEST_WAIT_TO_COUNT_A_CALL: Duration = Duration::from_secs(5);
 const END_OF_THE_NAME_OF_A_FILE: &str = ".json";
 const END_OF_THE_NAME_OF_A_LOCK: &str = ".lock";
 
@@ -189,6 +191,50 @@ impl QuestionsOfAWork {
             .unwrap_or(true)
     }
 
+    fn equal_to(&self, digest: &str) -> Result<Vec<EqualQuestion>, Failure> {
+        let mut equal = Vec::new();
+        for id in self.ids()? {
+            let has_its_hook = self.may_have_its_hook(&id);
+            if let Ok(kept) = self.read(&id)
+                && kept.digest == digest
+            {
+                equal.push(EqualQuestion {
+                    id,
+                    kept,
+                    has_its_hook,
+                });
+            }
+        }
+        Ok(equal)
+    }
+
+    fn that_can_have_run_as(&self, call: &CallThatRan) -> Result<Vec<EqualQuestion>, Failure> {
+        let mut equal = self.equal_to(&call.digest)?;
+        equal.retain(|question| question.kept.asked <= call.at);
+        Ok(equal)
+    }
+
+    pub fn count(&self, call: &CallThatRan) -> Result<(), Failure> {
+        if self.that_can_have_run_as(call)?.is_empty() {
+            return Ok(());
+        }
+        let _held_until_it_is_counted = self.lock_within(LONGEST_WAIT_TO_COUNT_A_CALL)?;
+        counted_for(&call.id, self.that_can_have_run_as(call)?)
+            .iter()
+            .try_for_each(|question| self.write(&question.id, &question.kept))
+    }
+
+    fn take_out_of_those_without_an_answer(&self, call: &str, digest: &str) -> Result<(), Failure> {
+        let mut others = self.equal_to(digest)?;
+        others.retain(|other| {
+            other.kept.state == State::Open && other.kept.calls.iter().any(|its| its == call)
+        });
+        others.iter_mut().try_for_each(|other| {
+            other.kept.calls.retain(|its| its != call);
+            self.write(&other.id, &other.kept)
+        })
+    }
+
     pub fn write_down_as_told(&self, id: &Identifier, end: ToldEnd) -> Result<(), Failure> {
         let _held_until_it_is_written = self.lock_for_a_change()?;
         let mut question = self.read(id)?;
@@ -267,9 +313,14 @@ impl QuestionOfThisHook {
     }
 
     pub fn end_as(&self, state: State) -> Result<(), Failure> {
-        let question = self.questions.read(&self.id)?;
-        self.questions
-            .write(&self.id, &KeptQuestion { state, ..question })
+        let mut question = self.questions.read(&self.id)?;
+        question.state = state;
+        question.calls.truncate(1);
+        self.questions.write(&self.id, &question)?;
+        question.calls.first().map_or(Ok(()), |call| {
+            self.questions
+                .take_out_of_those_without_an_answer(call, &question.digest)
+        })
     }
 
     pub fn while_no_other_changes_it<T>(&self, act: impl FnOnce() -> Option<T>) -> Option<T> {

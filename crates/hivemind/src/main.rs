@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use hivemind::asking;
 use hivemind::command_line::{self, Command};
@@ -13,9 +13,11 @@ use hivemind::companion;
 use hivemind::detached;
 use hivemind::event_of_a_hook::{self, Event};
 use hivemind::hook;
+use hivemind::identifier::Identifier;
+use hivemind::kept_questions::{self, QuestionsOfAWork};
 use hivemind::key;
 use hivemind::living_sessions;
-use hivemind::moment::Moment;
+use hivemind::moment::{Moment, millisecond_of};
 use hivemind::open_files;
 use hivemind::own_folder::{self, OwnFolder};
 use hivemind::own_path;
@@ -33,6 +35,7 @@ enum Failure {
     NoHome,
     OwnPathNotKnown(io::Error),
     Accompany(companion::Failure),
+    CallNotCounted(kept_questions::Failure),
     CompanionNotStarted(detached::Failure),
     CompanionsNotCounted(own_folder::Failure),
     CompanionsNotEnded(own_folder::Failure),
@@ -63,6 +66,7 @@ impl fmt::Display for Failure {
                 "The path of hivemind itself could not be read: {cause}"
             ),
             Self::Accompany(cause) => cause.fmt(formatter),
+            Self::CallNotCounted(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
             Self::CompanionsNotCounted(cause) => cause.fmt(formatter),
             Self::Event(cause) => cause.fmt(formatter),
@@ -235,10 +239,20 @@ fn say_what_was_told(end: Result<Option<tell::Notice>, tell::Failure>) -> Result
     Ok(())
 }
 
-fn read_the_event_and_decide_nothing() {
-    match io::copy(&mut io::stdin().lock(), &mut io::sink()) {
-        Ok(_) | Err(_) => {}
-    }
+fn count_the_call_that_ran(
+    work: &OsStr,
+    own: impl FnOnce() -> Result<OwnFolder, Failure>,
+) -> Result<(), Failure> {
+    let ran_at = millisecond_of(SystemTime::now());
+    let event = Event::read_from(io::stdin().lock()).map_err(Failure::Event)?;
+    let call = event.call_that_ran_at(ran_at).map_err(Failure::Event)?;
+    work.to_str()
+        .and_then(Identifier::of)
+        .map_or(Ok(()), |work| {
+            QuestionsOfAWork::on_this_computer(&own()?, &work)
+                .count(&call)
+                .map_err(Failure::CallNotCounted)
+        })
 }
 
 fn question_of_the_session(
@@ -265,10 +279,9 @@ fn run(command: &Command) -> Result<(), Failure> {
             .map_err(|cause| Failure::QuestionNotTold(Box::new(cause)))?
             .put_to_the_web(print)
             .map_err(Failure::NotPrinted),
-        Command::QuestionSettle(_) => {
-            read_the_event_and_decide_nothing();
-            Ok(())
-        }
+        Command::QuestionSettle(work) => match count_the_call_that_ran(work, own) {
+            Ok(()) | Err(_) => Ok(()),
+        },
         Command::SessionAccompany(number) => accompany_the_process_with(*number, own()?),
         Command::SessionList => list_the_living_sessions(&own()?),
         Command::SessionWatch(work) => {

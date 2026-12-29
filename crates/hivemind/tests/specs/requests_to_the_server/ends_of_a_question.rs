@@ -165,6 +165,37 @@ fn a_question_that_was_taken() {
 }
 
 #[test]
+fn a_yes_at_the_terminal_and_then_a_no_on_the_web() {
+    let watched = WatchedQuestion::of(SessionAtAQuestion::new());
+    let taken_back = watched.end_that_says("null");
+    watched.web_says(r#""deny""#);
+    assert_ended_with(DENIES, &watched.hook.ended());
+    watched
+        .waiting
+        .end_arrives_soon(&watched.question, r#""deny""#);
+
+    watched.waiting.equal_call_ran("toolu_01");
+
+    assert_eq!(watched.waiting.ends_within(seconds(75)), [taken_back]);
+}
+
+#[test]
+fn the_first_end_was_not_taken() {
+    let watched = WatchedQuestion::whose_end_gets(vec![Reply::closed()]);
+    let taken_back = watched.end_that_says("null");
+    watched.web_says(r#""deny""#);
+    assert_ended_with(DENIES, &watched.hook.ended());
+    watched
+        .waiting
+        .end_arrives_soon(&watched.question, r#""deny""#);
+
+    watched.waiting.equal_call_ran("toolu_01");
+
+    let ends = watched.waiting.ends_within(seconds(150));
+    assert_eq!(ends, [taken_back]);
+}
+
+#[test]
 fn a_question_that_the_server_ends_or_refuses() {
     thread::scope(|scope| {
         for status in [409, 404] {
