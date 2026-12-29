@@ -182,16 +182,6 @@ The filed design has none for these commands, for reasons that hold here: each i
 
 No module is new. `record_of_works` gets the three commands, the fields and the comparison with the answer, `words_on_the_record` the options and the number, `command_line` the names of the three, `printed_work` the lines of an entry, and `command_on_the_record` the lines of the table above. `printed_work` has a function `part` for something else, which gets another name.
 
-### The part of the checks
-
-The tests of `holding_work::` run in the second part of the checks of a pull request, and no longer in the first.
-
-Reason: with the tests of this unit in the first part, that part failed twice on macOS, each time at another test that measures time and that this unit does not touch: `retry_after::a_run_a_command_and_the_watcher` and `heartbeats::answers_of_every_kind`. Both run in the first part. The second part was the shortest of the three on macOS in the one run that was read. The cause of the two failures was not established, so the move takes away the one thing that this unit added to them, which is load.
-
-Rejected: to leave the parts and run a failed job again. Each pull request would then meet it.
-
-Cost: when one of the two tests fails again, the load of these tests was not the cause, and the test has to be measured by itself.
-
 ### The `README.md`
 
 The section on the record of works gets the three commands and the two options, and says these things:
@@ -234,7 +224,7 @@ A server can keep what a `request` replaced. A list that was written again with 
 - The size of a list in point 7 is a calculation, with three bytes for a syllable and the names of the fields. It was not measured.
 - How often a session gives a part again in another text was not counted.
 - That a session of Claude Code writes the words of a person and not a summary was not tried.
-- Why the first part of the checks failed twice on macOS was not established. In one failure two watchers met at the lock of the telling, and the one that skipped its turn came back after the 75 seconds of the test; in the other the test took 301 seconds where it takes 151. Both are readings of the logs.
+- Why the first part of the checks failed twice on macOS at the commit b0db5f0 was not established. The two tests that failed measure time, and this unit does not touch them: `retry_after::a_run_a_command_and_the_watcher` and `heartbeats::answers_of_every_kind`. In one failure two watchers met at the lock of the telling, and the one that skipped its turn came back after the 75 seconds of the test; in the other the test took 301 seconds where it takes 151. Both are readings of the logs. The tests of `holding_work::` had ended before the tests of `requests_to_the_server::` began, so their load is not the cause, and they stay in the first part.
 
 ## Scenario review
 
