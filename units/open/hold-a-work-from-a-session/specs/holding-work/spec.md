@@ -24,7 +24,7 @@ In the scenarios the settings are complete, a key is set, `CLAUDE_CODE_SESSION_I
 | `hivemind work complete <name>` | Ends a work that this session holds as done |
 | `hivemind work list` | Prints the works |
 
-Each sends the one request that the spec `requests-to-the-server` has for it, and asks nothing at the keyboard. The first colon of `--branch` ends the repository. The word after an option is its value, also when it begins with a hyphen, and an empty text is a value of `--progress`, `--waits` and `--next`.
+The first six take also `--organisation <organisation>` or `--without-organisation`. Each of the seven sends the one request that the spec `requests-to-the-server` has for it, and asks nothing at the keyboard. The first colon of `--branch` ends the repository. The word after an option is its value, also when it begins with a hyphen, and an empty text is a value of `--progress`, `--waits` and `--next`.
 
 #### Scenario: A work from its begin to its end
 
@@ -46,9 +46,43 @@ Each sends the one request that the spec `requests-to-the-server` has for it, an
 - **WHEN** `hivemind work note move-the-button` runs with `--waits ""`, with `--next "- look at the phone"` and with `--branch engine:feat/move`, and `hivemind work release move-the-button` with `--next ""`, each in a call of its own
 - **THEN** each ends with 0, and the server got that one value in each of the four, the empty ones as empty texts
 
+#### Scenario: Values that look like options
+
+- **WHEN** `hivemind work start move-the-button --what "- the button" --organisation "-Acme"`, `hivemind work note move-the-button --progress "" --waits "--next" --branch "-engine:-feat"` and `hivemind work release move-the-button --next "--what"` run
+- **THEN** each ends with 0, and the server got `- the button` and `-Acme`, an empty text, `--next` and the branch `-feat` of `-engine`, and `--what`, each as the value of the option before it
+
+### Requirement: Two options say of which organisation a work is
+
+`--organisation` takes the name of an organisation, or the identifier that the server has for it, and the command names it in its request as it was given. With `--without-organisation` the request says that the work is of no organisation, and without one of the two options it says nothing of it. Which organisations there are, and which one is meant when nothing is said, is known to the server alone. `hivemind` keeps none of it and looks at no folder, file or variable for it.
+
+#### Scenario: Each command with each option
+
+- **WHEN** each of the six commands runs with `--organisation "Lifts & Sons"`, with `--without-organisation` and with neither
+- **THEN** the server got `Lifts & Sons` as the organisation in each request of the first kind, `null` in each of the second, and no field `organisation` in each of the third
+
+#### Scenario: An identifier
+
+- **WHEN** `hivemind work claim move-the-button --organisation org-1` runs
+- **THEN** the server got `org-1` as the organisation
+
+#### Scenario: A folder, a file and a variable that name an organisation
+
+- **WHEN** `hivemind work start move-the-button --what "Move the button"` runs in the folder `/srv/projects/Acme`, which holds a file `.organisation` with `Acme`, while `ORGANISATION` and `HIVEMIND_ORGANISATION` are `Acme`
+- **THEN** the request has no field `organisation`
+
+#### Scenario: A command after one that named an organisation
+
+- **WHEN** `hivemind work start move-the-button --what "Move the button" --organisation Acme` ended with 0, and `hivemind work note move-the-button --progress "Half of it"` runs
+- **THEN** the request of the note has no field `organisation`
+
+#### Scenario: A work that was handed over
+
+- **WHEN** `hivemind work complete` runs with W and `--organisation Acme`, and in another case with W and `--without-organisation`
+- **THEN** it ends with 2, its standard error says that a work that was handed over takes no organisation, the server gets no request, and no step of W is kept
+
 ### Requirement: Words that cannot be read send nothing
 
-A command that gets another number of words than its row of the table, an option that its row does not have, an option twice or without its value, `start` or `open` without `--what` or with an empty one, `note` without an option, `--pr` without `--branch`, a `--pr` that is no whole number from 1 to 4294967295, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
+A command that gets another number of words than its row of the table, an option that it does not take, an option twice or without its value, `--organisation` beside `--without-organisation` or with an empty text, `start` or `open` without `--what` or with an empty one, `note` without one of the options of its row, `--pr` without `--branch`, a `--pr` that is no whole number from 1 to 4294967295, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
 
 #### Scenario: Each kind of word
 
@@ -58,6 +92,16 @@ A command that gets another number of words than its row of the table, an option
 #### Scenario: The same faults at the other commands
 
 - **WHEN** `open` runs with `--next s3cret`, `note` and `release` with `--what s3cret`, `start` and `open` with `--what s3cret --what s3cret`, `release` with `--next s3cret --next s3cret`, `start`, `open` and `release` with their option at the end and no value, and `start move-the-button --what Move s3cret button`, each in a call of its own
+- **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
+
+#### Scenario: Each option at each fault
+
+- **WHEN** each of the seven commands runs with `--color s3cret`, each but `note` with `--progress s3cret`, `--waits s3cret`, `--branch s3cret:a` and `--pr 12`, and `claim`, `complete` and `list` with `--what s3cret`, `note` runs with each of `--progress s3cret`, `--waits s3cret`, `--branch s3cret:a` and `--branch s3cret:a --pr 12` in which one option stands twice, and with each of `--progress`, `--waits`, `--branch` and `--pr` at its end, and the byte `FF` stands in the name, and in the value of `--what`, `--waits`, `--next`, `--branch` and `--organisation`, each in a call of its own
+- **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
+
+#### Scenario: Faults of the two options on the organisation
+
+- **WHEN** each of the six commands runs with `--organisation` at its end, with `--organisation ""`, with `--organisation s3cret --organisation s3cret`, with `--without-organisation` twice, and with `--organisation s3cret --without-organisation`, `note` runs with `--organisation s3cret` and with `--without-organisation` as its one option, and `list` with each of the two, each in a call of its own
 - **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
 
 ### Requirement: The name of a work has one form
@@ -167,12 +211,15 @@ When the server refused the command, the command ends with 1, its standard outpu
 | `held`, `not-holder` | That another session holds the work, with the holder when the answer gives one, and that this session does not hold it |
 | `not-held` | That no session holds the work, and that `hivemind work claim` takes it |
 | `done` | That the work is done |
-| `missing` | That no work has this name, and that `hivemind work start` begins one |
+| `missing` | That no work of this name was found, that `hivemind work start` begins one, and that `hivemind work list` shows of which organisation a work is, which `--organisation` or `--without-organisation` names |
 | `branch-taken` | That another work has the branch, with its name when the answer gives one |
 | `handed-over` | That the work was handed over to this session, and that `hivemind work complete` or `hivemind work fail` ends it, each with the identifier that names this session |
+| `unknown-organisation` | That the server knows no such organisation of this person, with the text of `--organisation`. Without that option, that this holds for the organisation that the server uses when none is named, and that `--organisation` or `--without-organisation` names another place |
+| `ambiguous-organisation` | That more than one organisation of this person has this name, and that `--organisation` takes one of the identifiers, with those that the answer gives |
+| `held-twice` | That this session holds a work of this name in more than one place, and that an option has to name one, with the option for each place that the answer gives |
 | Another word | That the server refused it, with the word |
 
-A holder is given as the list gives it.
+A holder is given as the list gives it. A line that gives `--organisation` with a text from the answer gives the text so that a POSIX shell reads it as one word: as it is when it holds only ASCII letters, digits, `-`, `_` and `.`, and else between single quotes, with `'\''` for each single quote in it.
 
 #### Scenario: Each refusal
 
@@ -187,16 +234,36 @@ A holder is given as the list gives it.
 #### Scenario: A work that was handed over
 
 - **WHEN** the session of W runs `hivemind work complete` with the name that the list gives for that work, and the server refuses it with `handed-over`
-- **THEN** the command ends with 1, and its standard error says that the work was handed over to this session and holds `hivemind work complete 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11` and `hivemind work fail 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`
+- **THEN** the command ends with 1, its standard output is empty, and its standard error is one line that holds the name, says that this command wrote nothing and that the work was handed over to this session, and holds `hivemind work complete 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11` and `hivemind work fail 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`
+
+#### Scenario: Refusals that speak of an organisation
+
+- **WHEN** the server refuses `hivemind work start move-the-button --what x --organisation Acme` with `unknown-organisation`, and with `ambiguous-organisation` and `"organisations":["org-1","org-2"]`, `hivemind work claim move-the-button` with `unknown-organisation` and with `missing`, and `hivemind work complete move-the-button` with `held-twice` and `"organisations":["Acme",null]`, each in a case of its own
+- **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, says what the row of the word says and that this command wrote nothing, and holds `Acme` in the first case, `org-1` and `org-2` in the second, `--organisation` and `--without-organisation` in the third, those and `hivemind work list` in the fourth, and `--organisation Acme` and `--without-organisation` in the fifth
+
+#### Scenario: An organisation whose name is no word of a shell
+
+- **WHEN** the server refuses `hivemind work complete move-the-button` with `held-twice` and `"organisations":["Lifts & Sons","Ada's; $(date)"]`
+- **THEN** the standard error holds `--organisation 'Lifts & Sons'` and `--organisation 'Ada'\''s; $(date)'`
+
+#### Scenario: Refusals that name no organisation
+
+- **WHEN** the server refuses `hivemind work start move-the-button --what x --organisation Acme` with `ambiguous-organisation` and `hivemind work release move-the-button` with `held-twice`, each without `organisations`
+- **THEN** each ends with 1, and its standard error is one line that says what the row of the word says, with `--organisation` in it
 
 ### Requirement: Without a clear answer a command says that nothing is known
 
-When the request was sent or tried and its answer says neither that the command did what it asks nor that it was refused, the command ends with 1, and its standard output is empty. Its standard error is one line that holds the name of the work, says what happened, that it is not known whether the record was written, that the session is not to count on it, that the command can be run again, and that `hivemind work list` shows who holds the work.
+When the request was sent or tried and its answer says neither that the command did what it asks nor that it was refused, the command ends with 1, and its standard output is empty. Its standard error is one line that holds the name of the work, says what happened, that it is not known whether the record was written, that the session is not to count on it, that `hivemind` keeps nothing of it for later, that the command can be run again with the same words, and that `hivemind work list` shows who holds the work.
 
 #### Scenario: Each kind of failure
 
 - **WHEN** `hivemind work claim move-the-button` runs while nothing listens at the address, while the server closes the connection, while it sends nothing for 10 seconds, while it answers with 401, with 404 and with 500, with 200 and a body that is no JSON, and with 200 and a work that another session holds, each in a case of its own
-- **THEN** each ends with 1 within 12 seconds, its standard output is empty, and its standard error is one line that holds `move-the-button`, `hivemind work claim`, `hivemind work list` and what happened, and says that it is not known whether the record was written and that the session is not to count on it
+- **THEN** each ends with 1 within 12 seconds, its standard output is empty, and its standard error is one line that holds `move-the-button`, `hivemind work claim`, `hivemind work list` and what happened, and says that it is not known whether the record was written, that the session is not to count on it, and that the command can be run again with the same words
+
+#### Scenario: Each command without an answer
+
+- **WHEN** each of the six commands runs for `move-the-button` while the server closes the connection
+- **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, what happened and `hivemind work list`, and says that it is not known whether the record was written, that the session is not to count on it, that `hivemind` keeps nothing of it for later, and that the command can be run again with the same words
 
 #### Scenario: The command is run again
 
@@ -286,15 +353,16 @@ Held by no session:
 
 ### Requirement: The entry of a work gives each value that the server gave
 
-An entry is the name of the work after two spaces, and under it a line for each value that the answer gives, after four spaces: `holder:`, `what:`, `progress:`, `waits:`, `next:`, and one `branch:` for each branch, in this order. The line of a holder gives the session, `on` with the computer, the state after a comma, and `last worked` with the time after a comma, as far as they are given. The line of a branch gives the repository, a colon and the branch, and `#` with the number of the pull request when there is one. A value that is not given has no line.
+An entry is the name of the work after two spaces, and under it a line for each value that the answer gives, after four spaces: `organisation:` with the text that `--organisation` takes, or `without an organisation` when the answer has `null` there, `holder:`, `what:`, `progress:`, `waits:`, `next:`, and one `branch:` for each branch, in this order. The line of a holder gives the session, `on` with the computer, the state after a comma, and `last worked` with the time after a comma, as far as they are given. The line of a branch gives the repository, a colon and the branch, and `#` with the number of the pull request when there is one. A value that is not given has no line.
 
 #### Scenario: Every value
 
-- **WHEN** a work of `others` has the holder `{"session":"0a1b2c3d","computer":"ada-laptop","state":"alive","workedAt":"2026-12-29T10:15:00Z"}`, `what`, `progress`, `waits` and `next` with the texts `a`, `b`, `c` and `d`, and the branches `feat/move` of `engine` with the pull request 12 and `docs/move` of `notes` without one
+- **WHEN** a work of `others` has the organisation `Lifts & Sons`, the holder `{"session":"0a1b2c3d","computer":"ada-laptop","state":"alive","workedAt":"2026-12-29T10:15:00Z"}`, `what`, `progress`, `waits` and `next` with the texts `a`, `b`, `c` and `d`, and the branches `feat/move` of `engine` with the pull request 12 and `docs/move` of `notes` without one
 - **THEN** its entry is
 
 ```
   paint-the-door
+    organisation: Lifts & Sons
     holder: 0a1b2c3d on ada-laptop, alive, last worked 2026-12-29T10:15:00Z
     what: a
     progress: b
@@ -304,9 +372,22 @@ An entry is the name of the work after two spaces, and under it a line for each 
     branch: notes:docs/move
 ```
 
+#### Scenario: One name in three places
+
+- **WHEN** `free` holds `oil-the-lift` with `"organisation":"Acme"`, with `"organisation":null` and without that field, each with no other value
+- **THEN** the lines under `Held by no session:` are
+
+```
+  oil-the-lift
+    organisation: Acme
+  oil-the-lift
+    without an organisation
+  oil-the-lift
+```
+
 #### Scenario: Values that are missing
 
-- **WHEN** `what` and `progress` are `null`, `waits` is an empty text, `next` is not there, `branches` is empty, and the holder has a computer alone beside its session, in another case the state `silent` alone, and in a third the time `2026-12-29T10:15:00Z` alone
+- **WHEN** `organisation` is not there, `what` and `progress` are `null`, `waits` is an empty text, `next` is not there, `branches` is empty, and the holder has a computer alone beside its session, in another case the state `silent` alone, and in a third the time `2026-12-29T10:15:00Z` alone
 - **THEN** the entry has no line but its name and its holder, which is `0a1b2c3d on ada-laptop`, `0a1b2c3d, silent` and `0a1b2c3d, last worked 2026-12-29T10:15:00Z`
 
 ### Requirement: Each value of the record stands in one line
@@ -315,13 +396,13 @@ In each text that a command prints from an answer, a line end becomes one space,
 
 #### Scenario: A text that looks like the output
 
-- **WHEN** `next` is `Look`, a line feed, `Held by this session:`, a carriage return and a line feed, `  paint-the-door`, U+2028, the byte `1B`, `[2K` and U+009B, and the same text stands in `what`, in `progress`, in `waits`, in a repository, in a branch, in each field of a holder, and in `work` beside `branch-taken`
+- **WHEN** `next` is `Look`, a line feed, `Held by this session:`, a carriage return and a line feed, `  paint-the-door`, U+2028, the byte `1B`, `[2K` and U+009B, and the same text stands in `what`, in `progress`, in `waits`, in a repository, in a branch, in each field of a holder, in `organisation`, in `organisations` beside `held-twice`, and in `work` beside `branch-taken`
 - **THEN** in the output of `list`, of `claim` and of each refusal that gives the text it stands in one line, as `Look Held by this session:   paint-the-door [2K`
 
-#### Scenario: The other line ends, a tab and a name
+#### Scenario: The other line ends, a tab and other control characters
 
-- **WHEN** `next` is `a`, a carriage return, `b`, U+0085, `c`, U+2029, `d`, a tab and `e`, and the list gives the same text as the name of another work
-- **THEN** each stands in one line, as `a b c d`, a tab and `e`
+- **WHEN** `next` is `a`, a carriage return, `b`, U+0085, `c`, U+2029, `d`, a tab, U+0000, U+0007, U+0008, U+000B, U+000C, U+007F, U+0080 and `e`
+- **THEN** it stands in one line, as `a b c d`, a tab and `e`
 
 ### Requirement: A list that was not read is no empty list
 

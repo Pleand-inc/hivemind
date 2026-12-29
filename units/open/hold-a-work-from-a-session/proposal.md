@@ -21,7 +21,8 @@ A session writes and reads the record with seven commands, whether a person open
 | `hivemind work list` | Shows the works of this session, of other sessions, and those that nobody holds |
 
 - Works that a session begins and works that a person hands over are works of one record. One that was handed over keeps the commands that it has: `take`, `show`, `link`, `complete` and `fail`, each with its identifier. `complete` is one command for both, and what follows it says which work is meant.
-- The server decides everything: who holds a work, which works a session is shown, and where a work is kept. The computer sends one request over HTTPS with its key for each command, and prints the answer.
+- A server can keep works apart by organisation. Each computer has a default there, which `start`, `open` and `claim` use. `--organisation <organisation>` names another one for a work, and `--without-organisation` none. `note`, `release` and `complete` find the work that the session holds by its name, and take the two options for the case that it holds two of one name. The list shows the works of all organisations of the person, and of which one each work is.
+- The server decides everything: who holds a work, which works a session is shown, which organisation is the default, and whether a person belongs to one. The computer sends one request over HTTPS with its key for each command, and prints the answer.
 - A command says that a session holds a work only when the server said so in the answer to this command. Without a clear answer it says that nothing is known, keeps nothing for later and sends nothing again.
 - The spec `requests-to-the-server` holds the two new requests, so that a person who writes a server reads them there.
 
@@ -29,6 +30,9 @@ A session writes and reads the record with seven commands, whether a person open
 
 - A command needs the server. Without it no work is begun, noted or ended, and the session has to give the command again.
 - The words of a session leave the computer: the name of a work, what it is, how far it is and what is left. Whoever may read the record at the server reads them.
+- A session that names an organisation shows its words to the people of that organisation, and one that names none shows them where the default says. The answer to each command says which it was, after the server has the words.
+- A `start` that is given again without the organisation that it had begins a second work of that name.
+- The list fails as a whole when the server cannot read the works of one organisation.
 - `hivemind work complete` keeps its step for later when it gets an identifier, and keeps nothing when it gets a name. What it prints says which of the two happened.
 - A person who opened a session sees it as `silent` in the list of others some time after its last command, although it works. A later unit brings the sign that it lives.
 - When a person closes a session, its works stay held. The session has to release them before, until a later unit does it.
@@ -44,7 +48,6 @@ A session writes and reads the record with seven commands, whether a person open
 
 - the request of a person in their words with its parts, and the marks for the parts that are done
 - taking over a work that another session holds
-- naming a place of the record when the server has more than one for a person
 - telling a session at its start which works it holds
 - the sign that a session lives which a person opened, letting go of its works when it was left, and following it after `/clear`
 - a list of the folders of the computer that belong to no work
@@ -55,7 +58,7 @@ A session writes and reads the record with seven commands, whether a person open
 
 ### New Capabilities
 
-- `holding-work`: the seven commands, which session they act for, what they print, and what they say when the server refuses or does not answer.
+- `holding-work`: the seven commands, which session they act for, how they name an organisation, what they print, and what they say when the server refuses or does not answer.
 
 ### Modified Capabilities
 

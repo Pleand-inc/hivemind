@@ -52,7 +52,7 @@ Cost: until the second unit a work that a dead session holds cannot be taken ove
 | `take --said` | `claim --said`, in the next unit | `take` has a meaning already |
 | `request`, `tick`, `untick`, `--request`, `--part` | the same, in the next unit | |
 | `list` | `list` without the folders that belong to no work | See below |
-| `--organisation`, `--without-organisation` | left out | The server decides where a work is kept. See below |
+| `--organisation`, `--without-organisation` | the same at the six commands that write, and left out at `list` | A person can work for several organisations on one computer. `list` shows the works of all of them. See below |
 
 ### `complete` ends a work of either kind
 
@@ -116,28 +116,55 @@ Rejected: that the commands of the record take W as well as a name. A work would
 
 Cost: the end of the session of W is told as a step of W alone, and only when it told no end before. Other works that it holds stay held, as with a session that a person closes.
 
-### The key names the person, and the server keeps the rule for the place
+### Each computer has a default organisation at the server, and each work can name another one
 
-The earlier commands could write into more than one record: the one of an organisation of the person or one without. They chose by an option, by a note on the computer on where the work was begun, and else by what the person had set when signing in on that computer. After this unit no option, no note and no sign-in on the computer has a part in it. The server knows from the key who the person is, and keeps two rules:
+A server can keep the works of each organisation apart, and works of no organisation beside them. Who may read a work depends on that place. The earlier commands chose it by an option, by a note on the computer on where the work was begun, and else by what the person had set when signing in on that computer. The note and the sign-in go away. The default stands at the server, with the key of the computer, and the option stays.
 
-- A work that is begun goes to the place that the server has for that key.
-- A name that a session gives means the work of that name that this session holds, and else the one in the place of that key.
+| Command | Without an option | With `--organisation <organisation>` or `--without-organisation` |
+| --- | --- | --- |
+| `start`, `open`, `claim` | The default of the computer | That place |
+| `note`, `release`, `complete` | The work of that name that this session holds, in whatever place. Two of them are refused with `held-twice`, which gives the option for each | That place |
+| `list` | All places of the person | Takes no option |
 
-Reason: a rule on the computer would be one copy for each computer, and a person who changes it would have to do so on each. An option would let a session decide who can read its words. The key was made by a person who is signed in at the server, and there the place can be shown and changed.
+Reason for the default at the server: a person mostly works for one organisation on a computer, and a session that forgets an option should land there. The key was made by a person who is signed in at the server, and there the default can be shown and changed. A copy on each computer could differ from it.
 
-Rejected: a key of the settings for the place. It would name something of the server on the computer, and a computer that was not changed would go on writing where the person no longer wants it.
+Reason for the option: one computer can hold the work of a company and that of another organisation. The folder does not say which it is, because sessions for both begin in one folder.
 
-Cost: a person who works for two places on one computer cannot choose for a single work. When that is needed, the server can answer with a word that `hivemind` prints, and a later unit can bring an option.
+Reason for the other three without an option: the session has begun or claimed the work and has said the place once. A note that had to say it again would go to the wrong place each time that the session forgets it. The answer to a name that the session holds nowhere comes from any place that has the name, so that a second `release` after a lost answer still hears `not-held` and not `missing`.
+
+The option keeps its earlier spelling, because sessions and people know it. It takes the name, and the identifier that the server has for the organisation, because a person can belong to two of one name. `ambiguous-organisation` gives the identifiers.
+
+An organisation that does not exist and one to which the person does not belong are refused with one word, `unknown-organisation`. Two words would tell anybody with a key which organisations there are. The default is refused in the same way when the person has left it. Going on to another place would show the words of a session to people for whom they are not meant.
+
+The answer to a command names the organisation, and `hivemind` counts it as a yes only when it is the one of the option. A server that passes over the field without knowing it would else write a work into its one place, and the session would take it for one of the organisation. The line `without an organisation` in the entry of a work is there for the same reason: a session has to see that `claim` needs `--without-organisation` when the default is an organisation.
+
+A server that has no organisations refuses each one that is named and takes `--without-organisation` as nothing said, so the same words of a session work at both kinds of server as far as they can. Its answers have no field, and no entry has a line on it.
+
+Rejected:
+
+- A key of the settings, or a note on where a work was begun. The server knows both, and a copy on the computer can be older.
+- That `note`, `release` and `complete` go to the default as well. Each command on a work of another organisation would need the option.
+- That the first of two works of one name is meant. Its end would be written to the wrong one, and an end is not taken back.
+- That `claim` looks in all places. The same name can stand for two works, and the session would hold one that nobody meant.
+- An option at `list`. A session that has a work in another place would have to know that before it asks.
+- A list that lacks the place that could not be read, with a line on it. A session would read that nobody does a thing that somebody does.
+
+Cost:
+
+- A session decides with the option who can read its words. The person does not see it before the server has them.
+- A `start` that is given again without the option that it had begins a second work of that name in the default. The line on a lost answer says to use the same words, and each answer shows the organisation.
+- When one place of the server cannot be read, `list` shows nothing at all.
+- `list` shows the works of all organisations of a person to a session that works for one of them.
 
 ### A session believes only the answer to its own command
 
 | What came back | What the command says | Ends with |
 | --- | --- | --- |
-| 200 with the work that was asked for, in the state that the command leads to, held by this session or by nobody as the command wants it | The work | 0 |
+| 200 with the work that was asked for, in the state that the command leads to, held by this session or by nobody as the command wants it, and of the organisation that the command named | The work | 0 |
 | 409 with a word | That nothing was written, and why | 1 |
 | Anything else, and nothing | That it is not known whether the record was written, and that the session is not to count on it | 1 |
 
-Reason: a session goes on with a work because it holds it. An answer that was lost, a page of a proxy with the status 200 and an answer that belongs to another request must not look like a yes. The name, the state and the session in the answer make that sure.
+Reason: a session goes on with a work because it holds it. An answer that was lost, a page of a proxy with the status 200 and an answer that belongs to another request must not look like a yes. The name, the state, the session and the organisation in the answer make that sure.
 
 A command is sent once and never kept for later, unlike a step. A step tells what happened and stays true. A claim that arrives an hour later takes a work for a session that went on without it.
 
@@ -167,7 +194,9 @@ Cost: `note <name> --next --waits` writes `--waits` as what comes next. The comm
 
 Reason: a server that has no record of works answers 404 to a path that it does not know. A 404 for a work that is missing would look the same, and the session would begin a work that is there.
 
-Rejected: the form of RFC 9457 for errors, with an address for each kind. A word of a fixed list is what a failed start has already, and a computer looks no address up. A word that `hivemind` does not know is printed, so a server can refuse for a reason of its own.
+Rejected: the form of RFC 9457 for errors, with an address for each kind. A word of a fixed list is what a failed start has already, and a computer looks no address up. A word that `hivemind` does not know is printed, so a server can refuse for a reason of its own. The word alone makes the refusal. A holder or a list of organisations beside it that cannot be read is left out of the line, because the session needs to know first that it does not hold the work.
+
+The line gives an option with the name of an organisation in quotes where a shell needs them. A session copies such a line, and a name such as `Lifts & Sons` would run a second command.
 
 ### Each command has its path, and the word of the path is the word of the command
 
@@ -209,7 +238,7 @@ Reason: the server decides what a session may see of the work of another one. A 
 
 A model of Quint shows what can happen when several things act in turn. In this unit a command is one request without a state on the computer, and who holds a work is decided in one transaction of the server's database. What is left is the order of two requests of one session, which the table above goes through.
 
-A proof with `cargo-anneal` is for a function of numbers and choices whose every value counts. Whether an answer counts as a yes is the comparison of three texts, and the scenarios break each one alone.
+A proof with `cargo-anneal` is for a function of numbers and choices whose every value counts. Whether an answer counts as a yes is the comparison of four texts, and the scenarios break each one alone.
 
 Rejected: a model of the server. It would show the rules of a program that is not in this repository.
 
@@ -249,12 +278,16 @@ For the person who builds the server's side. The spec `requests-to-the-server` h
 1. Seven addresses that let a computer in by its key alone: `POST` at `/works/<name>/start`, `/open`, `/claim`, `/note`, `/release` and `/complete`, and `GET` at `/works`. When a guard stands before all addresses, it has to let these through.
 2. Each command calls the one function of the record that has its rule, once and in one transaction, and no rule is written a second time: a new work that is held, a new work that is open, a claim, a note, a release and an end as done. The list needs the reading of all works that are not done, with the last sign of each holder. The part of the server that answers needs the right to call each of them.
 3. The words of the refusals: "nobody holds it" is `not-held`. A name or a branch that the record refuses for its form is a refusal with a word of the server's own.
-4. The tie from the key to the person, to the computer by the name that others see, and to the place of the record.
+4. The tie from the key to the person, to the computer by the name that others see, and to the default of the computer: one organisation of the person, or none. A key that has no default set begins its works in the place without an organisation. A way for the person to see and change the default.
+   - The organisations of the person at the moment of the request, by name and by identifier, for a command that names one and for the default.
+   - For `note`, `release` and `complete` without an organisation: a look for the work that the session holds in every place of the person, and when there is none, for one that it completed and for one of that name. A place that cannot be read there gives another status than 200 and 409, because `missing` would not be known.
+   - For `GET /works`: the works of every place of the person, each with the text that names its organisation, or `null`.
+   - The words `unknown-organisation`, `ambiguous-organisation` with the identifiers, and `held-twice` with the places.
 5. The holder: the session of the request as it is. When it is the identifier of a work that this computer got, it is the holder under which the steps and the heartbeats of that work are kept. A request with the session of another computer is answered as one of a session that holds nothing.
 6. The sign of the session with each command, also with one that is refused, with the computer of the key and the time of the request. The sign of W keeps the kind that its heartbeats give it.
 7. `handed-over` for `release` and `complete` of the work that was handed over to the session of the request.
 8. `yours`, `others` and `free` for the list. `others` with the first eight characters of the session, and without `progress`, `waits` and `next` when a session asks and the server keeps to what the earlier list did. Whether a call without a session gets them is the server's choice.
-9. An answer within 10 seconds, also when the database slept, and an end of a transaction that did not come that far.
+9. An answer within 10 seconds, also when a database slept and when the works of several organisations stand in several databases, and an end of a transaction that did not come that far.
 10. An answer to `GET /works` below 1,000,000 bytes, with several hundred works that nobody holds.
 11. A decision on a work that was handed over and that no computer has started yet: whether `free` gives it, and whether a session can claim it while a computer can still get it.
 
@@ -276,7 +309,7 @@ For the person who builds the server's side. The spec `requests-to-the-server` h
 - That the id which `claude --bg` prints is the part of `CLAUDE_CODE_SESSION_ID` before its first hyphen was seen in the environment of a hook, in one session, and not in that of a command that the session ran.
 - That a command of a subagent has the id of the session that started it was seen in one subagent.
 - Whether `CLAUDE_CODE_SESSION_ID` changes in a command that runs on while its session gets `/clear` was not tried.
-- How long the answer to `GET /works` takes with several hundred works was not measured.
+- How long the answer to `GET /works` takes with several hundred works was not measured, and neither was that of a server that has to ask several databases for one request.
 
 ## Scenario review
 
@@ -315,7 +348,7 @@ Added:
 | A file outside `~/.hivemind`, and a process of another program | | "What a command leaves behind" |
 | The works of `free`, the order of the answer, and `none` in the other groups | | "Works in each group", "Works that nobody holds alone" |
 | A holder with its state or its time alone, and a work without `what` | | "Values that are missing" |
-| The other line ends, a tab, and the name of a work as a text | | "The other line ends, a tab and a name" |
+| The other line ends, a tab, and the name of a work as a text | | "The other line ends, a tab and other control characters". The name has a form since the second search |
 | The path of `note` | | "A note and an empty text" |
 | Something else of the computer than the three examples | | "What the server learns", with the account and the operating system |
 | Values that are `null` or empty, and `pullRequest` as `null` | | "Values that the record does not hold" |
@@ -341,3 +374,50 @@ Dropped:
 - "`hivemind work complete` takes the name of a work": shown by "A work from its begin to its end" of `holding-work`.
 
 Not searched: the 12 scenarios and the sentences that this review added, and the scenarios that it reworded.
+
+### The second search, on the organisation of a work
+
+A second run searched the 11 requirements that the options on the organisation added or changed, and no other. It returned 92 clauses, 27 of them not shown or shown in part, and 4 behaviors. The requirements were these:
+
+- of `holding-work`: "Six commands write the record and one reads it", "Two options say of which organisation a work is", "Words that cannot be read send nothing", "A command that the server refused says why and what the session can do", "Without a clear answer a command says that nothing is known", "The entry of a work gives each value that the server gave", "Each value of the record stands in one line"
+- of `requests-to-the-server`: "A command says of which organisation a work is", "The answer to a command gives the work as the record then holds it", "The server refuses a command with 409 and a word", "The answer to `GET /works` gives the works in three groups"
+
+Ended: 2026-12-29T06:38:56Z
+
+Cut:
+
+- none
+
+Added:
+
+| The clause that no scenario showed, or the behavior that every scenario passed | The sentence that forbids the behavior | What shows or rejects it now |
+| --- | --- | --- |
+| The name of an organisation stands in an option without quotes, and a shell reads a part of it as a command | "gives the text so that a POSIX shell reads it as one word", new | "An organisation whose name is no word of a shell" |
+| A lost answer to `complete` does not say that nothing was kept | "that `hivemind` keeps nothing of it for later", new | "Each command without an answer" |
+| A clear refusal with a broken field beside it counts as no clear answer | "The word alone decides", new | "A field of another form beside the word" |
+| The name of a work that looks like a line of the entry before it | The form of `name` in "The answer to `GET /works` gives the works in three groups", new | "Another form" |
+| Values that begin with a hyphen or look like an option, and an empty `--progress` | | "Values that look like options" |
+| The identifier of an organisation | | "An identifier", "An organisation, none, and nothing said", "Works of several organisations" |
+| "looks at no folder, file or variable for it" | | "A folder, a file and a variable that name an organisation" |
+| Each option at each fault, and texts that are not UTF-8 | | "Each option at each fault" |
+| One line, an empty output and nothing written for `handed-over` | | "A work that was handed over" |
+| What each command but `claim` says without a clear answer | | "Each command without an answer" |
+| The other control characters | | "The other line ends, a tab and other control characters" |
+| A wrong name, session or state at each command | | "One wrong value at each command" |
+| Texts and a number that are there | | "Values that the record holds" |
+| Texts of a holder of another length and form, and an answer of exactly 1,000,000 bytes | "The computer takes each text of a holder as it is", new | "Texts of a holder that are of another form, and the largest answer" |
+
+Asked:
+
+- none
+
+Dropped:
+
+- A server that answers with the works of some organisations and says nothing of the rest: the Purpose of `requests-to-the-server` forbids it. A test of the computer cannot show it.
+- When a server gives which word of a refusal, and which work it puts into which list: what the server does, which a test of the computer cannot show.
+- "`list` prints the works": shown by "Works in each group". That the six commands take the two options: shown by "Each command with each option".
+- Another status and a body of another form after a command: shown by "Another status" and "A body of another form".
+- That the computer reads `holder`, `work` and `organisations` beside a word: shown by "Each refusal" and "Refusals that speak of an organisation" of `holding-work`.
+- That `start` of a work that this session holds is no refusal: shown by "A work that this session began before" of `holding-work`, as far as the computer has a part in it.
+
+Not searched: the 10 scenarios and the sentences that this second sorting added, and the scenarios that it reworded.
