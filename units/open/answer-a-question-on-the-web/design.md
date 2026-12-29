@@ -124,7 +124,7 @@ Cost: whether the hook lives until the end of the day is not known. When it does
 
 ### Equal questions are counted and not told apart
 
-Nothing in the events says which of two equal calls ran. So the calls that ran are counted: for a question that the web allowed, then for the open ones, then for one that was denied. The open ones end together when as many calls counted for them as they are. When the web answers one of them, a call that counted for them goes with it, so that the others are not ended by a call that may have been that one's.
+Nothing in the events says which of two equal calls ran. So the calls that ran are counted: for a question that the web allowed, then for those without an answer while one of them is open, then for one that was denied, then for those whose hook ended without an answer. The open ones end together when as many calls counted as there are questions without an answer, whether their hooks still run or not. When the web answers one of them, a call that counted for them goes with it, so that the others are not ended by a call that may have been that one's.
 
 Reason: which of the two runs makes no difference to anybody, since their inputs are the same. What counts is that a question which still stands at the terminal is not taken from the web. One that ended and still shows costs an answer that changes nothing.
 
@@ -134,8 +134,19 @@ Rejected:
 
 - The first of the open ones ends with the first call that ran. It could be the one that still waits, and then nobody on the web could answer it.
 - To find the call in the transcript of the session. Its form is not documented.
+- To count for the open ones alone. A hook can end while its question stays at the terminal: by the signal 9, by a server that refuses the question, and at the end of the day. The call of that question would then end the other one on the web, which still waits. The model shows it with `countsTheOpenQuestionsAlone`.
 
-Cost: with two equal questions of which one was answered at the terminal, both show as open until the other call ran too. When the web denied one of two after its call had begun, the call counts for the other, which then ends on the web while it still waits at the terminal. When the call of one had run and the web then denies the other, the end of the denied one says `null`, and the one that ran shows as open until the session ends. Each case needs two equal calls that wait at the same time.
+Cost, with two equal questions that wait at the same time:
+
+- When one was answered at the terminal, both show as open until the other call ran too.
+- When the web denied one after its call had begun, the call counts for the other, which then ends on the web while it still waits at the terminal. The same happens to the other when the hook of the one ended before it wrote its file.
+- When the call of one had run and the web then denies the other, the end of the denied one says `null`, and the one that ran shows as open until the session ends.
+- With three, two `hivemind question settle` that write in the other order than their calls ended can end one that still waits.
+
+Cost, with one equal question after the other in one prompt:
+
+- When somebody said no to the first at the terminal and yes to the second, the second shows as open after its call ran, until the session ends. Its hook goes on asking, and an answer from the web changes nothing. The same holds when the process of the session was killed twice at the same question, because neither event has a `prompt_id` then.
+- When somebody said no at the terminal in the moment in which the web allowed the first, the call of the second counts for the first. The second shows as open, or keeps the end `deny` although it ran.
 
 ### The text of a question is in no file
 
@@ -159,6 +170,10 @@ Reason: a file would have to be protected, removed and explained. What the hook 
 - `calls` holds the `tool_use_id` of the calls that counted for it.
 - `told` is what the last end said that the server answered: `"allow"`, `"deny"` or `"null"`, and `null` before the first.
 - The two hooks and the watcher change these files while they hold one lock of that folder, for as long as a file is written and for no request.
+- Nobody sees a file before its hook holds its lock. The watcher would else tell the end of a question before the question.
+- Who writes a file changes what stands in it at that moment. The watcher that writes `told` as it read the file before its request would take away a call that counted meanwhile, and the end `deny` of a call that ran would stay.
+- `hivemind question settle` alone decides whether questions end by a call. The hook that writes `allowed` or `denied` takes the call that goes with it out of the other files in the same turn of the lock.
+- A call ran at the moment at which its `hivemind question settle` started. A question whose `asked` is later is none that it counts for.
 
 The folder goes when the watcher ends because the session is gone. When the watcher was killed and the session had told the end of its work, no run starts another one, and the folder stays. It holds no text.
 
@@ -214,7 +229,7 @@ Cost: a 404 that a server gives by mistake, such as during a change of its versi
 
 ## What the model is to show
 
-A fifth model, `models/questioning.qnt`: one session that can be killed, replaced and stopped, with two equal questions and one that differs; a person at the terminal; the web; a server that can lose a request or an answer; `answers` that is turned on and off; a hook for each question, and a watcher, each of which can be killed at any point.
+A fifth model, `models/questioning.qnt`: one session that can be killed, replaced and stopped, with two equal questions, or one that is cut beside one that is not; a person at the terminal; the web; a server that can lose a request or an answer; `answers` that is turned on and off; a hook for each question, and a watcher, each of which can be killed at any point.
 
 | Promise | The safeguard whose absence breaks it |
 | --- | --- |
@@ -223,12 +238,12 @@ A fifth model, `models/questioning.qnt`: one session that can be killed, replace
 | `endsNoQuestionThatIsOpen`: the server hears no end while the hook of the question runs | The lock of the hook |
 | `tellsNoQuestionAfterItsEnd`: a computer sends neither the question nor a `GET` after it sent an end | The lock of the hook, and that the watcher alone tells ends |
 | `leavesNoQuestionOpen`: when nothing runs any more and the watcher ended by itself while the server answered, the server has an end of each question that it heard of | The ends that count as something to tell, and the look at the process of the session |
-| `showsNoDenialOfACallThatRan`: when all is told, no question whose call ran alone among its equals has the end `deny` | The second end |
-| `keepsAnEqualQuestionOnTheWeb`: no call that ran ends an equal question that still waits at the terminal, unless one of them was denied after its call had begun | The counting |
+| `showsNoDenialOfACallThatRan`: when all is told, no question whose call ran, and to which no equal one was ever asked, has the end `deny` | The second end |
+| `keepsAnEqualQuestionOnTheWeb`: no call that ran ends an equal question that still waits at the terminal, unless one of them was denied after its call had begun, or its hook ended before it wrote its file | The counting, also of the questions whose hook ended |
 
 Reason for a model: four processes and Claude Code change what is known of one question, and each can stop between any two steps. The scenarios show single orders of them.
 
-What it leaves out: the times, the text of a question, and more than three questions.
+What it leaves out: the times, the text of a question, more than two questions, the end of the work, the five tries of the watcher, a second server, equal calls for which nobody was asked, and a hook that ended before it wrote its file or between its writing and its end. That the watcher does not end before the hook of a process that is gone is taken as given. It rests on the times: the hook sees it within 3 seconds, and the watcher ends at its third look.
 
 ## What the proof is to show
 
@@ -338,3 +353,7 @@ Not searched: the 16 scenarios and the sentences that this review added.
 Ended: 2026-12-29T06:46:11Z
 
 After the hooks were built, a third reason for a session without them came to "An agent that cannot be given the hooks is started as before" and to the line `questions` of `hivemind hook show`: a path of `hivemind` that is no text in UTF-8. The two requirements were read again, with no run beside it. Each got the scenario "A path that is no text", and no other clause of them was without one. The deltas hold 33 requirements and 95 scenarios now.
+
+Ended: 2026-12-29T07:36:25Z
+
+The model of the questions found an order in which a call ended an equal question that still waited at the terminal: the hook of the other one had ended before. "Equal questions are kept apart by the number of the calls that ran" counts for the questions whose hook ended since then, and was read again, with no run beside it. It got the scenarios "The hook of one of two ended" and "A call after the hook of its question ended". That a call counts for a denied question before it counts for one whose hook ended is shown by no scenario: the model has it, and the two show no difference on the web but in the end of the denied one. The deltas hold 33 requirements and 97 scenarios now.

@@ -185,7 +185,7 @@ After a yes at the terminal, `hivemind question ask` ends within 3 seconds after
 
 ### Requirement: Equal questions are kept apart by the number of the calls that ran
 
-A call that ran counts for one equal question that the web allowed and for which none counted yet. When there is none, it counts for the equal questions that are open, and they end when as many calls counted for them as they are. When none is open, it counts for one that the web denied. When the web allows or denies one of several open questions, a call that counted for them counts for that one from then on. A call counts for no question that was asked after it ran.
+A call that ran counts for one equal question that the web allowed and for which none counted yet. When there is none, it counts for the equal questions without an answer, which are those that are open and those whose hook ended without a decision that it wrote down. The open ones end when as many calls counted for these as they are together. When none is open, the call counts for one that the web denied, and for those whose hook ended when the web denied none. When the web allows or denies one of several questions without an answer, a call that counted for them counts for that one from then on. A call counts for no question that was asked after it ran.
 
 #### Scenario: Two equal questions, one allowed on the web
 
@@ -216,6 +216,16 @@ A call that ran counts for one equal question that the web allowed and for which
 
 - **WHEN** a question ended because its call ran, and the session has an equal question after that
 - **THEN** the second is open until a second equal call ran
+
+#### Scenario: The hook of one of two ended
+
+- **WHEN** two equal questions are open, the hook of the first gets the signal 9, in another case the server answers the first with 409, and one equal call ran
+- **THEN** the second is still open 5 seconds later each time, the web can still allow it, and in a third case, in which the web does not answer, it ends when a second equal call ran
+
+#### Scenario: A call after the hook of its question ended
+
+- **WHEN** the hook of a question gets the signal 9, its call ran, the session has an equal question after that, and the call of that one ran
+- **THEN** the hook of the second ends within 3 seconds
 
 ### Requirement: A question ends with the process of its session
 

@@ -23,7 +23,8 @@ A session that was started for a work stops when Claude Code asks for a permissi
 - After a yes at the terminal the question stays open on the web until the command ended. An answer that is given on the web meanwhile changes nothing. When the command ran with another input than the one that was asked, or `hivemind` could not write down that it ran, the question stays open until the session ends or 24 hours are over.
 - A question that is open for 24 hours ends on the web, and stays at the terminal.
 - The end of a question can be missing for good: when the server took it at none of the last tries of the watcher, and when the watcher was killed after the session had told the end of its work. The server then goes by the heartbeats, which stop as well.
-- Of two equal questions that wait at the same time, one can stay open on the web after its command ran.
+- Of two equal questions in one prompt, one can stay open on the web after its command ran, also when somebody said no to the first at the terminal and yes to the second.
+- In rare orders of two equal questions that wait at the same time, one can end on the web while it still waits at the terminal.
 - A choice between options and the approval of a plan are told as questions and cannot be answered on the web.
 
 ## What speaks against it
