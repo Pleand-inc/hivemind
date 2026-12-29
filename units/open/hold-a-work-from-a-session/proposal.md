@@ -34,7 +34,8 @@ A session writes and reads the record with seven commands, whether a person open
 - A `start` that is given again without the organisation that it had begins a second work of that name.
 - When the server cannot read the works of one organisation, the list lacks them. It then names that organisation and ends with 1.
 - `hivemind work complete` keeps its step for later when it gets an identifier, and keeps nothing when it gets a name. What it prints says which of the two happened.
-- A person who opened a session sees it as `silent` in the list of others some time after its last command, although it works. A later unit brings the sign that it lives.
+- A person who opened a session sees it as `silent` in the list of others some time after its last command, although it works. A later unit brings the sign that it lives. The same holds for a session that was started for a work, once that work ended and it goes on with another one, and for its works of another organisation.
+- A server can tie a session to one computer. A session that goes on at another computer under the same name can then write nothing there.
 - When a person closes a session, its works stay held. The session has to release them before, until a later unit does it.
 - Two sessions of one person are not kept apart by the computer. A program of the person can set the variable that names the session, and act for another one.
 - The commands work with a server that has the record. One that has only the requests for works that were handed over answers 404, and the commands say that nothing is known.

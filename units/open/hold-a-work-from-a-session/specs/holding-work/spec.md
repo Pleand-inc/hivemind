@@ -217,6 +217,7 @@ When the server refused the command, the command ends with 1, its standard outpu
 | `unknown-organisation` | That the server knows no such organisation of this person, with the text of `--organisation`. Without that option, that this holds for the organisation that the server uses when none is named, and that `--organisation` or `--without-organisation` names another place |
 | `ambiguous-organisation` | That more than one organisation of this person has this name, and that `--organisation` takes one of the identifiers, with those that the answer gives |
 | `held-twice` | That this session holds a work of this name in more than one place, and that an option has to name one, with the option for each place that the answer gives |
+| `session-of-another-computer` | That the record ties this session to another computer |
 | Another word | That the server refused it, with the word |
 
 A holder is given as the list gives it. A line that gives `--organisation` with a text from the answer gives the text so that a POSIX shell reads it as one word: as it is when it holds only ASCII letters, digits, `-`, `_` and `.`, and else between single quotes, with `'\''` for each single quote in it.
@@ -235,6 +236,11 @@ A holder is given as the list gives it. A line that gives `--organisation` with 
 
 - **WHEN** the session of W runs `hivemind work complete` with the name that the list gives for that work, and the server refuses it with `handed-over`
 - **THEN** the command ends with 1, its standard output is empty, and its standard error is one line that holds the name, says that this command wrote nothing and that the work was handed over to this session, and holds `hivemind work complete 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11` and `hivemind work fail 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`
+
+#### Scenario: A session that the record ties to another computer
+
+- **WHEN** each of the six commands runs for `move-the-button`, and the server refuses it with `session-of-another-computer`
+- **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, and says that the record ties this session to another computer and that this command wrote nothing
 
 #### Scenario: Refusals that speak of an organisation
 

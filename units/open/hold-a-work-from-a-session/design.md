@@ -86,7 +86,7 @@ A claim is the asking for a work that is there. That somebody holds it is what t
 
 The server holds a work W that was handed over under the identifier W, and hears of it by steps and heartbeats that name W. Each command from that session names W as its session too. For a session that a person opened it is the id of Claude Code.
 
-Reason: the server then knows one holder for one session. What the session begins beside W is held by the same name whose heartbeats arrive, so it counts as alive as long as the session does. The server needs to learn no second name and no tie between two.
+Reason: the server then knows one holder for one session. What the session begins beside W is held by the same name whose heartbeats arrive. Until W ended, a heartbeat is a sign of the session, so its other works in the place of W count as held by one that is alive. The server needs to learn no second name and no tie between two.
 
 The command finds W by the id that the record of W keeps for its session. `claude --bg` prints the first eight characters of the id of its session, and the list of sessions gives them with the process. In one trial with Claude Code 2.1.358 they were the part before the first hyphen of the `CLAUDE_CODE_SESSION_ID` that a hook of that session got.
 
@@ -99,6 +99,8 @@ Rejected:
 
 Cost: a session whose id the computer could not read, or whose record is broken, acts under its own id, and is refused what W holds. After `/clear` in such a session the same holds. Both show as `not-holder`, and not as a success.
 
+A heartbeat is no sign any more after `work-completed`, `work-failed` or `session-ended`, and a server can count it in the place of W alone. So a session that completed W and goes on with another work, and one that holds a work of another organisation beside W, look `silent` some time after their last command, as a session does that a person opened.
+
 ### How the commands fit with a work that was handed over
 
 | What the session of W does | What happens |
@@ -108,7 +110,7 @@ Cost: a session whose id the computer could not read, or whose record is broken,
 | `note` with that name | Writes how W stands, as for each other work |
 | `release` or `complete` with that name | Refused with `handed-over`. The line gives `complete W` and `fail W` |
 | `start`, `claim` of another work | Holds it beside W |
-| `complete W`, and then a command for another work | Still acts as W, because its heartbeats go on |
+| `complete W`, and then a command for another work | Still acts as W, so that the works that it began before stay its own. Its commands are its only sign from then on |
 
 Reason for the refusal: an end that goes past the steps leaves a computer that later tells `session-ended` for a work that is done, and a person on the web who never sees that it was completed. The server knows that the work was handed over, and the computer does not know the names.
 
@@ -277,18 +279,18 @@ For the person who builds the server's side. The spec `requests-to-the-server` h
 
 1. Seven addresses that let a computer in by its key alone: `POST` at `/works/<name>/start`, `/open`, `/claim`, `/note`, `/release` and `/complete`, and `GET` at `/works`. When a guard stands before all addresses, it has to let these through.
 2. Each command calls the one function of the record that has its rule, once and in one transaction, and no rule is written a second time: a new work that is held, a new work that is open, a claim, a note, a release and an end as done. The list needs the reading of all works that are not done, with the last sign of each holder. The part of the server that answers needs the right to call each of them.
-3. The words of the refusals: "nobody holds it" is `not-held`. A name or a branch that the record refuses for its form is a refusal with a word of the server's own.
+3. The words of the refusals: "nobody holds it" is `not-held`. A name or a branch that the record refuses for its form is a refusal with a word of the server's own, such as `bad-name`. `hivemind` prints it as it prints each word that it does not know.
 4. The tie from the key to the person, to the computer by the name that others see, and to the default of the computer: one organisation of the person, or none. A key that has no default set begins its works in the place without an organisation. A way for the person to see and change the default.
    - The organisations of the person at the moment of the request, by name and by identifier, for a command that names one and for the default.
    - For `note`, `release` and `complete` without an organisation: a look for the work that the session holds in every place of the person, and when there is none, for one that it completed and for one of that name. A place that cannot be read there gives another status than 200 and 409, because `missing` would not be known.
    - For `GET /works`: the works of every place of the person, each with the text that names its organisation, or `null`, and in `notRead` the places that could not be read within the time.
    - The words `unknown-organisation`, `ambiguous-organisation` with the identifiers, and `held-twice` with the places.
-5. The holder: the session of the request as it is. When it is the identifier of a work that this computer got, it is the holder under which the steps and the heartbeats of that work are kept. A request with the session of another computer is answered as one of a session that holds nothing.
-6. The sign of the session with each command, also with one that is refused, with the computer of the key and the time of the request. The sign of W keeps the kind that its heartbeats give it.
+5. The holder: the session of the request as it is. When it is the identifier of a work that this computer got, it is the holder under which the steps and the heartbeats of that work are kept. A session belongs to the computer of its first command, or to the one that got its work. A command that names it with the key of another computer is refused with `session-of-another-computer`, and a list for it has nothing in `yours`.
+6. The sign of the session with each command, also with one that is refused, with the computer of the key and the time of the request. A command that is refused with `session-of-another-computer` gives none, because it would move the session to the wrong computer. The sign of W keeps the kind that its heartbeats give it.
 7. `handed-over` for `release` and `complete` of the work that was handed over to the session of the request.
 8. `yours`, `others` and `free` for the list. `others` with the first eight characters of the session, and without `progress`, `waits` and `next` when a session asks and the server keeps to what the earlier list did. Whether a call without a session gets them is the server's choice.
 9. An answer within 10 seconds, also when a database slept and when the works of several organisations stand in several databases, and an end of a transaction that did not come that far.
-10. An answer to `GET /works` below 1,000,000 bytes, with several hundred works that nobody holds.
+10. An answer to `GET /works` below 1,000,000 bytes, with several hundred works that nobody holds. The texts of a work can be shortened there, with `…` at their end. A `claim` gives them whole.
 11. A decision on a work that was handed over and that no computer has started yet: whether `free` gives it, and whether a session can claim it while a computer can still get it.
 
 ## How it is to be checked
@@ -427,3 +429,9 @@ Not searched: the 10 scenarios and the sentences that this second sorting added,
 Ended: 2026-12-29T06:48:22Z
 
 That a list names the places which could not be read, and does not fail as a whole, came after the second search. It added "A list that lacks a place says which" to `holding-work`, and `notRead` to "The answer to `GET /works` gives the works in three groups". Both were read once, with no run beside it, and got three scenarios: "Two places are missing", "The name of a place that looks like the output" and "Places that were not read". No other clause of what was added was without one.
+
+### The reading of the session of another computer
+
+Ended: 2026-12-29T08:09:01Z
+
+The word `session-of-another-computer` came after the second search, as a row in "The server refuses a command with 409 and a word" and one in "A command that the server refused says why and what the session can do". Both were read once, with no run beside it: the behavior is that of each other word, and the line is new. "Each word" shows the first row, and "A session that the record ties to another computer", new, shows the second. That a heartbeat is a sign until the end of its work, that a server ties a session to a computer, and that it can shorten the texts of a list are duties of the server in the Purpose of `requests-to-the-server`. A test of the computer cannot show them.
