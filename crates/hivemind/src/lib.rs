@@ -1,6 +1,7 @@
 pub mod accompanied_session;
 pub mod address;
 pub mod agent;
+pub mod asking;
 pub mod command_line;
 pub mod companion;
 pub mod detached;

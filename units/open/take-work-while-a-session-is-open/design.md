@@ -203,7 +203,9 @@ A session that was started for a work goes on in all three cases.
 
 | Module | What it gets |
 | --- | --- |
-| The settings of Claude Code, new | The place of the file, and the hook in it: put in, taken out, found. It knows no session |
+| The settings of Claude Code, new | The place of the file, its reading and its writing, and beside it the hook in it: put in, taken out, found. It knows no session |
+| JSON as it was written, new | The objects and lists of a text in JSON, with each other value as the characters that stood there |
+| The own path, new | The path of the program as it was called, for the hook and for the companion |
 | The hook, new | Which session a person opened, and the start of its companion |
 | The companion, new | The looks at the process and at its lock |
 | The round, new | Whether a round is due, one run of the taking, and what came of it |
@@ -212,7 +214,8 @@ A session that was started for a work goes on in all three cases.
 | The taking | Two callers: the run of a person, which always asks for a work, and the round, which asks for none while enough sessions are at work. It gives back what happened in place of printing it |
 | The start of a watcher | Its first part, the detached start and the lock, is given to the companion as well |
 | The requests | `Retry-After` of each answer |
-| The process of a session | The arguments of a process, of which one is looked for |
+| The process of a session | The arguments of a process, of which one is looked for: from `/proc` on Linux, and on macOS with the crate `sysinfo`, because `libproc` does not give them and the workspace forbids `unsafe` |
+| What this computer asks, new | The three lines of `hivemind hook show` |
 
 ### What a round failed at
 
@@ -290,7 +293,7 @@ This unit touches the levels code and architecture. The lines that the commands 
 | Level | Question | Answer | Where it is checked |
 | --- | --- | --- | --- |
 | Code | Is the responsibility clear? | The proven functions decide, the companion looks, the round takes work through the taking that a run uses | "A work is handed over while a session is open" |
-| Code | Are different reasons to change kept apart? | What Claude Code writes and names is in two modules, and neither knows a work | "A session through a bridge", "Hooks of others" |
+| Code | Are different reasons to change kept apart? | What Claude Code writes and names is in the modules of its settings and of the hook, and none of them knows a work | "A session through a bridge", "Hooks of others" |
 | Code | Are external values kept apart? | The settings of Claude Code, its variables, `Retry-After` and the file on the last round are each read once and checked | "A file of another form", "A variable that is missing", "Values of another form", "What is on the disk is broken" |
 | Code | Does success also hold on the combined path? | The hook starts a companion, which takes a work, whose session tells its end, after which the next one is taken | "One session is at work" |
 | Architecture | Who owns the data and the rules? | Claude Code owns its settings and which session is attended, the server which work a computer gets, the records which sessions are at work | "Hooks of others", "A session ends without a word" |

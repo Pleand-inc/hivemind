@@ -46,9 +46,13 @@ fn an_agent_that_fails() {
         let met = session.computer.text_of_the_last_round();
         met.contains(program.to_str().unwrap()) && met.contains(&folder)
     });
+    let shown = session.computer.runs_the_hook_command("show").output;
+    assert!(shown.contains(program.to_str().unwrap()), "{shown}");
+    assert!(shown.contains(&folder), "{shown}");
     let kept = texts_under(&session.computer.folder()).concat();
     for text in PRINTED {
         assert!(!kept.contains(text), "{kept}");
+        assert!(!shown.contains(text), "{shown}");
     }
 }
 

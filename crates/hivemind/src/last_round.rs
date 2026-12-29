@@ -3,6 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use hivemind_rules::{is_time_for_a_round, pause_after_failures, pause_with_the_server};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use crate::own_folder::{self, OwnFolder};
 
@@ -52,11 +54,28 @@ fn before_any_round() -> LastRound {
 
 impl LastRound {
     #[must_use]
+    pub fn kept_on_this_computer(own: &OwnFolder) -> Option<Self> {
+        let bytes = fs::read(own.file(FILE)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    #[must_use]
     pub fn on_this_computer(own: &OwnFolder) -> Self {
-        fs::read(own.file(FILE)).map_or_else(
-            |_| before_any_round(),
-            |bytes| serde_json::from_slice(&bytes).unwrap_or_else(|_| before_any_round()),
-        )
+        Self::kept_on_this_computer(own).unwrap_or_else(before_any_round)
+    }
+
+    #[must_use]
+    pub fn time_in_utc(&self) -> Option<String> {
+        let second = i64::try_from(self.millisecond / MILLISECONDS_OF_A_SECOND).ok()?;
+        OffsetDateTime::from_unix_timestamp(second)
+            .ok()?
+            .format(&Rfc3339)
+            .ok()
+    }
+
+    #[must_use]
+    pub fn met(&self) -> &str {
+        &self.met
     }
 
     #[must_use]

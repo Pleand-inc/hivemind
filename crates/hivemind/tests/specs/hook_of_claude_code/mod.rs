@@ -5,10 +5,12 @@ mod again;
 mod ended;
 mod failed;
 mod kept;
+mod met;
 mod not_waited_for;
 mod once;
 mod others;
 mod removed;
+mod shown;
 mod started;
 mod unread;
 

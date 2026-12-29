@@ -68,6 +68,13 @@ fn those_with_a_lock(own: &OwnFolder) -> Result<Vec<Detached>, own_folder::Failu
     Detached::all_with_a_lock_in(&own.folder(FOLDER_OF_THE_LOCKS))
 }
 
+pub fn count_of_those_that_run(own: &OwnFolder) -> Result<usize, own_folder::Failure> {
+    those_with_a_lock(own)?
+        .iter()
+        .map(Detached::holds_its_lock)
+        .try_fold(0, |count, runs| Ok(count + usize::from(runs?)))
+}
+
 pub fn end_each(own: &OwnFolder) -> Result<(), own_folder::Failure> {
     those_with_a_lock(own)?
         .iter()

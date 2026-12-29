@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use std::fs::File;
+use std::path::Path;
 use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -38,6 +39,10 @@ fn moment_at(second: u64) -> Moment {
 
 impl TimedRounds {
     pub fn of(session: Session) -> Self {
+        Self::of_the_program(Path::new(PROGRAM), session)
+    }
+
+    pub fn of_the_program(hivemind: &Path, session: Session) -> Self {
         let open = OpenSession::new();
         Self {
             rounds: Rounds {
@@ -46,7 +51,7 @@ impl TimedRounds {
                     process: open.process.clone(),
                     lock_of_the_companion: File::open(PROGRAM).unwrap(),
                 },
-                hivemind: PROGRAM.into(),
+                hivemind: hivemind.to_owned(),
             },
             session,
             _open: open,

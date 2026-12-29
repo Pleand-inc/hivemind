@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
+use hivemind::asking;
 use hivemind::command_line::{self, Command};
 use hivemind::companion;
 use hivemind::detached;
@@ -30,6 +31,7 @@ enum Failure {
     OwnPathNotKnown(io::Error),
     Accompany(companion::Failure),
     CompanionNotStarted(detached::Failure),
+    CompanionsNotCounted(own_folder::Failure),
     CompanionsNotEnded(own_folder::Failure),
     Hook(hook::Failure),
     SessionTakesNoWork(Box<Self>),
@@ -56,6 +58,7 @@ impl fmt::Display for Failure {
             ),
             Self::Accompany(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
+            Self::CompanionsNotCounted(cause) => cause.fmt(formatter),
             Self::Hook(cause) => cause.fmt(formatter),
             Self::SessionTakesNoWork(cause) => {
                 write!(formatter, "This session takes no work. {cause}")
@@ -141,6 +144,20 @@ fn remove_the_hook(own: &OwnFolder) -> Result<(), Failure> {
     }
 }
 
+fn show_the_hook(own: &OwnFolder) -> Result<(), Failure> {
+    let program = settings_of_claude_code()?
+        .program_of_the_hook(&own_path()?)
+        .map_err(Failure::SettingsOfClaudeCode);
+    let of_the_hook = program.as_ref().map_or_else(
+        |_| String::new(),
+        |program| asking::line_of_the_hook(program.as_deref()),
+    );
+    let others = asking::lines_of_the_companions_and_the_last_round(own)
+        .map_err(Failure::CompanionsNotCounted)?;
+    print(&format!("{of_the_hook}{others}")).map_err(Failure::NotPrinted)?;
+    program.map(drop)
+}
+
 fn start_the_companion_of_the_session_that_begins(
     own: impl FnOnce() -> Result<OwnFolder, Failure>,
 ) -> Result<(), Failure> {
@@ -208,6 +225,7 @@ fn run(command: &Command) -> Result<(), Failure> {
         Command::HookRemove => remove_the_hook(&own()?),
         Command::HookRun => start_the_companion_of_the_session_that_begins(own)
             .map_err(|cause| Failure::SessionTakesNoWork(Box::new(cause))),
+        Command::HookShow => show_the_hook(&own()?),
         Command::KeySet => key::set(&own()?, io::stdin().lock()).map_err(Failure::Key),
         Command::SessionAccompany(number) => accompany_the_process_with(*number, own()?),
         Command::SessionList => list_the_living_sessions(&own()?),
