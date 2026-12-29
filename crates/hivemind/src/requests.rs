@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use http::header::{AUTHORIZATION, RETRY_AFTER};
 use http::{HeaderValue, Response, StatusCode};
-use serde::de::IgnoredAny;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body};
@@ -282,6 +282,22 @@ fn body_of(mut answer: Response<Body>) -> Result<Vec<u8>, Failure> {
         .map_err(failure_of_a_body)
 }
 
+pub struct WholeAnswer {
+    pub status: StatusCode,
+    body: Vec<u8>,
+}
+
+impl WholeAnswer {
+    fn of(answer: Response<Body>) -> Result<Self, Failure> {
+        let status = answer.status();
+        body_of(answer).map(|body| Self { status, body })
+    }
+
+    pub fn read<T: DeserializeOwned>(&self) -> Result<T, Failure> {
+        serde_json::from_slice(&self.body).map_err(failure_of_a_form)
+    }
+}
+
 fn reception_by(status: StatusCode) -> Result<ReceptionOfAQuestion, Failure> {
     let refusals = [
         StatusCode::BAD_REQUEST,
@@ -382,6 +398,14 @@ impl Server {
             .header(AUTHORIZATION, self.header_with_the_key())
             .call();
         self.arrived(answer)
+    }
+
+    pub fn whole_answer_to(&mut self, path: &str, body: &str) -> Result<WholeAnswer, Failure> {
+        self.answer_to(path, body).and_then(WholeAnswer::of)
+    }
+
+    pub fn whole_answer_at(&mut self, path: &str) -> Result<WholeAnswer, Failure> {
+        self.answer_at(path).and_then(WholeAnswer::of)
     }
 
     pub fn next_work(&mut self) -> Result<Option<Work>, Failure> {

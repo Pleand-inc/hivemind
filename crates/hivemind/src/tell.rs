@@ -3,6 +3,7 @@ use std::fmt;
 
 use crate::identifier::Identifier;
 use crate::key;
+use crate::name_of_a_work::NameOfAWork;
 use crate::own_folder::{self, OwnFolder};
 use crate::pull_request::{AnotherForm, PullRequest};
 use crate::record::{self, Record};
@@ -23,6 +24,7 @@ pub enum Unsent {
 #[derive(Debug)]
 pub enum Failure {
     AnotherAddress(AnotherForm),
+    NameInPlaceOfAnIdentifier(NameOfAWork),
     NotLocked(own_folder::Failure),
     HivemindIsAtWork,
     Record(record::Failure),
@@ -53,6 +55,13 @@ impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::AnotherAddress(form) => write!(formatter, "Nothing was told. {form}"),
+            Self::NameInPlaceOfAnIdentifier(name) => {
+                let name = name.text();
+                write!(
+                    formatter,
+                    "{name} is the name of a work, and this command takes the identifier of a work that was handed over. `hivemind work note {name} --branch <repository>:<branch>` notes the branch of a work that has a name, `hivemind work release {name}` gives it back, and `hivemind work complete {name}` completes it."
+                )
+            }
             Self::NotLocked(cause) => cause.fmt(formatter),
             Self::HivemindIsAtWork => formatter.write_str(
                 "hivemind is at work on this computer, and the step was not kept. Run this command again.",
@@ -143,6 +152,9 @@ fn tell_the_other_steps(own: &OwnFolder, mut record: Record) -> Result<Notice, F
 }
 
 fn tell(own: &OwnFolder, word: &OsStr, step: SessionStep) -> Result<Option<Notice>, Failure> {
+    if let Some(Ok(name)) = word.to_str().map(NameOfAWork::of) {
+        return Err(Failure::NameInPlaceOfAnIdentifier(name));
+    }
     let _held_until_the_end = waiting_steps::turn(own)
         .map_err(Failure::NotLocked)?
         .ok_or(Failure::HivemindIsAtWork)?;

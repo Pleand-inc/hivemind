@@ -1,0 +1,122 @@
+use crate::one_line::in_one_line;
+use crate::record_of_works::{Branch, Holder, Place, Work, Works};
+
+pub const HELD_BY_THIS_SESSION: &str = "Held by this session:";
+const HELD_BY_OTHER_SESSIONS: &str = "Held by other sessions:";
+pub const HELD_BY_NO_SESSION: &str = "Held by no session:";
+
+fn part(before: &str, value: Option<&str>) -> String {
+    value
+        .filter(|value| !value.is_empty())
+        .map_or_else(String::new, |value| {
+            format!("{before}{}", in_one_line(value))
+        })
+}
+
+fn line_of(label: &str, value: Option<&str>) -> Option<String> {
+    let value = part("", value);
+    (!value.is_empty()).then(|| format!("    {label}: {value}\n"))
+}
+
+fn line_of_the_place(place: &Place) -> Option<String> {
+    match place {
+        Place::NotSaid => None,
+        Place::WithoutAnOrganisation => Some("    without an organisation\n".to_owned()),
+        Place::Of(organisation) => line_of("organisation", Some(organisation)),
+    }
+}
+
+fn line_of_the_branch(branch: &Branch) -> String {
+    let number = branch
+        .pull_request
+        .map_or_else(String::new, |number| format!(" #{number}"));
+    format!(
+        "    branch: {}:{}{number}\n",
+        in_one_line(&branch.repository),
+        in_one_line(&branch.name)
+    )
+}
+
+#[must_use]
+pub fn told_of(holder: &Holder) -> String {
+    [
+        part("", Some(&holder.session)),
+        part(" on ", holder.computer.as_deref()),
+        part(", ", holder.state.as_deref()),
+        part(", last worked ", holder.worked_at.as_deref()),
+    ]
+    .concat()
+}
+
+#[must_use]
+pub fn entry_of(work: &Work, holder: Option<&Holder>) -> String {
+    let lines = [
+        Some(format!("  {}\n", work.name.text())),
+        line_of_the_place(&work.place),
+        holder.map(|holder| format!("    holder: {}\n", told_of(holder))),
+        line_of("what", work.what.as_deref()),
+        line_of("progress", work.progress.as_deref()),
+        line_of("waits", work.waits.as_deref()),
+        line_of("next", work.next.as_deref()),
+    ];
+    lines
+        .into_iter()
+        .flatten()
+        .chain(work.branches.iter().map(line_of_the_branch))
+        .collect()
+}
+
+fn group(label: &str, entries: String, without_an_entry: &str) -> String {
+    let entries = if entries.is_empty() {
+        format!("  {without_an_entry}\n")
+    } else {
+        entries
+    };
+    format!("{label}\n{entries}")
+}
+
+#[must_use]
+pub fn groups_of(works: &Works, places_that_are_missing: &[Place]) -> String {
+    let without_an_entry = if places_that_are_missing.is_empty() {
+        "none"
+    } else {
+        "none that was read"
+    };
+    let entries_of = |works: &[Work]| works.iter().map(|work| entry_of(work, None)).collect();
+    let entries_of_others = works
+        .others
+        .iter()
+        .map(|held| entry_of(&held.work, Some(&held.holder)))
+        .collect();
+    [
+        (HELD_BY_THIS_SESSION, entries_of(&works.yours)),
+        (HELD_BY_OTHER_SESSIONS, entries_of_others),
+        (HELD_BY_NO_SESSION, entries_of(&works.free)),
+    ]
+    .map(|(label, entries)| group(label, entries, without_an_entry))
+    .concat()
+}
+
+fn as_one_word_of_a_shell(text: &str) -> String {
+    let is_plain = !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+    if is_plain {
+        text.to_owned()
+    } else {
+        format!("'{}'", text.replace('\'', r"'\''"))
+    }
+}
+
+#[must_use]
+pub fn option_that_names(place: &Place) -> Option<String> {
+    match place {
+        Place::NotSaid => None,
+        Place::WithoutAnOrganisation => Some("--without-organisation".to_owned()),
+        Place::Of(organisation) => Some(format!(
+            "--organisation {}",
+            as_one_word_of_a_shell(&in_one_line(organisation))
+        )),
+    }
+}

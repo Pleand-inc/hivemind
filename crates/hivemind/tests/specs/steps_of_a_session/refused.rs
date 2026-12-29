@@ -6,7 +6,7 @@ use hivemind::record::State;
 use hivemind::requests::Reason;
 
 use crate::server::{ASKED_FOR_A_WORK, Reply};
-use crate::session::{Session, each_command_with_its_step, errors_of_a_refused};
+use crate::session::{P, Session, each_command_with_its_step, errors_of_a_refused};
 use crate::work::{ANOTHER_WORK, W};
 
 const NOT_HERE: &str = "This computer holds no such work";
@@ -56,6 +56,28 @@ fn a_work_that_is_not_here() {
         fs::read(session.computer.settings_file()).unwrap(),
         settings
     );
+    assert_eq!(session.said(), [""; 0]);
+}
+
+#[test]
+fn the_name_of_a_work() {
+    const NAME: &str = "move-the-button";
+    let session = Session::answered(&[]);
+    for words in [vec!["fail", NAME], vec!["link", NAME, P]] {
+        let errors = errors_of_a_refused(&session.runs(&words));
+
+        for part in [
+            NAME,
+            "takes the identifier of a work that was handed over",
+            "hivemind work note",
+            "hivemind work release",
+            "hivemind work complete",
+        ] {
+            assert!(errors.contains(part), "{part:?} is not in {errors}");
+        }
+        assert!(!errors.contains(NOT_HERE), "{errors}");
+    }
+    assert!(!session.computer.record_file(NAME).exists());
     assert_eq!(session.said(), [""; 0]);
 }
 

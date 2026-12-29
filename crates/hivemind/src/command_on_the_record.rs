@@ -1,0 +1,236 @@
+use std::ffi::OsString;
+use std::fmt;
+
+use crate::identifier::Identifier;
+use crate::name_of_a_work::{self, NameOfAWork};
+use crate::one_line::in_one_line;
+use crate::own_folder::OwnFolder;
+use crate::printed_work::{
+    HELD_BY_NO_SESSION, HELD_BY_THIS_SESSION, entry_of, groups_of, option_that_names, told_of,
+};
+use crate::record_of_works::{
+    self, Act, Answer, Command, Given, Holder, Place, Refusal, works_told_to,
+};
+use crate::requests::{self, Server};
+use crate::session_of_a_command::{self, session_that_runs_it};
+use crate::tell::{self, server_of_this_computer};
+
+const COMPLETED: &str = "Completed:";
+const NO_ORGANISATION_OR_ONE: &str = "`--organisation` or `--without-organisation`";
+
+#[derive(Debug)]
+pub struct Order {
+    pub act: Act,
+    pub word: String,
+    pub given: Given,
+}
+
+#[derive(Debug)]
+pub enum Unsent {
+    Name(name_of_a_work::Failure),
+    Session(session_of_a_command::Failure),
+    Server(tell::Unsent),
+}
+
+#[derive(Debug)]
+pub enum Failure {
+    NothingSent(Unsent),
+    Refused(Box<Command>, Refusal),
+    NotKnown(Box<Command>, record_of_works::Failure),
+    WorksNotRead(requests::Failure),
+    PlacesNotRead(Vec<Place>),
+}
+
+pub struct List {
+    pub groups: String,
+    pub end: Result<(), Failure>,
+}
+
+impl fmt::Display for Unsent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name(cause) => cause.fmt(formatter),
+            Self::Session(cause) => cause.fmt(formatter),
+            Self::Server(cause) => cause.fmt(formatter),
+        }
+    }
+}
+
+fn holder_after(words: &str, holder: Option<&Holder>) -> String {
+    holder.map_or_else(String::new, |holder| format!("{words}{}", told_of(holder)))
+}
+
+fn options_after(words: &str, places: &[Place]) -> String {
+    let options: Vec<_> = places.iter().filter_map(option_that_names).collect();
+    if options.is_empty() {
+        String::new()
+    } else {
+        format!("{words}{}", options.join(" or "))
+    }
+}
+
+fn names_of(places: &[Place]) -> String {
+    let names: Vec<_> = places
+        .iter()
+        .map(|place| match place {
+            Place::Of(organisation) => in_one_line(organisation),
+            Place::WithoutAnOrganisation | Place::NotSaid => {
+                "those without an organisation".to_owned()
+            }
+        })
+        .collect();
+    names.join(", ")
+}
+
+fn unknown_organisation(place: &Place) -> String {
+    match place {
+        Place::Of(organisation) => format!(
+            "The server knows no such organisation of this person: {}.",
+            in_one_line(organisation)
+        ),
+        Place::WithoutAnOrganisation | Place::NotSaid => format!(
+            "The server knows no such organisation of this person as the one that it uses when none is named. {NO_ORGANISATION_OR_ONE} names another place."
+        ),
+    }
+}
+
+fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
+    match refusal {
+        Refusal::Exists(holder) => format!(
+            "A work of this name is there{}. `hivemind work claim` takes one that nobody holds.",
+            holder_after(", held by the session ", holder.as_ref())
+        ),
+        Refusal::HeldByAnotherSession(holder) => format!(
+            "Another session holds the work{}. This session does not hold it.",
+            holder_after(", ", holder.as_ref())
+        ),
+        Refusal::HeldByNoSession => {
+            "No session holds the work. `hivemind work claim` takes it.".to_owned()
+        }
+        Refusal::Done => "The work is done.".to_owned(),
+        Refusal::Missing => format!(
+            "No work of this name was found. `hivemind work start` begins one. `hivemind work list` shows of which organisation a work is, and {NO_ORGANISATION_OR_ONE} names it."
+        ),
+        Refusal::BranchOfAnotherWork(work) => format!(
+            "Another work has the branch{}.",
+            work.as_ref()
+                .map_or_else(String::new, |work| format!(", {}", in_one_line(work)))
+        ),
+        Refusal::HandedOver => {
+            let session = command.session.text();
+            format!(
+                "The work was handed over to this session. `hivemind work complete {session}` or `hivemind work fail {session}` ends it."
+            )
+        }
+        Refusal::UnknownOrganisation => unknown_organisation(&command.given.place),
+        Refusal::AmbiguousOrganisation(organisations) => format!(
+            "More than one organisation of this person has this name. `--organisation` takes the identifier of one{}.",
+            options_after(": ", organisations)
+        ),
+        Refusal::HeldInSeveralPlaces(places) => format!(
+            "This session holds a work of this name in more than one place. {NO_ORGANISATION_OR_ONE} has to name one{}.",
+            options_after(": ", places)
+        ),
+        Refusal::SessionOfAnotherComputer => {
+            "The record ties this session to another computer.".to_owned()
+        }
+        Refusal::ForAnotherReason(word) => format!("The server refused it with the word {word}."),
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NothingSent(cause) => write!(formatter, "Nothing was sent. {cause}"),
+            Self::Refused(command, refusal) => write!(
+                formatter,
+                "This command wrote nothing for the work {}. {}",
+                command.name.text(),
+                why_it_was_refused(command, refusal)
+            ),
+            Self::NotKnown(command, cause) => write!(
+                formatter,
+                "{} It is not known whether the record was written, and this session is not to count on it. hivemind keeps nothing of `hivemind work {} {}` for later. The command can be run again with the same words, and `hivemind work list` shows who holds the work.",
+                in_one_line(&cause.to_string()),
+                command.act.word(),
+                command.name.text()
+            ),
+            Self::WorksNotRead(cause) => write!(
+                formatter,
+                "{} The works were not read, so it is not known which this session holds.",
+                in_one_line(&cause.to_string())
+            ),
+            Self::PlacesNotRead(places) => write!(
+                formatter,
+                "The server could not read each place. The works of these are missing from the list: {}. It is not known who holds them, this session among them.",
+                names_of(places)
+            ),
+        }
+    }
+}
+
+const fn how_a_work_is_after(act: Act) -> &'static str {
+    match act {
+        Act::Start | Act::Claim | Act::Note => HELD_BY_THIS_SESSION,
+        Act::Open | Act::Release => HELD_BY_NO_SESSION,
+        Act::Complete => COMPLETED,
+    }
+}
+
+const fn unsent_for_the_session(cause: session_of_a_command::Failure) -> Failure {
+    Failure::NothingSent(Unsent::Session(cause))
+}
+
+fn session_that_asks(
+    own: &OwnFolder,
+    variable: impl Fn(&str) -> Option<OsString>,
+) -> Result<Option<Identifier>, Failure> {
+    match session_that_runs_it(own, variable) {
+        Ok(session) => Ok(Some(session)),
+        Err(session_of_a_command::Failure::NoSession) => Ok(None),
+        Err(cause) => Err(unsent_for_the_session(cause)),
+    }
+}
+
+fn server_of(own: &OwnFolder) -> Result<Server, Failure> {
+    server_of_this_computer(own).map_err(|cause| Failure::NothingSent(Unsent::Server(cause)))
+}
+
+pub fn list(own: &OwnFolder, variable: impl Fn(&str) -> Option<OsString>) -> Result<List, Failure> {
+    let session = session_that_asks(own, variable)?;
+    let mut works =
+        works_told_to(session.as_ref(), &mut server_of(own)?).map_err(Failure::WorksNotRead)?;
+    let not_read = works.not_read.take().unwrap_or_default();
+    Ok(List {
+        groups: groups_of(&works, &not_read),
+        end: if not_read.is_empty() {
+            Ok(())
+        } else {
+            Err(Failure::PlacesNotRead(not_read))
+        },
+    })
+}
+
+pub fn give(
+    order: &Order,
+    own: &OwnFolder,
+    variable: impl Fn(&str) -> Option<OsString>,
+) -> Result<String, Failure> {
+    let command = Command {
+        name: NameOfAWork::of(&order.word)
+            .map_err(|cause| Failure::NothingSent(Unsent::Name(cause)))?,
+        session: session_that_runs_it(own, variable).map_err(unsent_for_the_session)?,
+        act: order.act,
+        given: order.given.clone(),
+    };
+    let mut server = server_of(own)?;
+    match command.send_to(&mut server) {
+        Ok(Answer::Done(work)) => Ok(format!(
+            "{}\n{}",
+            how_a_work_is_after(command.act),
+            entry_of(&work, None)
+        )),
+        Ok(Answer::Refused(refusal)) => Err(Failure::Refused(Box::new(command), refusal)),
+        Err(cause) => Err(Failure::NotKnown(Box::new(command), cause)),
+    }
+}
