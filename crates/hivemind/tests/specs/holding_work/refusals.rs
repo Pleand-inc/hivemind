@@ -255,6 +255,13 @@ fn an_organisation_whose_name_is_no_word_of_a_shell() {
 }
 
 #[test]
+fn an_organisation_whose_name_is_one_word_of_a_shell() {
+    let line = line_after(COMPLETE, "held-twice", r#","organisations":["Org-1_b.2"]"#);
+
+    assert_holds_each(&line, &["--organisation Org-1_b.2"]);
+}
+
+#[test]
 fn refusals_that_name_no_organisation() {
     assert_holds_each(
         &line_of(
