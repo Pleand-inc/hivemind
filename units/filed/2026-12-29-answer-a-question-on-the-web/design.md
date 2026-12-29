@@ -61,6 +61,8 @@ Cost: a program with another name that starts Claude Code gets no hooks. A setti
 
 `true` lets the text of a question out and an answer in. The hook reads the settings before each request, and once more when an answer arrived. An answer counts only when `answers` is `true` at both times, and only from the server that took the question with its text. While the settings name another server, the hook sends nothing: that server never got the question, and an `allow` of it would be one for something that nobody there read.
 
+The server that took the question is told from another by its address as the settings write it. An address that differs by a last slash alone is another server. No reason was recorded for comparing the text and not the place that it names. Cost: who rewrites the address while a question waits gets no answer of the web for that question, and answers it at the terminal.
+
 Reason: whoever takes over the server could otherwise run commands on the computer without its person having opened that way. Both halves are one key, because an answer to a text that the web does not show would be given blindly, and a text without an answer would only leak.
 
 With `false` the server still hears that the session waits. Reason: that is what the web lacks today, and an identifier that was made at random says nothing.
@@ -157,6 +159,8 @@ Cost, with one equal question after the other in one prompt:
 ### The text of a question is in no file
 
 The hook reads the event, keeps the input in its memory until the server took the question, and drops it. With the identifier alone it drops it before the first request, and when `answers` is turned off before the server took the question, at that moment. What the two hooks have to compare is a digest of the prompt, the tool and the input with SHA-256.
+
+An event without an input, and one whose input is `null`, is told with the input `{}`. Reason: the server refuses an input that is an empty text with 400.
 
 Reason: a file would have to be protected, removed and explained. What the hook could not tell before it ended needs no text later, since only the end is told then.
 
