@@ -15,6 +15,11 @@ use crate::work::KEY;
 
 pub const PATH: &str = "/usr/bin:/bin";
 pub const SHELL_THAT_OPENS_FILES_BEYOND_9: &str = "/bin/bash";
+pub const HIVEMIND_THAT_WAS_CALLED_AS_THIS_SCRIPT: &str = concat!(
+    r#"exec /bin/bash -c 'exec -a "$0" "$@"' "$0" '"#,
+    env!("CARGO_BIN_EXE_hivemind"),
+    r#"' "$@""#
+);
 const LONGEST_RUN: Duration = Duration::from_secs(120);
 
 pub struct Started {

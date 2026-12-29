@@ -5,11 +5,13 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-use crate::companions::{OpenSession, PROGRAM_OF_THE_COMPANION, hook_on, quick_companion_on};
-use crate::computer::PROGRAM;
+use crate::companions::{OpenSession, PROGRAM_OF_THE_COMPANION, hook_of, quick_companion_on};
 use crate::processes::{LONGEST_WAIT, processes_with_the_file};
 use crate::quick_watcher::{said_in, seconds};
-use crate::runs::{copy_of_hivemind_in, in_the_environment_of_a_test, ran_with};
+use crate::runs::{
+    HIVEMIND_THAT_WAS_CALLED_AS_THIS_SCRIPT, copy_of_hivemind_in, in_the_environment_of_a_test,
+    ran_with,
+};
 use crate::server::{Reply, told_a_session_of};
 use crate::session::Session;
 use crate::work::W;
@@ -53,11 +55,11 @@ fn an_update_while_a_session_is_open() {
     let newer = program.with_extension("newer");
     session.agent.write(
         &newer,
-        &format!("echo \"$@\" | tell ran\nexec '{PROGRAM}' \"$@\""),
+        &format!("echo \"$@\" | tell ran\n{HIVEMIND_THAT_WAS_CALLED_AS_THIS_SCRIPT}"),
     );
     fs::rename(newer, &program).unwrap();
     let second = OpenSession::new();
-    let hook = ran_with(hook_on(computer, &second.process).env(PROGRAM_OF_THE_COMPANION, &program));
+    let hook = ran_with(&mut hook_of(&program, computer, &second.process));
 
     assert_eq!(hook.status, Some(0), "{}{}", hook.output, hook.errors());
     assert_eq!(

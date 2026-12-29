@@ -54,10 +54,14 @@ pub fn process_with(number: u32) -> Result<Process, Failure> {
 }
 
 pub fn start(own: &OwnFolder, process: &Process, hivemind: &Path) -> Result<(), detached::Failure> {
-    companion_of(process, own).start(
+    let started = companion_of(process, own).start(
         hivemind,
         &["session", "accompany", &process.number.to_string()],
-    )
+    );
+    match started {
+        Err(detached::Failure::Ended(status)) if status.success() => Ok(()),
+        Ok(()) | Err(_) => started,
+    }
 }
 
 fn those_with_a_lock(own: &OwnFolder) -> Result<Vec<Detached>, own_folder::Failure> {

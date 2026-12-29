@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use hivemind::command_line::{self, Command};
 use hivemind::companion;
+use hivemind::detached;
+use hivemind::hook;
 use hivemind::key;
 use hivemind::living_sessions;
 use hivemind::moment::Moment;
@@ -27,7 +29,10 @@ enum Failure {
     NoHome,
     OwnPathNotKnown(io::Error),
     Accompany(companion::Failure),
+    CompanionNotStarted(detached::Failure),
     CompanionsNotEnded(own_folder::Failure),
+    Hook(hook::Failure),
+    SessionTakesNoWork(Box<Self>),
     Key(key::Failure),
     List(living_sessions::Failure),
     Show(record::Failure),
@@ -50,6 +55,11 @@ impl fmt::Display for Failure {
                 "The path of hivemind itself could not be read: {cause}"
             ),
             Self::Accompany(cause) => cause.fmt(formatter),
+            Self::CompanionNotStarted(cause) => cause.fmt(formatter),
+            Self::Hook(cause) => cause.fmt(formatter),
+            Self::SessionTakesNoWork(cause) => {
+                write!(formatter, "This session takes no work. {cause}")
+            }
             Self::CompanionsNotEnded(cause) => {
                 write!(formatter, "The open sessions go on taking work. {cause}")
             }
@@ -131,6 +141,16 @@ fn remove_the_hook(own: &OwnFolder) -> Result<(), Failure> {
     }
 }
 
+fn start_the_companion_of_the_session_that_begins(
+    own: impl FnOnce() -> Result<OwnFolder, Failure>,
+) -> Result<(), Failure> {
+    let opened = hook::process_of_a_session_that_a_person_opened(|name| env::var_os(name))
+        .map_err(Failure::Hook)?;
+    opened.map_or(Ok(()), |process| {
+        companion::start(&own()?, &process, &own_path()?).map_err(Failure::CompanionNotStarted)
+    })
+}
+
 fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
     let run = take::run(own, own_path()?);
@@ -182,28 +202,30 @@ fn say_what_was_told(end: Result<Option<tell::Notice>, tell::Failure>) -> Result
 }
 
 fn run(command: &Command) -> Result<(), Failure> {
-    let own = OwnFolder::of(&home()?);
+    let own = || home().map(|home| OwnFolder::of(&home));
     match command {
         Command::HookAdd => add_the_hook(),
-        Command::HookRemove => remove_the_hook(&own),
-        Command::KeySet => key::set(&own, io::stdin().lock()).map_err(Failure::Key),
-        Command::SessionAccompany(number) => accompany_the_process_with(*number, own),
-        Command::SessionList => list_the_living_sessions(&own),
+        Command::HookRemove => remove_the_hook(&own()?),
+        Command::HookRun => start_the_companion_of_the_session_that_begins(own)
+            .map_err(|cause| Failure::SessionTakesNoWork(Box::new(cause))),
+        Command::KeySet => key::set(&own()?, io::stdin().lock()).map_err(Failure::Key),
+        Command::SessionAccompany(number) => accompany_the_process_with(*number, own()?),
+        Command::SessionList => list_the_living_sessions(&own()?),
         Command::SessionWatch(work) => {
-            watcher::watch(own, work, &clock_of_the_computer()).map_err(Failure::Watch)
+            watcher::watch(own()?, work, &clock_of_the_computer()).map_err(Failure::Watch)
         }
         Command::WorkComplete(work) => {
-            say_what_was_told(tell::that_a_work_is_completed(&own, work))
+            say_what_was_told(tell::that_a_work_is_completed(&own()?, work))
         }
-        Command::WorkFail(work) => say_what_was_told(tell::that_a_work_failed(&own, work)),
+        Command::WorkFail(work) => say_what_was_told(tell::that_a_work_failed(&own()?, work)),
         Command::WorkLink { work, address } => {
-            say_what_was_told(tell::a_pull_request(&own, work, address))
+            say_what_was_told(tell::a_pull_request(&own()?, work, address))
         }
         Command::WorkShow(word) => {
-            let text = show::what_a_work_asks(&own, word).map_err(Failure::Show)?;
+            let text = show::what_a_work_asks(&own()?, word).map_err(Failure::Show)?;
             print(&text).map_err(Failure::NotPrinted)
         }
-        Command::WorkTake => take_one_work(own),
+        Command::WorkTake => take_one_work(own()?),
     }
 }
 

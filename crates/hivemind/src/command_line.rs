@@ -11,6 +11,7 @@ const NUMBER: &str = "number";
 pub enum Command {
     HookAdd,
     HookRemove,
+    HookRun,
     KeySet,
     SessionAccompany(u32),
     SessionList,
@@ -51,6 +52,9 @@ fn commands() -> clap::Command {
                 ))
                 .subcommand(clap::Command::new("remove").about(
                     "Take the hook out of the settings of Claude Code, and have the open sessions take no more work",
+                ))
+                .subcommand(clap::Command::new("run").about(
+                    "Have the session that begins take work. Claude Code runs this command itself, and you have no need of it",
                 )),
         )
         .subcommand(
@@ -66,7 +70,7 @@ fn commands() -> clap::Command {
                 .about("The sessions that hivemind started on this computer")
                 .subcommand(
                     clap::Command::new("accompany")
-                        .about("Take work for as long as an open session lives. hivemind starts this command itself")
+                        .about("Take work for as long as an open session lives. hivemind starts this command itself, and you have no need of it")
                         .arg(
                             Arg::new(NUMBER)
                                 .help("The number of the process of the open session")
@@ -123,6 +127,7 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
     match (group, act) {
         ("hook", "add") => Some(Command::HookAdd),
         ("hook", "remove") => Some(Command::HookRemove),
+        ("hook", "run") => Some(Command::HookRun),
         ("key", "set") => Some(Command::KeySet),
         ("session", "accompany") => words
             .get_one::<u32>(NUMBER)

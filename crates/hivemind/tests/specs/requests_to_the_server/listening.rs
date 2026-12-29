@@ -5,8 +5,9 @@ use std::thread;
 use std::time::Duration;
 
 use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
-use crate::companions::Accompanied;
+use crate::companions::{Accompanied, OpenSession, hook_of};
 use crate::computer::{Computer, PROGRAM};
+use crate::hook_of_claude_code::a_hivemind_whose_companion_is_slow;
 use crate::processes::{is_running, kill, sockets_of, wait_until};
 use crate::runs::{computer_of, ran_on, run_on, start, work_command_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
@@ -135,6 +136,21 @@ fn a_companion_that_waits_for_its_next_look_does_not_listen() {
     });
 
     assert!(open.has_its_companion());
+}
+
+#[test]
+fn a_hook_that_waits_for_a_companion_does_not_listen() {
+    let session = Session::that_waits_for_a_work();
+    let hivemind = a_hivemind_whose_companion_is_slow(&session.agent);
+    let open = OpenSession::new();
+    let mut hook = start(&mut hook_of(&hivemind, &session.computer, &open.process));
+    session.agent.told("began");
+
+    let sockets = sockets_of(hook.process());
+
+    assert!(hook.still_runs());
+    hook.ended();
+    assert_eq!(sockets, "");
 }
 
 #[test]

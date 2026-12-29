@@ -17,6 +17,7 @@ use hivemind::watch::Clock;
 
 use crate::agent::TestAgent;
 use crate::computer::{Computer, PROGRAM};
+use crate::hook_of_claude_code::{ATTENDED, PROCESS, hook_command_of};
 use crate::processes::{LONGEST_WAIT, kill};
 use crate::quick_watcher::{quick_clock, seconds};
 use crate::runs::{Started, computer_of, in_the_environment_of_a_test, start};
@@ -102,20 +103,13 @@ fn a_companion_whose_clock_is_five_times_as_quick() {
     companion::accompany(&rounds, &clock).unwrap();
 }
 
-#[test]
-#[ignore = "a test starts it as a hook"]
-fn a_hook_that_starts_a_companion() {
-    companion::start(
-        &own_folder_in_the_environment(),
-        &process_in_the_environment(),
-        Path::new(&env::var_os(PROGRAM_OF_THE_COMPANION).unwrap()),
-    )
-    .unwrap();
-}
-
-fn command_of_a_test(name: &str, computer: &Computer, session: &Process) -> Command {
+pub fn quick_companion_on(computer: &Computer, session: &Process) -> Command {
     let mut command = Command::new(env::current_exe().unwrap());
-    command.args(["--ignored", "--exact", &format!("companions::{name}")]);
+    command.args([
+        "--ignored",
+        "--exact",
+        "companions::a_companion_whose_clock_is_five_times_as_quick",
+    ]);
     let mut command = in_the_environment_of_a_test(computer, command);
     command
         .env(NUMBER, session.number.to_string())
@@ -124,23 +118,21 @@ fn command_of_a_test(name: &str, computer: &Computer, session: &Process) -> Comm
     command
 }
 
-pub fn variables_of_a_hook(session: &Process) -> String {
-    format!(
-        "{NUMBER}={} {BEGAN}={} {PROGRAM_OF_THE_COMPANION}='{PROGRAM}'",
-        session.number, session.began
-    )
+pub fn variables_of_a_hook(session: &Process) -> [(&str, String); 2] {
+    [
+        (PROCESS, session.number.to_string()),
+        (ATTENDED, "1".to_owned()),
+    ]
 }
 
-pub fn quick_companion_on(computer: &Computer, session: &Process) -> Command {
-    command_of_a_test(
-        "a_companion_whose_clock_is_five_times_as_quick",
-        computer,
-        session,
-    )
+pub fn hook_of(hivemind: &Path, computer: &Computer, session: &Process) -> Command {
+    let mut command = hook_command_of(hivemind, computer, "run");
+    command.envs(variables_of_a_hook(session));
+    command
 }
 
 pub fn hook_on(computer: &Computer, session: &Process) -> Command {
-    command_of_a_test("a_hook_that_starts_a_companion", computer, session)
+    hook_of(Path::new(PROGRAM), computer, session)
 }
 
 pub fn companion_on(computer: &Computer, number: &str) -> Command {
@@ -151,7 +143,13 @@ pub fn companion_on(computer: &Computer, number: &str) -> Command {
 
 impl OpenSession {
     pub fn new() -> Self {
-        let mut child = Command::new("cat")
+        Self::with_the_arguments(&[])
+    }
+
+    pub fn with_the_arguments(arguments: &[&str]) -> Self {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "read -r line", "session"])
+            .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()

@@ -5,6 +5,7 @@ pub mod command_line;
 pub mod companion;
 pub mod detached;
 pub mod hold;
+pub mod hook;
 pub mod hook_in_the_settings;
 pub mod identifier;
 pub mod json;

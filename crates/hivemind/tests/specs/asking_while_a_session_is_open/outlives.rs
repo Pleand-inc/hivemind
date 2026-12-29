@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use std::env;
 use std::fs::File;
 use std::io::Read;
 use std::process::Command;
@@ -10,6 +9,7 @@ use std::thread;
 use nix::unistd::{Pid, getsid};
 
 use crate::companions::{OpenSession, variables_of_a_hook};
+use crate::computer::PROGRAM;
 use crate::processes::{
     LONGEST_WAIT, folder_of, is_running, names_of_the_open_files_of, processes_with_the_file,
     terminal_of, variables_of, wait_until,
@@ -35,10 +35,11 @@ fn what_the_companion_has() {
             .unwrap()
             .success()
     );
+    let variables = variables_of_a_hook(&open.process)
+        .map(|(name, value)| format!("{name}={value}"))
+        .join(" ");
     let hook = format!(
-        "export MARK=7 {}; exec {SHELL_THAT_OPENS_FILES_BEYOND_9} -c '{WITH_AN_OPEN_FILE_BEYOND_9}' '{}' --ignored --exact companions::a_hook_that_starts_a_companion",
-        variables_of_a_hook(&open.process),
-        env::current_exe().unwrap().display()
+        "export MARK=7 {variables}; exec {SHELL_THAT_OPENS_FILES_BEYOND_9} -c '{WITH_AN_OPEN_FILE_BEYOND_9}' '{PROGRAM}' hook run"
     );
 
     let mut terminal = a_terminal_that_runs(&hook, computer);

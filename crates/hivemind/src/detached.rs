@@ -108,11 +108,12 @@ impl Detached {
         let start = Instant::now();
         loop {
             let is_late = start.elapsed() >= LONGEST_START;
-            if let Some(status) = started.try_wait().map_err(Failure::EndNotKnown)? {
-                return Err(Failure::Ended(status));
-            }
+            let end = started.try_wait().map_err(Failure::EndNotKnown)?;
             if self.holds_its_lock().map_err(Failure::LockNotRead)? {
                 return Ok(());
+            }
+            if let Some(status) = end {
+                return Err(Failure::Ended(status));
             }
             if is_late {
                 return Err(Failure::DidNotTakeTheLock);

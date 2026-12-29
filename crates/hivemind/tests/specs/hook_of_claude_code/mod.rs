@@ -1,18 +1,53 @@
 #![cfg(test)]
 
 mod added;
+mod again;
 mod ended;
+mod failed;
 mod kept;
+mod not_waited_for;
 mod once;
+mod others;
 mod removed;
+mod started;
 mod unread;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::agent::TestAgent;
+use crate::companions::OpenSession;
 use crate::computer::{Computer, PROGRAM};
-use crate::runs::{Ran, in_the_environment_of_a_test, ran_with};
+use crate::processes::processes_with_the_file;
+use crate::runs::{
+    HIVEMIND_THAT_WAS_CALLED_AS_THIS_SCRIPT, Ran, in_the_environment_of_a_test, ran_with,
+};
+
+pub const ATTENDED: &str = "CLAUDE_CODE_SESSION_ATTENDED";
+pub const PROCESS: &str = "CLAUDE_PID";
+
+pub fn a_hivemind_whose_companion_is_slow(agent: &TestAgent) -> PathBuf {
+    let hivemind = agent.folder().join("hivemind");
+    agent.write(
+        &hivemind,
+        &format!(
+            r#"if [ "$1" = session ]; then echo $$ | tell began; sleep 5; fi
+{HIVEMIND_THAT_WAS_CALLED_AS_THIS_SCRIPT}"#
+        ),
+    );
+    hivemind
+}
+
+fn companions_of(open: &OpenSession, computer: &Computer) -> Vec<String> {
+    processes_with_the_file(&computer.lock_of_the_companion_of(&open.process))
+}
+
+fn one_companion_of(open: &OpenSession, computer: &Computer) -> String {
+    let companions = companions_of(open, computer);
+    assert_eq!(companions.len(), 1, "{companions:?}");
+    companions.concat()
+}
 
 pub fn hook_command_of(hivemind: &Path, computer: &Computer, act: &str) -> Command {
     let mut command = Command::new(hivemind);
