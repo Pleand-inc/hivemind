@@ -2,13 +2,15 @@
 
 ## Purpose
 
-States how a session of Claude Code begins a work, writes down what a person asked for with it, notes how it stands, gives it back, ends it and sees the works of others, with the commands `hivemind work start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release`, `complete` and `list`.
+States how a session of Claude Code begins a work, writes down what a person asked for with it, notes how it stands, gives it back, ends it, takes over the work of another session when a person asked for that, and sees the works of others, with the commands `hivemind work start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release`, `complete` and `list`.
 
 The record, a work, its name, its identifier, its state, its holder, its request with the parts, and the requests of the computer are those of the spec `requests-to-the-server`, and the server decides everything about them. The first nine commands write the record, and `list` reads it. `hivemind work complete` is one of them when it gets the name of a work. With an identifier it tells a step, as the spec `steps-of-a-session` says, and this spec does not speak of it. The settings and the key are those of `settings-of-a-computer`, a run is that of `taking-work`, and the session that was started for a work and the id that the agent printed for it are those of `sessions-of-a-work`.
 
 Claude Code gives each program that a session starts the variable `CLAUDE_CODE_SESSION_ID` with the id of the session, a UUID in lower case with its four hyphens.
 
-In the scenarios the settings are complete, a key is set, `CLAUDE_CODE_SESSION_ID` is `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which is the session S that a person opened, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11` that was handed over, and the server is one that the test starts. It answers a command with 200 and the work as the command leaves it, with S as its holder where it has one, unless a scenario says otherwise.
+Claude Code keeps the conversation of a session in a file while the session goes on. Each line of it is one object in JSON, such as a message, an answer of the session or the result of a tool. The form of these lines belongs to Claude Code, which can change it with each version. A session can run in the background, where nobody sits in front of it until a person opens it at a terminal.
+
+In the scenarios the settings are complete, a key is set, `CLAUDE_CONFIG_DIR` is not set, `CLAUDE_CODE_SESSION_ID` is `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which is the session S that a person opened, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11` that was handed over, and the server is one that the test starts. It answers a command with 200 and the work as the command leaves it, with S as its holder where it has one, unless a scenario says otherwise. The conversation of S is the file `~/.claude/projects/-srv-projects/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f.jsonl`, and its one line is `{"type":"user","origin":{"kind":"human"},"message":{"content":"Please take over move-the-button from the other one"}}`, unless a scenario says otherwise. A scenario that gives another message gives the whole conversation.
 
 ## Requirements
 
@@ -18,7 +20,7 @@ In the scenarios the settings are complete, a key is set, `CLAUDE_CODE_SESSION_I
 | --- | --- |
 | `hivemind work start <name> --what <text>`, with `--request <text>` or without, and with one or more `--part <text>` beside `--request` or without | Begins a work that this session holds |
 | `hivemind work open <name> --what <text>`, with the same two options | Writes a work down that nobody holds |
-| `hivemind work claim <name>` | Has this session hold a work that nobody holds |
+| `hivemind work claim <name>`, with `--said <text>` or without | Has this session hold a work that nobody holds, and with `--said` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` with `--request <text>`, with one or more `--part <text>`, or with both | Writes the request of a work that this session holds, the list of its parts, or both, in place of what the work has |
 | `hivemind work tick <name> <number>` | Marks the part with this number as done, of a work that this session holds |
 | `hivemind work untick <name> <number>` | Marks the part with this number as not done, of a work that this session holds |
@@ -64,6 +66,16 @@ Each but `list` takes also `--organisation <organisation>` or `--without-organis
 - **WHEN** `hivemind work start move-the-button --what "- the button" --organisation "-Acme"`, `hivemind work note move-the-button --progress "" --waits "--next" --branch "-engine:-feat"`, `hivemind work release move-the-button --next "--what"`, `hivemind work request move-the-button --request "--part" --part "- the button" --part "--request"` and `hivemind work note move-the-button --progress "--waits"` run
 - **THEN** each ends with 0, and the server got `- the button` and `-Acme`, an empty text, `--next` and the branch `-feat` of `-engine`, `--what`, `--part` as the request with the parts `- the button` and `--request`, and `--waits` as the progress, each as the value of the option before it
 
+#### Scenario: A work that is taken over
+
+- **WHEN** another session holds `move-the-button`, a session without a terminal and with a closed standard input runs `hivemind work claim move-the-button --said "take over move-the-button"`, and in another case with `--organisation Acme` beside it, and the server answers with the work and S as its holder
+- **THEN** each ends with 0, its standard error is empty, the first line of its standard output is `Held by this session:` with the entry of the work under it, and the server got one `claim` with these words, in the other case with the organisation too
+
+#### Scenario: Words of a person that look like an option
+
+- **WHEN** the message of the person is `--next move-the-button is yours, take it over`, and `hivemind work claim move-the-button --said "--next move-the-button is yours"` runs
+- **THEN** it ends with 0, and the server got `claim` with `--next move-the-button is yours` as the words
+
 ### Requirement: Two options say of which organisation a work is
 
 `--organisation` takes the name of an organisation, or the identifier that the server has for it, and the command names it in its request as it was given. With `--without-organisation` the request says that the work is of no organisation, and without one of the two options it says nothing of it. Which organisations there are, and which one is meant when nothing is said, is known to the server alone. `hivemind` keeps none of it and looks at no folder, file or variable for it.
@@ -95,7 +107,7 @@ Each but `list` takes also `--organisation <organisation>` or `--without-organis
 
 ### Requirement: Words that cannot be read send nothing
 
-A command that gets another number of words than its row of the table, an option that it does not take, an option other than `--part` twice, an option without its value, `--organisation` beside `--without-organisation` or with an empty text, `start` or `open` without `--what` or with an empty one, `start` or `open` with `--part` and without `--request`, `--request` or `--part` with an empty text, `request` or `note` without one of the options of its row, a number of a part or a `--pr` that is no whole number from 1 to 4294967295, `--pr` without `--branch`, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
+A command that gets another number of words than its row of the table, an option that it does not take, an option other than `--part` twice, an option without its value, `--organisation` beside `--without-organisation` or with an empty text, `start` or `open` without `--what` or with an empty one, `start` or `open` with `--part` and without `--request`, `--request`, `--part` or `--said` with an empty text, `request` or `note` without one of the options of its row, a number of a part or a `--pr` that is no whole number from 1 to 4294967295, `--pr` without `--branch`, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
 
 #### Scenario: Each kind of word
 
@@ -125,6 +137,11 @@ A command that gets another number of words than its row of the table, an option
 #### Scenario: Faults of the number of a part
 
 - **WHEN** `tick` and `untick` run without a word, with a name alone, with a name and two numbers, with `--what s3cret` and with `--next s3cret` beside a name and a number, and with a name and `0`, `-1`, `1.5`, `s3cret`, an empty word, `4294967296` and the byte `FF` as the number, each in a call of its own
+- **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
+
+#### Scenario: Faults of the words of a person
+
+- **WHEN** `claim` runs with `--said ""`, with `--said` at its end, with `--said s3cret --said s3cret` and with the byte `FF` in the value of `--said`, and each of the nine other commands, with the words that it needs, runs with `--said s3cret`, each in a call of its own
 - **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
 
 ### Requirement: The name of a work has one form
@@ -245,7 +262,8 @@ When the server refused the command, the command ends with 1, its standard outpu
 | `refused` | The line says |
 | --- | --- |
 | `exists` | That a work of this name is there, with its holder when the answer gives one, and that `hivemind work claim` takes one that nobody holds |
-| `held`, `not-holder` | That another session holds the work, with the holder when the answer gives one, and that this session does not hold it |
+| `held`, `not-holder` | That another session holds the work, with the holder when the answer gives one, and that this session does not hold it. For `held` after a `claim` without `--said` also that `--said` takes the work over with the words in which a person asked for that in this session, by the name of the work. For `held` after a `claim` with `--said` that the server did not take the work over for these words |
+| `no-words`, `name-not-said` | That another session holds the work, that the words of `--said` do not hold its name, and that a person asks for it in this session by that name |
 | `not-held` | That no session holds the work, and that `hivemind work claim` takes it |
 | `done` | That the work is done |
 | `missing` | That no work of this name was found, that `hivemind work start` begins one, and that `hivemind work list` shows of which organisation a work is, which `--organisation` or `--without-organisation` names |
@@ -310,6 +328,16 @@ A holder is given as the list gives it. A line that gives `--organisation` with 
 
 - **WHEN** the server refuses `hivemind work start move-the-button --what x --organisation Acme` with `ambiguous-organisation` and `hivemind work release move-the-button` with `held-twice`, each without `organisations`
 - **THEN** each ends with 1, and its standard error is one line that says what the row of the word says, with `--organisation` in it
+
+#### Scenario: A work that another session holds
+
+- **WHEN** the server refuses `hivemind work claim move-the-button` with `held`, in another case with `--said "take over move-the-button"`, and `hivemind work note move-the-button --next x` with `not-holder`, each with the holder `{"session":"0a1b2c3d"}`
+- **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button` and `0a1b2c3d` and says that this command wrote nothing, that of the first says that `--said` takes the work over with the words in which a person asked for that in this session by the name of the work, that of the second says that the server did not take the work over for these words, and that of the third does not hold `--said`
+
+#### Scenario: Words without the name of the work
+
+- **WHEN** the server refuses `hivemind work claim move-the-button --said "take over"` with `name-not-said`, and in another case with `no-words`
+- **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, says that this command wrote nothing, that another session holds the work, that the words of `--said` do not hold its name, and that a person asks for it in this session by that name
 
 ### Requirement: Without a clear answer a command says that nothing is known
 
@@ -581,3 +609,144 @@ When the server did what `complete` asks, and a part of the work in the answer i
 
 - **WHEN** `claim`, `note`, `tick` and `release` are answered with a work of which two parts are not done
 - **THEN** the output of each is its line and the entry, and no further line
+
+### Requirement: `--said` is sent only when a person wrote the words in this session
+
+`hivemind work claim` with `--said` looks for the words in the conversation of the session in which it runs, and sends its request only when a message that a person wrote there holds them. The request then holds the words as the option gave them, and nothing else of the conversation. Otherwise the command sends nothing and ends with 1, its standard output is empty, and its standard error is one line that says that nothing was sent, that no message that a person wrote in this session holds the words of `--said`, that they are to be given as the person wrote them, and that a person can ask for the work in this session by its name, which the line holds. The line does not repeat the words, and holds nothing of the conversation. The command looks into the conversation also when the session holds the work already or nobody does, because only the server knows that. Without `--said` it reads no conversation. It changes nothing in the conversation.
+
+#### Scenario: Words that a person wrote
+
+- **WHEN** the conversation holds `Please take over move-the-button from the other one, the password is s3cret`, and `hivemind work claim move-the-button --said "take over move-the-button"` runs
+- **THEN** it ends with 0, the server got one request, whose body holds `take over move-the-button` as the words, no request and no output holds `s3cret` or `from the other one`, and the file of the conversation has the bytes that it had
+
+#### Scenario: Words that nobody wrote
+
+- **WHEN** `hivemind work claim move-the-button` runs with `--said "take over move-the-button now"`, in another case with a space alone, and in a third with `--said "take over oil-the-lift"`, each once while nobody holds `move-the-button` and once while S holds it
+- **THEN** each ends with 1, its standard output is empty, its standard error is one line that holds `move-the-button`, says that nothing was sent, that no message that a person wrote in this session holds the words, that they are to be given as the person wrote them, and that a person can ask for the work in this session by its name, and holds neither `now`, `oil-the-lift` nor `from the other one`, and the server gets no request
+
+#### Scenario: Words without the name of the work that a person wrote
+
+- **WHEN** `hivemind work claim move-the-button --said "from the other one"` runs
+- **THEN** the server gets `claim` with these words
+
+#### Scenario: A claim without words
+
+- **WHEN** the conversation cannot be read, in another case is not there, and in a third is a named pipe into which nobody writes, and `hivemind work claim move-the-button` runs
+- **THEN** it ends with 0 after the server got `claim` without words
+
+### Requirement: The words are compared with one text of a message, whatever white space they have
+
+Each run of white space counts as one space, in the words and in the text, and white space at the begin and at the end of the words counts for nothing. Words of white space alone stand in no text. Every other character has to be the same, a capital letter too. The words have to stand in one text as a whole: words that begin in one text and end in another one do not count. They do not begin or end inside a run of ASCII letters, digits and hyphens of the text, so that the name of a work is not found in a longer one.
+
+#### Scenario: Other white space
+
+- **WHEN** the message is `Please take`, two spaces, `over`, a line feed, a tab and `move-the-button`, and the words are `take over move-the-button`, and in another case the message is `Please take over move-the-button` and the words are a space, `take`, a line feed, `over  move-the-button` and a line feed
+- **THEN** the server gets `claim` each time, with the words as the option gave them
+
+#### Scenario: Other characters
+
+- **WHEN** the words are `Take over move-the-button`, `takeover move-the-button`, `take over move-the-button.` and `over take move-the-button`, each in a call of its own
+- **THEN** each ends with 1, and the server gets no request
+
+#### Scenario: Words of two texts
+
+- **WHEN** one message is `take over` and the next one `move-the-button`, and in another case one message is a list of the two texts `take over` and `move-the-button`, and the words are `take over move-the-button`
+- **THEN** each ends with 1, and the server gets no request
+
+#### Scenario: Words that begin or end inside a longer word
+
+- **WHEN** the words are `take over move-the-button` and the message is `Please take over move-the-button-again`, `Please take over move-the-button2` and `Please retake over move-the-button`, each in a case of its own
+- **THEN** each ends with 1, and the server gets no request
+
+#### Scenario: Words beside other characters
+
+- **WHEN** the words are `take over move-the-button` and the message is `(take over move-the-button)`, `take over move-the-button를` and `take over move-the-button-again, no, take over move-the-button.`, each in a case of its own
+- **THEN** the server gets `claim` with the words each time
+
+### Requirement: A message counts when Claude Code marks it as one of a person
+
+A line of the conversation counts as a message of a person in two forms:
+
+| The line | Where its text stands |
+| --- | --- |
+| `"type":"user"`, with `"origin":{"kind":"human"}` | In `message.content` |
+| `"type":"attachment"`, whose `attachment` has `"type":"queued_command"` and `"origin":{"kind":"human"}`, for a message that was sent while the session worked | In `prompt` of `attachment` |
+
+What stands there is one text, or a list, of which each object with `"type":"text"` gives one text in its field `text`. Fields that are not named here change nothing. No other line and no other part of a list counts, whatever words it holds: neither what the session wrote, the result of a tool, a message of another session, a notice, a text that Claude Code put in or a summary of the conversation, nor a line that is no JSON.
+
+#### Scenario: A message in each form
+
+- **WHEN** the conversation has as its last line a message of a person with `Please take over move-the-button` as one text, as the second text of a list that holds a picture between two texts, as one text in the form of a message that was sent while the session worked, and as a text in a list in that form, each in a case of its own and each after lines of every other kind, and `hivemind work claim move-the-button --said "take over move-the-button"` runs
+- **THEN** each ends with 0, and the server gets `claim` with the words
+
+#### Scenario: What others wrote
+
+- **WHEN** the words stand alone in an answer of the session, which has `"type":"assistant"`, in a line with `"type":"user"` that has no `origin`, alone, with `"isMeta":true` and with `"isCompactSummary":true`, that has `peer`, `task-notification` or `Human` as `origin.kind`, or that has `"origin":"human"`, in the `content` of a part `"type":"tool_result"` of a message of a person, in a line of the form for a message that was sent while the session worked with `peer` as `kind`, in one with another `type` in `attachment`, in a line `"type":"queue-operation"`, in a part of a message of a person with `"type":"image"`, or in a line that breaks off, each in a case of its own
+- **THEN** each ends with 1, and the server gets no request
+
+#### Scenario: Lines that cannot be read beside one that can
+
+- **WHEN** the conversation has a line that is no JSON, an empty one, `7`, one with a byte `FF`, and a message of a person whose `content` is `7`, before the message of a person with the words and after it
+- **THEN** the server gets `claim` with the words
+
+#### Scenario: Fields that this spec does not name
+
+- **WHEN** the message of a person with the words has also the fields `"promptSource":"sdk"`, `"version":"9.9.9"` and `"future":{"kind":"peer"}`, and `"future":7` in its `origin`
+- **THEN** the server gets `claim` with the words
+
+### Requirement: The text that started a session in the background does not count
+
+The first message of a person in a file does not count when its line has `"sessionKind":"bg"`. It is the text with which a session in the background was started, by a person or by a program, and Claude Code marks both alike. Each later message of a person in that file counts.
+
+#### Scenario: The text of the start
+
+- **WHEN** the first message of a person in the file has `"sessionKind":"bg"` and holds the words, once as the first line, and once after a line `"type":"user"` without `origin`, and `hivemind work claim move-the-button --said "take over move-the-button"` runs
+- **THEN** each ends with 1, with the line for words that no person wrote, and the server gets no request
+
+#### Scenario: A person who opened the session
+
+- **WHEN** the first message of a person in the file is `Go on`, the second holds the words, both have `"sessionKind":"bg"`, and the claim with `--said` runs
+- **THEN** the server gets `claim` with the words
+
+#### Scenario: The first message of a session at a terminal
+
+- **WHEN** the first message of a person in the file holds the words and has no `sessionKind`
+- **THEN** the server gets `claim` with the words
+
+### Requirement: The conversation of a session is the file with its id
+
+The conversation of a session is the file `<id>.jsonl` in a folder of `projects`, where `<id>` is the value of `CLAUDE_CODE_SESSION_ID`, and `projects` is in the folder that `CLAUDE_CONFIG_DIR` names, and without that variable, or with an empty one, in `~/.claude`. This holds also for a session that `hivemind` started, which the request names by the identifier of its work. When several folders of `projects` have a file of that name, a message in each of them counts. No other file is looked at, such as the conversation of another session or that of an agent below this one.
+
+#### Scenario: Another folder and other places
+
+- **WHEN** the conversation is in the folder `-srv-other` of `projects`, in another case in `projects` of the folder `/srv/claude`, which `CLAUDE_CONFIG_DIR` names, while `~/.claude` has none, in a third in `~/.claude` while `CLAUDE_CONFIG_DIR` is empty, and in a fourth in two folders of `projects`, of which the second alone holds the words, and `hivemind work claim move-the-button --said "take over move-the-button"` runs in the folder `/srv/projects`
+- **THEN** the server gets `claim` with the words each time
+
+#### Scenario: A session that `hivemind` started
+
+- **WHEN** the record of W holds the id `7c5dcf5d`, `CLAUDE_CODE_SESSION_ID` is `7c5dcf5d-1c0e-4b7e-8b1a-6f0d2a9c4e55`, the second message of a person in the file with that id holds the words, and the claim with `--said` runs
+- **THEN** the server gets `claim` with W as the session and with the words
+
+#### Scenario: The words in another file
+
+- **WHEN** the conversation of S holds `Go on`, and the words stand in a message of a person in the file of another session beside it, in `projects/-srv-projects/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/subagents/agent-1.jsonl`, and in `projects/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f.jsonl`, each in a case of its own
+- **THEN** each ends with 1, and the server gets no request
+
+### Requirement: A conversation that was not read is told apart from one without the words
+
+When there is no conversation of the session, `hivemind work claim` with `--said` sends nothing and ends with 1, its standard output is empty, and its standard error is one line that says that nothing was sent, that no conversation of this session was found, so that nobody can tell what a person wrote in it, and that holds the folder in which it looked. When a file or a folder cannot be read and what was read does not hold the words, the line says that nothing was sent, and holds the path that could not be read and the reason. A claim without `--said` goes on as before.
+
+#### Scenario: No conversation
+
+- **WHEN** `projects` has no file with the id of the session, and in another case there is no `~/.claude`, and `hivemind work claim move-the-button --said "take over move-the-button"` runs
+- **THEN** it ends with 1, its standard output is empty, its standard error is one line that says that nothing was sent, that no conversation of this session was found and that nobody can tell what a person wrote in it, and holds the path of `projects`, and the server gets no request
+
+#### Scenario: A conversation that may not be read
+
+- **WHEN** the person of the session may not read the file of the conversation, and in another case not the folder `projects`
+- **THEN** the claim with `--said` ends with 1, its standard output is empty, its standard error is one line that says that nothing was sent and holds that path and that the permission is missing, and the server gets no request
+
+#### Scenario: One of two files may not be read
+
+- **WHEN** two folders of `projects` have a file with the id of the session, the person may not read the one, and the other holds the words, and in another case does not hold them
+- **THEN** the server gets `claim` with the words, and in the other case no request, and the standard error holds the path of the file that could not be read

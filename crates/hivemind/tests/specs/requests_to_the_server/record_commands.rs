@@ -6,6 +6,7 @@ use std::process::{self, Command};
 
 use serde::Deserialize;
 
+use crate::conversation::{conversation_of, in_json, keep, typed};
 use crate::runs::start_with;
 use crate::session_on_the_record::{
     Act, CLAIM, COMMANDS, COMPLETE, NAME, NOTE, OPEN, RELEASE, REQUEST, S, START,
@@ -156,6 +157,29 @@ fn words_of_every_kind() {
     let requested: Requested = serde_json::from_str(&session.bodies()[0]).unwrap();
     assert_eq!(requested.request, TEXT);
     assert_eq!(requested.parts, [TEXT]);
+}
+
+#[test]
+fn the_words_of_a_person() {
+    const TEXT: &str = " \"Take\" \\\n\n\tover \u{e9}\u{1f600} move-the-button ";
+    let said = format!(r#""said":{}"#, in_json(TEXT));
+    for (options, organisation) in [
+        (&[][..], ""),
+        (&["--organisation", "Acme"], r#","organisation":"Acme""#),
+    ] {
+        let session = SessionOnTheRecord::with(vec![CLAIM.done_with(organisation)]);
+        keep(&conversation_of(&session.computer), &[typed(TEXT)]);
+
+        assert_done(&session.runs(CLAIM.words_with(&[&["--said", TEXT], options].concat())));
+
+        assert_eq!(
+            session.said(),
+            [format!(
+                "POST /works/{NAME}/claim {}",
+                body_with(&format!("{said}{organisation}"))
+            )]
+        );
+    }
 }
 
 #[test]

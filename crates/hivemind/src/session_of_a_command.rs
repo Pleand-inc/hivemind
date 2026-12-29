@@ -14,6 +14,12 @@ pub enum Failure {
     SessionOfTwoWorks(Identifier, Identifier),
 }
 
+#[derive(Debug)]
+pub struct Session {
+    pub of_claude_code: Identifier,
+    pub at_the_server: Identifier,
+}
+
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -52,8 +58,8 @@ fn is_of_the_session(record: &Record, session: &Identifier) -> bool {
 pub fn session_that_runs_it(
     own: &OwnFolder,
     variable: impl Fn(&str) -> Option<OsString>,
-) -> Result<Identifier, Failure> {
-    let session = variable(SESSION)
+) -> Result<Session, Failure> {
+    let of_claude_code = variable(SESSION)
         .as_deref()
         .and_then(OsStr::to_str)
         .and_then(Identifier::of)
@@ -62,11 +68,15 @@ pub fn session_that_runs_it(
         .map_err(Failure::RecordsNotListed)?
         .read
         .into_iter()
-        .filter(|record| is_of_the_session(record, &session))
+        .filter(|record| is_of_the_session(record, &of_claude_code))
         .map(|record| record.id);
-    match (works.next(), works.next()) {
-        (Some(one), Some(other)) => Err(Failure::SessionOfTwoWorks(one, other)),
-        (Some(work), None) => Ok(work),
-        (None, _) => Ok(session),
-    }
+    let at_the_server = match (works.next(), works.next()) {
+        (Some(one), Some(other)) => return Err(Failure::SessionOfTwoWorks(one, other)),
+        (Some(work), None) => work,
+        (None, _) => of_claude_code.clone(),
+    };
+    Ok(Session {
+        of_claude_code,
+        at_the_server,
+    })
 }

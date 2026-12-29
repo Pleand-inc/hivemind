@@ -13,6 +13,7 @@ const BRANCH: &str = "branch";
 const PULL_REQUEST: &str = "pr";
 const ORGANISATION: &str = "organisation";
 const WITHOUT_ORGANISATION: &str = "without-organisation";
+const SAID: &str = "said";
 const REQUEST: &str = "request";
 const PART: &str = "part";
 const NUMBER_OF_A_PART: &str = "number";
@@ -59,6 +60,14 @@ fn part() -> Arg {
     )
     .value_parser(NonEmptyStringValueParser::new())
     .action(ArgAction::Append)
+}
+
+fn said() -> Arg {
+    option(
+        SAID,
+        "The words in which a person asked in this session to take the work over, by its name, as the person wrote them",
+    )
+    .value_parser(NonEmptyStringValueParser::new())
 }
 
 fn number_of_a_part() -> Arg {
@@ -176,9 +185,10 @@ pub fn commands_that_take_a_name_alone() -> [Command; 8] {
         ),
         command_on_a_name(
             Act::Claim,
-            "<name>",
-            "Have this session hold a work that nobody holds",
-        ),
+            "<name> [--said <text>]",
+            "Have this session hold a work that nobody holds, and with --said also one that another session holds",
+        )
+        .arg(said()),
         command_on_a_name(
             Act::Request,
             NAME_AND_VALUES_OF_A_REQUEST,
@@ -260,6 +270,7 @@ pub fn order_in(act: Act, words: &ArgMatches) -> Option<Order> {
         word: value(NAME)?,
         given: Given {
             what: value(WHAT),
+            said: value(SAID),
             request: value(REQUEST),
             parts: parts_in(words),
             number_of_a_part: words

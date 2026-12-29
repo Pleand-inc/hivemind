@@ -239,6 +239,24 @@ fn faults_of_the_number_of_a_part() {
 }
 
 #[test]
+fn faults_of_the_words_of_a_person() {
+    let mut cases = vec![
+        typed_with(CLAIM, &["--said", ""]),
+        typed_with(CLAIM, &["--said"]),
+        typed_with(CLAIM, &["--said", SECRET, "--said", SECRET]),
+        [typed_with(CLAIM, &["--said"]), vec![no_text()]].concat(),
+        typed(&["list", "--said", SECRET]),
+    ];
+    for act in EACH_THAT_WRITES {
+        if act.word != CLAIM.word {
+            cases.push(typed_with(act, &["--said", SECRET]));
+        }
+    }
+
+    assert_each_sends_nothing(cases);
+}
+
+#[test]
 fn faults_of_the_two_options_on_the_organisation() {
     let mut cases = vec![
         typed_without_values(NOTE, &["--organisation", SECRET]),

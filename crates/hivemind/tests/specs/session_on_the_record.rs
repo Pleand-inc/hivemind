@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::computer::{Computer, PROGRAM};
+use crate::conversation::{ASKED, WORDS, conversation_of, keep, typed};
 use crate::runs::{Ran, computer_with, in_the_environment_of_a_test, ran_with, settings_with};
 use crate::server::{Reply, Seen, TestServer};
 
@@ -39,6 +40,10 @@ pub const CLAIM: Act = Act {
     state: "held",
     session: Some(S),
     request: "",
+};
+pub const TAKING_OVER: Act = Act {
+    values: &["--said", WORDS],
+    ..CLAIM
 };
 pub const REQUEST: Act = Act {
     word: "request",
@@ -228,6 +233,7 @@ impl SessionOnTheRecord {
     pub fn with(replies: Vec<Reply>) -> Self {
         let server = TestServer::with(replies);
         let computer = computer_of_the_record_at(&server.address());
+        keep(&conversation_of(&computer), &[typed(ASKED)]);
         Self { server, computer }
     }
 

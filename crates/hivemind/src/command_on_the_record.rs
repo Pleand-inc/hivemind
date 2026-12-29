@@ -1,6 +1,8 @@
 use std::ffi::OsString;
 use std::fmt;
+use std::path::Path;
 
+use crate::conversation::{self, Conversation};
 use crate::identifier::Identifier;
 use crate::name_of_a_work::{self, NameOfAWork};
 use crate::one_line::in_one_line;
@@ -31,6 +33,8 @@ pub enum Unsent {
     Name(name_of_a_work::Failure),
     Session(session_of_a_command::Failure),
     Server(tell::Unsent),
+    Conversation(conversation::Failure),
+    WordsNotFound(NameOfAWork),
 }
 
 #[derive(Debug)]
@@ -53,6 +57,12 @@ impl fmt::Display for Unsent {
             Self::Name(cause) => cause.fmt(formatter),
             Self::Session(cause) => cause.fmt(formatter),
             Self::Server(cause) => cause.fmt(formatter),
+            Self::Conversation(cause) => cause.fmt(formatter),
+            Self::WordsNotFound(name) => write!(
+                formatter,
+                "No message that a person wrote in this session holds the words of --said. Give them as the person wrote them. A person can ask in this session to take over {}, by that name.",
+                name.text()
+            ),
         }
     }
 }
@@ -95,6 +105,32 @@ fn unknown_organisation(place: &Place) -> String {
     }
 }
 
+fn held_by_another_session(holder: Option<&Holder>) -> String {
+    format!(
+        "Another session holds the work{}. This session does not hold it.",
+        holder_after(", ", holder)
+    )
+}
+
+const fn how_the_work_is_taken_over(command: &Command) -> &'static str {
+    match command.act {
+        Act::Claim if command.given.said.is_some() => {
+            " The server did not take it over for the words of --said."
+        }
+        Act::Claim => {
+            " When a person asked in this session to take it over, by the name of the work, `--said` takes it over with these words."
+        }
+        Act::Start
+        | Act::Open
+        | Act::Request
+        | Act::Tick
+        | Act::Untick
+        | Act::Note
+        | Act::Release
+        | Act::Complete => "",
+    }
+}
+
 fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
     match refusal {
         Refusal::Exists(holder) => format!(
@@ -102,9 +138,15 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
             holder_after(", held by the session ", holder.as_ref())
         ),
         Refusal::HeldByAnotherSession(holder) => format!(
-            "Another session holds the work{}. This session does not hold it.",
-            holder_after(", ", holder.as_ref())
+            "{}{}",
+            held_by_another_session(holder.as_ref()),
+            how_the_work_is_taken_over(command)
         ),
+        Refusal::NameNotSaid => format!(
+            "Another session holds the work, and the words of --said do not hold its name. A person asks for it in this session by the name {}.",
+            command.name.text()
+        ),
+        Refusal::NotTheHolder(holder) => held_by_another_session(holder.as_ref()),
         Refusal::HeldByNoSession => {
             "No session holds the work. `hivemind work claim` takes it.".to_owned()
         }
@@ -126,7 +168,7 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
                 .map_or_else(String::new, |work| format!(", {}", in_one_line(work)))
         ),
         Refusal::HandedOver => {
-            let session = command.session.text();
+            let session = command.session.at_the_server.text();
             format!(
                 "The work was handed over to this session. `hivemind work complete {session}` or `hivemind work fail {session}` ends it."
             )
@@ -238,7 +280,7 @@ fn session_that_asks(
     variable: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Option<Identifier>, Failure> {
     match session_that_runs_it(own, variable) {
-        Ok(session) => Ok(Some(session)),
+        Ok(session) => Ok(Some(session.at_the_server)),
         Err(session_of_a_command::Failure::NoSession) => Ok(None),
         Err(cause) => Err(unsent_for_the_session(cause)),
     }
@@ -263,19 +305,39 @@ pub fn list(own: &OwnFolder, variable: impl Fn(&str) -> Option<OsString>) -> Res
     })
 }
 
-pub fn give(
+pub fn command_for(
     order: &Order,
     own: &OwnFolder,
     variable: impl Fn(&str) -> Option<OsString>,
-) -> Result<String, Failure> {
-    let command = Command {
+) -> Result<Command, Failure> {
+    Ok(Command {
         name: NameOfAWork::of(&order.word)
             .map_err(|cause| Failure::NothingSent(Unsent::Name(cause)))?,
         session: session_that_runs_it(own, variable).map_err(unsent_for_the_session)?,
         act: order.act,
         given: order.given.clone(),
+    })
+}
+
+fn find_the_words_of(command: &Command, folder_of_claude_code: &Path) -> Result<(), Unsent> {
+    let Some(words) = &command.given.said else {
+        return Ok(());
     };
+    let conversation = Conversation::of(&command.session.of_claude_code, folder_of_claude_code);
+    if conversation.holds(words).map_err(Unsent::Conversation)? {
+        Ok(())
+    } else {
+        Err(Unsent::WordsNotFound(command.name.clone()))
+    }
+}
+
+pub fn give(
+    command: Command,
+    own: &OwnFolder,
+    folder_of_claude_code: &Path,
+) -> Result<String, Failure> {
     let mut server = server_of(own)?;
+    find_the_words_of(&command, folder_of_claude_code).map_err(Failure::NothingSent)?;
     match command.send_to(&mut server) {
         Ok(Answer::Done(work)) => Ok(format!(
             "{}\n{}{}",

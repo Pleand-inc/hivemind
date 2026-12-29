@@ -4,6 +4,7 @@ mod agent;
 mod asking_while_a_session_is_open;
 mod companions;
 mod computer;
+mod conversation;
 mod holding_work;
 mod hook_of_claude_code;
 mod installing_the_program;

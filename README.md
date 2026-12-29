@@ -23,7 +23,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
 | `hivemind work start <name> --what <text>` | A session | Begins a work that the session holds, for others to see, with `--request <text>` and one or more `--part <text>` beside it or without |
 | `hivemind work open <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without |
-| `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds |
+| `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds, and with `--said <text>` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` | A session | Writes what a person asked for with a work that the session holds: `--request <text>`, the whole list of `--part <text>`, or both |
 | `hivemind work tick <name> <number>` | A session | Marks the part with this number as done |
 | `hivemind work untick <name> <number>` | A session | Marks the part with this number as not done |
@@ -236,6 +236,22 @@ Nothing tells a session these commands by itself. Name them where your sessions 
 - When the server keeps the works of several organisations apart, a work goes to the default that the server has for the computer. `--organisation <organisation>` names another place and `--without-organisation` the one of no organisation. `list` shows every place and names each that the server could not read.
 
 Whoever the server shows a work can read each text that a session wrote into it, the words of the person in the request among them, and an organisation can have many members. Put nothing into them that those people are not to read: `hivemind` sends the texts as they are and looks for no password and no path in them. Beside them the server gets the id of the session, or the identifier of its work, and with the key it knows the computer. The spec `requests-to-the-server` has a server give other sessions the first eight characters of that id alone.
+
+### Taking a work over from another session
+
+A work stays held when its session is gone or went on with something else. Another session takes it over when a person asks for that, by the name of the work, in the conversation of the session that is to have it:
+
+```sh
+hivemind work claim move-the-button --said 'take over move-the-button'
+```
+
+`--said` holds the words as the person wrote them. A part of a message is enough, and white space can differ. `hivemind` looks for them in the file in which Claude Code keeps the conversation, and sends nothing when no message that a person wrote there holds them. The server then decides.
+
+- Ask in the session itself, in words that hold the name of the work. "Yes" to a question of the session is not enough.
+- The words go to the server and stay in its record. The rest of the conversation does not leave the computer.
+- The text with which a session was started in the background does not count. Open such a session with `claude attach` and write there.
+- The session from which the work was taken is not told. End it when it still runs.
+- After `/clear` the session is a new one for the record. Take the works of the one before back in this way.
 
 ## Checks
 

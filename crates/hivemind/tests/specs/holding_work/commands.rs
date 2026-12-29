@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use nix::pty::openpty;
 
 use crate::computer::{Computer, PROGRAM};
+use crate::conversation::{assert_sends, session_that_was_told, typed};
 use crate::processes::output_before_the_longest_wait;
 use crate::runs::{ran_with, shell_on};
 use crate::server::Reply;
@@ -82,6 +83,48 @@ fn a_work_that_another_session_is_to_do() {
             format!(r#"POST /works/{LIFT}/claim {{"session":"{S}"}}"#),
             format!(r#"POST /works/{LIFT}/release {{"session":"{S}"}}"#),
         ]
+    );
+}
+
+#[test]
+fn a_work_that_is_taken_over() {
+    for (options, answered, sent) in [
+        ("", "", ""),
+        (
+            " --organisation Acme",
+            r#","organisation":"Acme""#,
+            r#","organisation":"Acme""#,
+        ),
+    ] {
+        let session = SessionOnTheRecord::with(vec![CLAIM.done_with(answered)]);
+
+        let ran = ran_with(&mut with_a_closed_input(
+            &session.computer,
+            &format!(r#"claim move-the-button --said "take over move-the-button"{options}"#),
+        ));
+
+        assert_done(&ran);
+        assert!(
+            ran.output
+                .starts_with("Held by this session:\n  move-the-button\n"),
+            "{}",
+            ran.output
+        );
+        assert_eq!(
+            session.said(),
+            [format!(
+                "POST /works/{NAME}/claim {}",
+                body_with(&format!(r#""said":"take over move-the-button"{sent}"#))
+            )]
+        );
+    }
+}
+
+#[test]
+fn words_of_a_person_that_look_like_an_option() {
+    assert_sends(
+        session_that_was_told(&[typed("--next move-the-button is yours, take it over")]),
+        "--next move-the-button is yours",
     );
 }
 
