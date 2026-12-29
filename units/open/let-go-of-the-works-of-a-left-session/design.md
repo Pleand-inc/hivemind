@@ -222,6 +222,14 @@ The contract is in `specs/requests-to-the-server/spec.md` of this unit. For the 
 
 `leaving` knows no `GET /works`, and `reminder` no leaving but the mark in the list. The session is found with `hook` and `session_of_a_command`, as at a start.
 
+### What no scenario states
+
+The build settled these, and no scenario shows them:
+
+- A session that nobody attends, a computer without a settings file or a key, and the session of a work end the hook in silence before anything else is looked at, so a session that is not known is said only on a computer that is set up. A home folder that cannot be found is said with the line of a leaving that was not sent.
+- An entry of the settings counts as one behind a matcher when it has the key `matcher`, whatever its value.
+- The reminder has no line on shortening when the session holds no work, also when the works that were let go of are shortened: their own line gives the number that is left out.
+
 ### The `README.md`
 
 - "While Claude Code is open": what happens to the works when a session is left at its prompt and when its terminal is closed, that `hivemind hook add` is to be given once more by who has the hook from before, and the line `leaving` in the table.
