@@ -10,7 +10,7 @@ use nix::errno::Errno;
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::setsid;
 
-use crate::own_folder::{self, OwnFolder};
+use crate::own_folder::{self, LockThatWasMade, OwnFolder};
 
 const FOLDER: &str = "/";
 const END_OF_THE_NAME_OF_A_LOCK: &str = ".lock";
@@ -94,6 +94,11 @@ impl Detached {
     pub fn lock(&self) -> Result<Option<File>, own_folder::Failure> {
         self.locks
             .lock_within(LONGEST_WAIT_FOR_THE_LOCK, &self.lock)
+    }
+
+    pub fn lock_that_was_made(&self) -> Result<LockThatWasMade, own_folder::Failure> {
+        self.locks
+            .lock_that_was_made(LONGEST_WAIT_FOR_THE_LOCK, &self.lock)
     }
 
     pub fn holds_its_lock(&self) -> Result<bool, own_folder::Failure> {

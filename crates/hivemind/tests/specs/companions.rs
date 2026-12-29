@@ -78,6 +78,14 @@ impl Computer {
         fs::write(&whole, seconds.to_string()).unwrap();
         fs::rename(whole, file).unwrap();
     }
+
+    pub fn wants_a_companion_of(&self, session: &Process) {
+        let lock = self.lock_of_the_companion_of(session);
+        self.own()
+            .folder("companions")
+            .make_the_file_of_a_lock(lock.file_name().unwrap().to_str().unwrap())
+            .unwrap();
+    }
 }
 
 pub fn within_a_pause_of(pause: u64) -> Range<Duration> {
@@ -96,7 +104,9 @@ fn a_companion_whose_clock_is_five_times_as_quick() {
     };
     let own = own_folder_in_the_environment();
     let rounds = Rounds {
-        session: companion::begin(&own, process_in_the_environment()).unwrap(),
+        session: companion::begin_while_the_hook_wants_it(&own, process_in_the_environment())
+            .unwrap()
+            .unwrap(),
         own,
         hivemind: env::var_os(PROGRAM_OF_THE_COMPANION).unwrap().into(),
     };
@@ -104,6 +114,7 @@ fn a_companion_whose_clock_is_five_times_as_quick() {
 }
 
 pub fn quick_companion_on(computer: &Computer, session: &Process) -> Command {
+    computer.wants_a_companion_of(session);
     let mut command = Command::new(env::current_exe().unwrap());
     command.args([
         "--ignored",
@@ -135,10 +146,15 @@ pub fn hook_on(computer: &Computer, session: &Process) -> Command {
     hook_of(Path::new(PROGRAM), computer, session)
 }
 
-pub fn companion_on(computer: &Computer, number: &str) -> Command {
+pub fn companion_with_the_number(computer: &Computer, number: &str) -> Command {
     let mut command = Command::new(PROGRAM);
     command.args(["session", "accompany", number]);
     in_the_environment_of_a_test(computer, command)
+}
+
+pub fn companion_on(computer: &Computer, session: &Process) -> Command {
+    computer.wants_a_companion_of(session);
+    companion_with_the_number(computer, &session.number.to_string())
 }
 
 impl OpenSession {
@@ -202,7 +218,7 @@ impl Accompanied {
 
     pub fn on(computer: &Computer) -> Self {
         let session = OpenSession::new();
-        let mut command = companion_on(computer, &session.number());
+        let mut command = companion_on(computer, &session.process);
         session.accompanied_by(&mut command)
     }
 

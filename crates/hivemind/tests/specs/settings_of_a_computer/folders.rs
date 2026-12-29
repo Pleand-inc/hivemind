@@ -5,7 +5,7 @@ use std::path::Path;
 use std::thread;
 
 use crate::agent::TestAgent;
-use crate::companions::OpenSession;
+use crate::companions::{OpenSession, variables_of_a_hook};
 use crate::computer::{Computer, PROGRAM, give, mode_of, output_with};
 use crate::processes::LONGEST_WAIT;
 use crate::runs::{computer_of, ran_on, ran_with, run_through_a_shell, settings_with, shell_on};
@@ -89,17 +89,12 @@ fn what_an_open_session_leaves() {
     let computer = &session.computer;
     session.server.gets(Reply::with_w());
     let open = OpenSession::new();
-    let mut companion = shell_on(
-        computer,
-        &format!(
-            "umask 000; exec '{PROGRAM}' session accompany {}",
-            open.number()
-        ),
-    );
     let lock = computer.lock_of_the_companion_of(&open.process);
+    let mut hook = shell_on(computer, &format!("umask 000; exec '{PROGRAM}' hook run"));
 
-    let _open = open.accompanied_by(&mut companion);
+    let hook = ran_with(hook.envs(variables_of_a_hook(&open.process)));
 
+    assert_eq!(hook.status, Some(0), "{}", hook.errors());
     session
         .server
         .arrivals_until(&told_a_session_of(W), LONGEST_WAIT);

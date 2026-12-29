@@ -159,7 +159,7 @@ fn the_variable_of_a_proxy() {
     let session = Session::that_waits_for_a_work();
     let second = TestServer::that_gives_w();
     let open = OpenSession::new();
-    let mut companion = companion_on(&session.computer, &open.number());
+    let mut companion = companion_on(&session.computer, &open.process);
 
     let _open = open.accompanied_by(companion.env("ALL_PROXY", second.address()));
 
@@ -229,6 +229,7 @@ fn what_the_agent_gets() {
     let agent = TestAgent::that_runs(TELLS_WHAT_IT_GETS);
     let computer = computer_of(&server, &agent);
     let open = OpenSession::new();
+    computer.wants_a_companion_of(&open.process);
     let mut companion = shell_on(
         &computer,
         &format!(

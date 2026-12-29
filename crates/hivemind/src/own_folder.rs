@@ -53,6 +53,12 @@ impl fmt::Display for Failure {
     }
 }
 
+pub enum LockThatWasMade {
+    Taken(File),
+    IsHeld,
+    IsGone,
+}
+
 #[derive(Clone)]
 pub struct OwnFolder {
     around: Vec<PathBuf>,
@@ -129,9 +135,8 @@ fn is_locked(file: &Path) -> io::Result<bool> {
     }
 }
 
-fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>> {
+fn locked_within(longest_wait: Duration, opened: File) -> io::Result<Option<File>> {
     let start = Instant::now();
-    let opened = opened_for_a_lock(file)?;
     loop {
         let is_late = start.elapsed() >= longest_wait;
         match opened.try_lock() {
@@ -141,6 +146,16 @@ fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>
             Err(TryLockError::Error(cause)) => return Err(cause),
         }
     }
+}
+
+fn locked_where_it_was_made(longest_wait: Duration, file: &Path) -> io::Result<LockThatWasMade> {
+    let opened = match OpenOptions::new().write(true).open(file) {
+        Ok(opened) => opened,
+        Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(LockThatWasMade::IsGone),
+        Err(cause) => return Err(cause),
+    };
+    let taken = locked_within(longest_wait, opened)?;
+    Ok(taken.map_or(LockThatWasMade::IsHeld, LockThatWasMade::Taken))
 }
 
 impl OwnFolder {
@@ -198,7 +213,19 @@ impl OwnFolder {
     pub fn lock_within(&self, longest_wait: Duration, name: &str) -> Result<Option<File>, Failure> {
         self.make()?;
         let file = self.file(name);
-        locked_within(longest_wait, &file).map_err(|cause| Failure::NotLocked(file, cause))
+        opened_for_a_lock(&file)
+            .and_then(|opened| locked_within(longest_wait, opened))
+            .map_err(|cause| Failure::NotLocked(file, cause))
+    }
+
+    pub fn lock_that_was_made(
+        &self,
+        longest_wait: Duration,
+        name: &str,
+    ) -> Result<LockThatWasMade, Failure> {
+        let file = self.file(name);
+        locked_where_it_was_made(longest_wait, &file)
+            .map_err(|cause| Failure::NotLocked(file, cause))
     }
 
     pub fn lock_unless_held(&self, name: &str) -> Result<Option<File>, Failure> {

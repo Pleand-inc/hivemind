@@ -105,6 +105,8 @@ Rejected: a variable that `hivemind` gives the agent. `claude --bg` hands the se
 
 The companion takes the lock `~/.hivemind/companions/<number>-<beginning>.lock`, where the beginning is the moment at which the process began. It holds the lock as long as it runs and removes the file when it ends. The hook starts it detached, as a run starts a watcher, and waits up to 2 seconds until the lock is held. One that is later is ended, as a late watcher is, and the hook says that this session takes no work. Cost: on a very busy computer a session can stay without a companion until `SessionStart` comes again.
 
+The hook makes the file of the lock, and the companion takes the lock of a file that is there and makes none. Without the file it ends with 0, as at a look that finds it gone, and the hook ends with 0. Reason: `hivemind hook remove` ends the companions by taking these files away, and a companion that a hook was just starting would put its own back and take work as long as its session lives. Cost: `hivemind session accompany` given by hand ends at once where no hook made the file.
+
 | What happens | What the companion does |
 | --- | --- |
 | `/clear`, a compaction, another session resumed in the same window | The process stays, so the companion stays. The hook runs again and starts none |
@@ -188,7 +190,7 @@ Reason: the companion has no terminal, and what a hook writes to its standard ou
 To stop:
 
 - `take` to `false` in the settings: the next round sends nothing. The companions stay and go on when it is `true` again.
-- `hivemind hook remove`: the hook goes, and each companion ends at its next look, because the file of its lock is gone. A round that waited for its turn looks for that file once more before its first request. No signal is sent, so no process is ended by a number that another one took over.
+- `hivemind hook remove`: the hook goes, and each companion ends at its next look, because the file of its lock is gone. A round that waited for its turn looks for that file once more before its first request, and a companion that a hook is just starting does not find it. No signal is sent, so no process is ended by a number that another one took over. Two moments are left: a request that goes out right after the look, and a hook that Claude Code began before the command and that makes its file after it. The second is not told from a hook of a session that began later.
 - Closing the sessions.
 
 A session that was started for a work goes on in all three cases.
@@ -411,6 +413,14 @@ Ended: 2026-12-29T02:38:19Z
 | The clause that no scenario showed, or the behavior that every scenario passed | The sentence that forbids the behavior | What shows or rejects it now |
 | --- | --- | --- |
 | A round that waited for its turn asks after `hivemind hook remove` | "begins no further round" | "A round waits for its turn" |
+
+While the model was built, the same requirement got a sentence and a scenario and was read again, by the one who built it. No other run searched it.
+
+Ended: 2026-12-29T03:58:49Z
+
+| The clause that no scenario showed, or the behavior that every scenario passed | The sentence that forbids the behavior | What shows or rejects it now |
+| --- | --- | --- |
+| A companion that a hook is starting while `hivemind hook remove` runs takes work until its session ends | "A companion that a hook is starting at that moment ends too, and begins no round" | "A hook is starting a companion" |
 
 ## Domains read
 

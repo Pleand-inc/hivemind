@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::companions::{Accompanied, OpenSession, companion_on, quick_companion_on};
+use crate::companions::{Accompanied, OpenSession, companion_with_the_number, quick_companion_on};
 use crate::quick_watcher::said_in;
 use crate::runs::{Ran, ran_with};
 use crate::server::ASKED_FOR_A_WORK;
@@ -11,7 +11,7 @@ use crate::session::Session;
 const TIME_FOR_A_ROUND: Duration = Duration::from_secs(5);
 
 fn companion_that_ends_on(session: &Session, number: &str) -> Ran {
-    ran_with(&mut companion_on(&session.computer, number))
+    ran_with(&mut companion_with_the_number(&session.computer, number))
 }
 
 #[test]

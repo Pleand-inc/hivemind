@@ -184,9 +184,12 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
 fn accompany_the_process_with(number: u32, own: OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
     let hivemind = own_path()?;
-    let session = companion::process_with(number)
-        .and_then(|process| companion::begin(&own, process))
+    let begun = companion::process_with(number)
+        .and_then(|process| companion::begin_while_the_hook_wants_it(&own, process))
         .map_err(Failure::Accompany)?;
+    let Some(session) = begun else {
+        return Ok(());
+    };
     let rounds = Rounds {
         own,
         session,

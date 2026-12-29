@@ -115,7 +115,7 @@ The command takes each hook of `hivemind` out of the settings file, and with it 
 
 ### Requirement: `hivemind hook remove` ends the companions
 
-Each companion of the person ends at its next look and begins no further round, also when the settings file held no hook or could not be read or written. The open sessions, the sessions of works and their watchers go on. A session for which Claude Code runs the hook after that gets a companion as before.
+Each companion of the person ends at its next look and begins no further round, also when the settings file held no hook or could not be read or written. A companion that a hook is starting at that moment ends too, and begins no round. The open sessions, the sessions of works and their watchers go on. A session for which Claude Code runs the hook after that gets a companion as before.
 
 #### Scenario: Two sessions are open
 
@@ -126,6 +126,11 @@ Each companion of the person ends at its next look and begins no further round, 
 
 - **WHEN** `hivemind work complete` waits 8 seconds for its answer, a session is opened and gets a companion, whose first round waits for that command, and `hivemind hook remove` runs meanwhile
 - **THEN** the companion ends when the command has ended, the server gets no request of it, and the process of the session goes on
+
+#### Scenario: A hook is starting a companion
+
+- **WHEN** the hook runs for a session, and `hivemind hook remove` runs after the hook started the companion and before the companion looked for its lock
+- **THEN** the hook ends with 0, no companion runs after it, the server gets no request, and the process of the session goes on
 
 #### Scenario: The hook is put in again
 

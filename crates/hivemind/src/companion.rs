@@ -7,7 +7,7 @@ use nix::errno::Errno;
 use crate::accompanied_session::AccompaniedSession;
 use crate::detached::{self, Detached, collect_those_that_ended, detach};
 use crate::moment::Moment;
-use crate::own_folder::{self, OwnFolder};
+use crate::own_folder::{self, LockThatWasMade, OwnFolder};
 use crate::process::Process;
 use crate::round::{Look, Rounds};
 use crate::watch::{Clock, TIME_BETWEEN_LOOKS};
@@ -82,16 +82,22 @@ pub fn end_each(own: &OwnFolder) -> Result<(), own_folder::Failure> {
         .fold(Ok(()), Result::and)
 }
 
-pub fn begin(own: &OwnFolder, process: Process) -> Result<AccompaniedSession, Failure> {
+pub fn begin_while_the_hook_wants_it(
+    own: &OwnFolder,
+    process: Process,
+) -> Result<Option<AccompaniedSession>, Failure> {
     detach().map_err(Failure::NotDetached)?;
-    let lock_of_the_companion = companion_of(&process, own)
-        .lock()
-        .map_err(Failure::NotLocked)?
-        .ok_or(Failure::AccompaniedAlready(process.number))?;
-    Ok(AccompaniedSession {
-        process,
-        lock_of_the_companion,
-    })
+    let lock = companion_of(&process, own)
+        .lock_that_was_made()
+        .map_err(Failure::NotLocked)?;
+    match lock {
+        LockThatWasMade::Taken(lock_of_the_companion) => Ok(Some(AccompaniedSession {
+            process,
+            lock_of_the_companion,
+        })),
+        LockThatWasMade::IsHeld => Err(Failure::AccompaniedAlready(process.number)),
+        LockThatWasMade::IsGone => Ok(None),
+    }
 }
 
 pub fn accompany(

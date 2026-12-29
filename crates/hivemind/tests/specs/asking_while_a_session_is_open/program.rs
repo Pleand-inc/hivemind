@@ -47,6 +47,7 @@ fn an_update_while_a_session_is_open() {
     let computer = &session.computer;
     let program = copy_of_hivemind_in(computer.home());
     let open = OpenSession::new();
+    computer.wants_a_companion_of(&open.process);
     let mut first = Command::new(&program);
     first.args(["session", "accompany", &open.number()]);
     let mut first = open.accompanied_by(&mut in_the_environment_of_a_test(computer, first));
