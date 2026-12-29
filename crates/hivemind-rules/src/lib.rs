@@ -41,3 +41,46 @@ pub fn act_without_the_process(looks_without_it: u64, has_to_tell: bool, tries: 
 pub fn is_the_process(runs: bool, began_then: u64, began_now: u64) -> bool {
     runs && began_then == began_now
 }
+
+#[must_use]
+pub fn is_time_for_a_round(ended: u64, pause: u64, now: u64) -> bool {
+    let was_set_back = now < ended;
+    if was_set_back {
+        return true;
+    }
+    now - ended >= pause
+}
+
+#[must_use]
+pub fn pause_after_failures(failed_in_a_row: u64) -> u64 {
+    if failed_in_a_row == 0 {
+        return 30;
+    }
+    if failed_in_a_row == 1 {
+        return 60;
+    }
+    if failed_in_a_row == 2 {
+        return 120;
+    }
+    if failed_in_a_row == 3 {
+        return 240;
+    }
+    300
+}
+
+#[must_use]
+pub fn pause_with_the_server(own: u64, said: u64, start_failed: bool) -> u64 {
+    let shortest = 1;
+    let longest = 3_600;
+    let mut pause = said;
+    if said < shortest {
+        pause = shortest;
+    }
+    if said > longest {
+        pause = longest;
+    }
+    if start_failed && pause < own {
+        pause = own;
+    }
+    pause
+}
