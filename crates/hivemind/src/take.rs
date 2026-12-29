@@ -3,17 +3,18 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::agent;
+use crate::agent::{self, Agent};
+use crate::detached;
 use crate::hold::Hold;
 use crate::identifier::Identifier;
 use crate::key;
 use crate::list_of_sessions::Session;
 use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
+use crate::process::Process;
 use crate::record::{self, AllRecords, Record, State};
 use crate::requests::{self, Reason, Server, Work};
 use crate::settings::{self, Program};
-use crate::start_of_a_watcher;
 use crate::steps::Steps;
 use crate::waiting_steps;
 use crate::watcher;
@@ -35,7 +36,7 @@ pub enum UntakenStep {
 #[derive(Debug)]
 pub struct Unwatched {
     id: Identifier,
-    cause: start_of_a_watcher::Failure,
+    cause: detached::Failure,
 }
 
 #[derive(Debug)]
@@ -70,10 +71,21 @@ pub struct Run {
     pub end: Result<(), Failure>,
 }
 
-struct Taking {
+pub struct LockOfTheRun {
     own: OwnFolder,
+    held: File,
+}
+
+struct Ready {
     folder: PathBuf,
     agent: Program,
+    sessions: Program,
+    server: Server,
+}
+
+struct Taking {
+    own: OwnFolder,
+    agent: Agent,
     sessions: Program,
     server: Server,
     started: Option<Identifier>,
@@ -196,31 +208,64 @@ fn look_at_the_folder(folder: &Path) -> Result<(), Failure> {
     }
 }
 
-fn taking_on_this_computer(own: OwnFolder) -> Result<Taking, Failure> {
-    let settings = settings::of_this_computer(&own).map_err(Failure::Settings)?;
+fn ready_on_this_computer(own: &OwnFolder) -> Result<Ready, Failure> {
+    let settings = settings::of_this_computer(own).map_err(Failure::Settings)?;
     if !settings.take {
-        return Err(Failure::TakingIsOff(settings::file_of(&own)));
+        return Err(Failure::TakingIsOff(settings::file_of(own)));
     }
     look_at_the_folder(&settings.folder)?;
-    let key = key::of_this_computer(&own).map_err(Failure::Key)?;
-    let lock = own
-        .lock_unless_held(LOCK)
-        .map_err(Failure::NotLocked)?
-        .ok_or(Failure::AnotherRunIsAtWork)?;
-    let turn = waiting_steps::turn(&own)
-        .map_err(Failure::NotLocked)?
-        .ok_or(Failure::AStepIsBeingTold)?;
-    Ok(Taking {
-        own,
+    let key = key::of_this_computer(own).map_err(Failure::Key)?;
+    Ok(Ready {
         folder: settings.folder,
         agent: settings.agent,
         sessions: settings.sessions,
         server: Server::at(settings.server, key),
-        started: None,
-        unwatched: Vec::new(),
-        notices: Vec::new(),
-        _held_until_the_end: [lock, turn],
     })
+}
+
+impl LockOfTheRun {
+    pub fn on_this_computer(own: OwnFolder) -> Result<Self, Failure> {
+        let held = own
+            .lock_unless_held(LOCK)
+            .map_err(Failure::NotLocked)?
+            .ok_or(Failure::AnotherRunIsAtWork)?;
+        Ok(Self { own, held })
+    }
+
+    #[must_use]
+    pub fn finds_a_work_whose_session_is(&self, process: &Process) -> bool {
+        record::all(&self.own).is_ok_and(|all| {
+            all.read
+                .iter()
+                .filter_map(|record| record.session.as_ref())
+                .any(|session| session.process == *process)
+        })
+    }
+
+    fn taking(self, ready: Ready, hivemind: PathBuf) -> Result<Taking, Failure> {
+        let turn = waiting_steps::turn(&self.own)
+            .map_err(Failure::NotLocked)?
+            .ok_or(Failure::AStepIsBeingTold)?;
+        Ok(Taking {
+            own: self.own,
+            agent: Agent {
+                program: ready.agent,
+                folder: ready.folder,
+                hivemind,
+            },
+            sessions: ready.sessions,
+            server: ready.server,
+            started: None,
+            unwatched: Vec::new(),
+            notices: Vec::new(),
+            _held_until_the_end: [self.held, turn],
+        })
+    }
+
+    #[must_use]
+    pub fn run(self, hivemind: PathBuf) -> Run {
+        run_with(ready_on_this_computer(&self.own).and_then(|ready| self.taking(ready, hivemind)))
+    }
 }
 
 impl Taking {
@@ -256,7 +301,8 @@ impl Taking {
 
     fn start_a_session(&self, id: &Identifier, hold: &Hold) -> Result<Session, NoSession> {
         if hold.has_time_for_a_start_at(&Moment::now()) {
-            agent::start(&self.agent, &self.folder, id)
+            self.agent
+                .start(id)
                 .and_then(|answer| answer.session_in(&self.sessions))
                 .map_err(NoSession::Agent)
         } else {
@@ -265,7 +311,7 @@ impl Taking {
     }
 
     fn start_the_watcher(&mut self, id: &Identifier) {
-        if let Err(cause) = watcher::start(&self.own, id) {
+        if let Err(cause) = watcher::start(&self.own, id, &self.agent.hivemind) {
             self.unwatched.push(Unwatched {
                 id: id.clone(),
                 cause,
@@ -363,9 +409,8 @@ impl Taking {
     }
 }
 
-#[must_use]
-pub fn run(own: OwnFolder) -> Run {
-    match taking_on_this_computer(own) {
+fn run_with(taking: Result<Taking, Failure>) -> Run {
+    match taking {
         Ok(mut taking) => {
             let end = taking.take_one_work();
             taking.ended_with(end)
@@ -376,4 +421,11 @@ pub fn run(own: OwnFolder) -> Run {
             end: Err(cause),
         },
     }
+}
+
+#[must_use]
+pub fn run(own: OwnFolder, hivemind: PathBuf) -> Run {
+    run_with(ready_on_this_computer(&own).and_then(|ready| {
+        LockOfTheRun::on_this_computer(own).and_then(|lock| lock.taking(ready, hivemind))
+    }))
 }

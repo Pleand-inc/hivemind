@@ -1,11 +1,13 @@
 use std::env;
 use std::fmt;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
+use std::time::Duration;
 
 use hivemind::command_line::{self, Command};
+use hivemind::companion::{self, Companion};
 use hivemind::key;
 use hivemind::living_sessions;
 use hivemind::moment::Moment;
@@ -20,6 +22,8 @@ use hivemind::watcher;
 
 enum Failure {
     NoHome,
+    OwnPathNotKnown(io::Error),
+    Accompany(companion::Failure),
     Key(key::Failure),
     List(living_sessions::Failure),
     Show(record::Failure),
@@ -36,6 +40,11 @@ impl fmt::Display for Failure {
             Self::NoHome => {
                 formatter.write_str("HOME names no folder, and hivemind keeps its files in it.")
             }
+            Self::OwnPathNotKnown(cause) => write!(
+                formatter,
+                "The path of hivemind itself could not be read: {cause}"
+            ),
+            Self::Accompany(cause) => cause.fmt(formatter),
             Self::Key(cause) => cause.fmt(formatter),
             Self::List(cause) => cause.fmt(formatter),
             Self::Show(cause) => cause.fmt(formatter),
@@ -57,6 +66,17 @@ fn own_folder() -> Result<OwnFolder, Failure> {
         .ok_or(Failure::NoHome)
 }
 
+fn own_path() -> Result<PathBuf, Failure> {
+    env::current_exe().map_err(Failure::OwnPathNotKnown)
+}
+
+fn clock_of_the_computer() -> Clock<impl Fn() -> Moment, impl Fn(Duration)> {
+    Clock {
+        now: Moment::now,
+        pause: thread::sleep,
+    }
+}
+
 fn print(text: &str) -> io::Result<()> {
     let mut output = io::stdout().lock();
     output.write_all(text.as_bytes())?;
@@ -65,7 +85,7 @@ fn print(text: &str) -> io::Result<()> {
 
 fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
-    let run = take::run(own);
+    let run = take::run(own, own_path()?);
     for notice in run.notices {
         eprintln!("{notice}");
     }
@@ -74,6 +94,18 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
         .map_or(Ok(()), |id| print(&format!("{}\n", id.text())));
     run.end.map_err(Failure::Take)?;
     printed.map_err(Failure::NotPrinted)
+}
+
+fn accompany_the_process_with(number: u32, own: OwnFolder) -> Result<(), Failure> {
+    open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
+    let companion = Companion {
+        own,
+        process: companion::process_with(number).map_err(Failure::Accompany)?,
+        hivemind: own_path()?,
+    };
+    companion
+        .accompany(&clock_of_the_computer())
+        .map_err(Failure::Accompany)
 }
 
 fn list_the_living_sessions(own: &OwnFolder) -> Result<(), Failure> {
@@ -103,13 +135,10 @@ fn run(command: &Command) -> Result<(), Failure> {
     let own = own_folder()?;
     match command {
         Command::KeySet => key::set(&own, io::stdin().lock()).map_err(Failure::Key),
+        Command::SessionAccompany(number) => accompany_the_process_with(*number, own),
         Command::SessionList => list_the_living_sessions(&own),
         Command::SessionWatch(work) => {
-            let of_the_computer = Clock {
-                now: Moment::now,
-                pause: thread::sleep,
-            };
-            watcher::watch(own, work, &of_the_computer).map_err(Failure::Watch)
+            watcher::watch(own, work, &clock_of_the_computer()).map_err(Failure::Watch)
         }
         Command::WorkComplete(work) => {
             say_what_was_told(tell::that_a_work_is_completed(&own, work))

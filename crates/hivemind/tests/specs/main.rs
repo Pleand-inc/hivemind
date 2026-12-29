@@ -1,6 +1,8 @@
 #![cfg(test)]
 
 mod agent;
+mod asking_while_a_session_is_open;
+mod companions;
 mod computer;
 mod processes;
 mod quick_watcher;

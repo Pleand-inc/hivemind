@@ -1,4 +1,3 @@
-use std::env;
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{self, Write};
@@ -17,6 +16,12 @@ use crate::settings::Program;
 const LONGEST_START: Duration = Duration::from_secs(30);
 const PAUSE_BETWEEN_QUESTIONS: Duration = Duration::from_millis(500);
 
+pub struct Agent {
+    pub program: Program,
+    pub folder: PathBuf,
+    pub hivemind: PathBuf,
+}
+
 pub struct Answer {
     printed: String,
     deadline: Instant,
@@ -24,14 +29,17 @@ pub struct Answer {
 
 #[derive(Debug)]
 pub enum Failure {
-    OwnPathNotKnown(io::Error),
     NoPlaceForTheOutput(io::Error),
     NotStarted {
         program: String,
         folder: PathBuf,
         cause: io::Error,
     },
-    Failed(ExitStatus),
+    Failed {
+        program: String,
+        folder: PathBuf,
+        status: ExitStatus,
+    },
     EndNotKnown(io::Error),
     DidNotEnd,
     OutputNotRead(io::Error),
@@ -45,10 +53,8 @@ impl Failure {
     #[must_use]
     pub const fn reason(&self) -> Reason {
         match self {
-            Self::OwnPathNotKnown(_) | Self::NoPlaceForTheOutput(_) | Self::NotStarted { .. } => {
-                Reason::AgentNotStarted
-            }
-            Self::Failed(_) => Reason::AgentFailed,
+            Self::NoPlaceForTheOutput(_) | Self::NotStarted { .. } => Reason::AgentNotStarted,
+            Self::Failed { .. } => Reason::AgentFailed,
             Self::EndNotKnown(_)
             | Self::DidNotEnd
             | Self::OutputNotRead(_)
@@ -60,10 +66,6 @@ impl Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::OwnPathNotKnown(cause) => write!(
-                formatter,
-                "The agent was not started, because the path of hivemind itself could not be read: {cause}"
-            ),
             Self::NotStarted {
                 program,
                 folder,
@@ -73,7 +75,15 @@ impl fmt::Display for Failure {
                 "The agent {program:?} could not be started in {}: {cause}",
                 folder.display()
             ),
-            Self::Failed(status) => write!(formatter, "The agent failed with {status}."),
+            Self::Failed {
+                program,
+                folder,
+                status,
+            } => write!(
+                formatter,
+                "The agent {program:?}, started in {}, failed with {status}.",
+                folder.display()
+            ),
             Self::EndNotKnown(cause) => write!(
                 formatter,
                 "How the agent ended could not be read, and a session may run: {cause}"
@@ -156,41 +166,46 @@ fn show_to_whoever_reads_the_standard_error(printed: &[u8]) {
     }
 }
 
-pub fn start(agent: &Program, folder: &Path, id: &Identifier) -> Result<Answer, Failure> {
-    let hivemind = env::current_exe().map_err(Failure::OwnPathNotKnown)?;
-    let output = OutputWithoutAName::new().map_err(Failure::NoPlaceForTheOutput)?;
-    let deadline = Instant::now() + LONGEST_START;
-    let mut started = Command::new(&agent.name)
-        .args(&agent.arguments)
-        .arg(text_of_the_start(&hivemind, id))
-        .current_dir(folder)
-        .stdin(Stdio::null())
-        .stdout(
-            output
-                .for_a_program()
-                .map_err(Failure::NoPlaceForTheOutput)?,
-        )
-        .stderr(Stdio::inherit())
-        .spawn()
-        .map_err(|cause| Failure::NotStarted {
-            program: agent.name.clone(),
-            folder: folder.to_owned(),
-            cause,
-        })?;
-    let end = end_of(&mut started, deadline);
-    let printed = output.written_until_now();
-    if let Ok(printed) = &printed {
-        show_to_whoever_reads_the_standard_error(printed);
+impl Agent {
+    pub fn start(&self, id: &Identifier) -> Result<Answer, Failure> {
+        let output = OutputWithoutAName::new().map_err(Failure::NoPlaceForTheOutput)?;
+        let deadline = Instant::now() + LONGEST_START;
+        let mut started = Command::new(&self.program.name)
+            .args(&self.program.arguments)
+            .arg(text_of_the_start(&self.hivemind, id))
+            .current_dir(&self.folder)
+            .stdin(Stdio::null())
+            .stdout(
+                output
+                    .for_a_program()
+                    .map_err(Failure::NoPlaceForTheOutput)?,
+            )
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|cause| Failure::NotStarted {
+                program: self.program.name.clone(),
+                folder: self.folder.clone(),
+                cause,
+            })?;
+        let end = end_of(&mut started, deadline);
+        let printed = output.written_until_now();
+        if let Ok(printed) = &printed {
+            show_to_whoever_reads_the_standard_error(printed);
+        }
+        let status = end?;
+        if !status.success() {
+            return Err(Failure::Failed {
+                program: self.program.name.clone(),
+                folder: self.folder.clone(),
+                status,
+            });
+        }
+        let printed = printed.map_err(Failure::OutputNotRead)?;
+        Ok(Answer {
+            printed: String::from_utf8_lossy(&printed).into_owned(),
+            deadline,
+        })
     }
-    let status = end?;
-    if !status.success() {
-        return Err(Failure::Failed(status));
-    }
-    let printed = printed.map_err(Failure::OutputNotRead)?;
-    Ok(Answer {
-        printed: String::from_utf8_lossy(&printed).into_owned(),
-        deadline,
-    })
 }
 
 impl Answer {

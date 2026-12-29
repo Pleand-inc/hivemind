@@ -16,6 +16,7 @@ pub enum Failure {
     NotMade(PathBuf, io::Error),
     NotWritten(PathBuf, io::Error),
     NotLocked(PathBuf, io::Error),
+    NotRemoved(PathBuf, io::Error),
 }
 
 impl fmt::Display for Failure {
@@ -36,10 +37,18 @@ impl fmt::Display for Failure {
             Self::NotLocked(file, cause) => {
                 write!(formatter, "{} could not be locked: {cause}", file.display())
             }
+            Self::NotRemoved(file, cause) => {
+                write!(
+                    formatter,
+                    "{} could not be removed: {cause}",
+                    file.display()
+                )
+            }
         }
     }
 }
 
+#[derive(Clone)]
 pub struct OwnFolder {
     around: Vec<PathBuf>,
     path: PathBuf,
@@ -186,6 +195,11 @@ impl OwnFolder {
         opened_for_a_lock(&file)
             .map(drop)
             .map_err(|cause| Failure::NotLocked(file, cause))
+    }
+
+    pub fn remove(&self, name: &str) -> Result<(), Failure> {
+        let file = self.file(name);
+        fs::remove_file(&file).map_err(|cause| Failure::NotRemoved(file, cause))
     }
 
     pub fn holds_a_lock(&self, name: &str) -> Result<bool, Failure> {

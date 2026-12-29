@@ -1,6 +1,8 @@
 pub mod address;
 pub mod agent;
 pub mod command_line;
+pub mod companion;
+pub mod detached;
 pub mod hold;
 pub mod identifier;
 pub mod key;
@@ -19,7 +21,6 @@ pub mod record;
 pub mod requests;
 pub mod settings;
 pub mod show;
-pub mod start_of_a_watcher;
 pub mod steps;
 pub mod take;
 pub mod tell;

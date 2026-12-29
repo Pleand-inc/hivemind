@@ -221,6 +221,15 @@ impl Computer {
         self
     }
 
+    pub fn folder_of_the_companions(&self) -> PathBuf {
+        self.folder().join("companions")
+    }
+
+    pub fn lock_of_the_companion_of(&self, session: &Process) -> PathBuf {
+        self.folder_of_the_companions()
+            .join(format!("{}-{}.lock", session.number, session.began))
+    }
+
     pub fn folder_of_the_watchers(&self) -> PathBuf {
         self.folder().join("sessions")
     }
@@ -243,9 +252,14 @@ impl Computer {
 
 impl Drop for Computer {
     fn drop(&mut self) {
-        if let Ok(locks) = fs::read_dir(self.folder_of_the_watchers()) {
-            for lock in locks {
-                end_what_is_left_of(&processes_with_the_file(&lock.unwrap().path()));
+        for folder in [
+            self.folder_of_the_companions(),
+            self.folder_of_the_watchers(),
+        ] {
+            if let Ok(locks) = fs::read_dir(folder) {
+                for lock in locks.flatten() {
+                    end_what_is_left_of(&processes_with_the_file(&lock.path()));
+                }
             }
         }
     }

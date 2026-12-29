@@ -2,13 +2,15 @@ use std::ffi::OsString;
 
 use clap::builder::ValueParser;
 use clap::error::{ContextKind, ErrorKind};
-use clap::{Arg, ArgMatches, Error};
+use clap::{Arg, ArgMatches, Error, value_parser};
 
 const IDENTIFIER: &str = "identifier";
 const ADDRESS: &str = "address";
+const NUMBER: &str = "number";
 
 pub enum Command {
     KeySet,
+    SessionAccompany(u32),
     SessionList,
     SessionWatch(OsString),
     WorkComplete(OsString),
@@ -50,6 +52,16 @@ fn commands() -> clap::Command {
         .subcommand(
             group("session")
                 .about("The sessions that hivemind started on this computer")
+                .subcommand(
+                    clap::Command::new("accompany")
+                        .about("Take work for as long as an open session lives. hivemind starts this command itself")
+                        .arg(
+                            Arg::new(NUMBER)
+                                .help("The number of the process of the open session")
+                                .required(true)
+                                .value_parser(value_parser!(u32)),
+                        ),
+                )
                 .subcommand(clap::Command::new("list").about(
                     "Print the sessions that live: the work, the process, whether it works, and whether it is watched",
                 ))
@@ -98,6 +110,10 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
     let given = |name| words.get_one::<OsString>(name).cloned();
     match (group, act) {
         ("key", "set") => Some(Command::KeySet),
+        ("session", "accompany") => words
+            .get_one::<u32>(NUMBER)
+            .copied()
+            .map(Command::SessionAccompany),
         ("session", "list") => Some(Command::SessionList),
         ("session", "watch") => given(IDENTIFIER).map(Command::SessionWatch),
         ("work", "complete") => given(IDENTIFIER).map(Command::WorkComplete),

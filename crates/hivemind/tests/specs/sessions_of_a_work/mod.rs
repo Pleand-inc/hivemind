@@ -3,7 +3,7 @@
 mod ends;
 mod given;
 mod list;
-mod open_files;
+pub mod open_files;
 mod process;
 mod records;
 mod shown;

@@ -5,8 +5,9 @@ use std::thread;
 use std::time::Duration;
 
 use crate::agent::{TELL_THE_PROCESS_AND_WAIT, TestAgent};
+use crate::companions::Accompanied;
 use crate::computer::{Computer, PROGRAM};
-use crate::processes::{is_running, kill, sockets_of};
+use crate::processes::{is_running, kill, sockets_of, wait_until};
 use crate::runs::{computer_of, ran_on, run_on, start, work_command_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_session_of};
 use crate::session::{Session, assert_waits_without_a_socket};
@@ -86,6 +87,54 @@ fn a_watcher_that_waits_for_its_next_look_does_not_listen() {
 
     assert_eq!(sockets_of(&watcher), "");
     assert!(is_running(&watcher));
+}
+
+#[test]
+fn a_companion_that_waits_for_the_server_does_not_listen() {
+    let step = told_a_session_of(W);
+    for (replies, waits_for) in [
+        (vec![Reply::silence()], ASKED_FOR_A_WORK),
+        (vec![Reply::with_w(), Reply::silence()], step.as_str()),
+    ] {
+        let server = TestServer::with(replies);
+        let agent = TestAgent::that_starts_a_session();
+        let computer = computer_of(&server, &agent);
+        let open = Accompanied::on(&computer);
+        while server.next_arrival() != waits_for {}
+
+        let sockets = sockets_of(open.companion());
+
+        assert!(sockets.contains("ESTABLISHED"), "{waits_for}: {sockets}");
+        assert!(!sockets.contains("LISTEN"), "{waits_for}: {sockets}");
+    }
+}
+
+#[test]
+fn a_companion_that_waits_for_its_agent_does_not_listen() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_runs(TELL_THE_PROCESS_AND_WAIT);
+    let computer = computer_of(&server, &agent);
+    let mut open = Accompanied::on(&computer);
+    let process = agent.process("process");
+
+    let sockets = sockets_of(open.companion());
+
+    kill(&process);
+    assert!(open.has_its_companion());
+    assert!(!sockets.contains("LISTEN"), "{sockets}");
+}
+
+#[test]
+fn a_companion_that_waits_for_its_next_look_does_not_listen() {
+    let session = Session::that_waits_for_a_work();
+    let mut open = Accompanied::on(&session.computer);
+    assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
+
+    wait_until("a companion without a socket", || {
+        sockets_of(open.companion()).is_empty()
+    });
+
+    assert!(open.has_its_companion());
 }
 
 #[test]

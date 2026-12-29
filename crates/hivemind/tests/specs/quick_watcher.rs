@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use hivemind::moment::Moment;
 use hivemind::own_folder::OwnFolder;
-use hivemind::start_of_a_watcher::holds_the_lock;
 use hivemind::watch::Clock;
 use hivemind::watcher;
 
@@ -19,7 +18,7 @@ use crate::processes::wait_until;
 use crate::runs::{Started, in_the_environment_of_a_test, start};
 use crate::server::{Arrival, Replies};
 use crate::session::Session;
-use crate::work::W;
+use crate::work::{W, w};
 
 const TIMES: u32 = 5;
 const WORK: &str = "WORK_OF_THE_WATCHER";
@@ -36,16 +35,19 @@ fn quicker(began: &Moment) -> Moment {
     }
 }
 
+pub fn quick_clock() -> Clock<impl Fn() -> Moment, impl Fn(Duration)> {
+    let began = Moment::now();
+    Clock {
+        now: move || quicker(&began),
+        pause: |time: Duration| thread::sleep(time / TIMES),
+    }
+}
+
 #[test]
 #[ignore = "a test starts it as a watcher"]
 fn a_watcher_whose_clock_is_five_times_as_quick() {
     let own = OwnFolder::of(Path::new(&env::var_os("HOME").unwrap()));
-    let began = Moment::now();
-    let clock = Clock {
-        now: || quicker(&began),
-        pause: |time: Duration| thread::sleep(time / TIMES),
-    };
-    watcher::watch(own, &env::var_os(WORK).unwrap(), &clock).unwrap();
+    watcher::watch(own, &env::var_os(WORK).unwrap(), &quick_clock()).unwrap();
 }
 
 pub fn quick_watcher_on(computer: &Computer) -> Command {
@@ -63,7 +65,7 @@ pub fn quick_watcher_on(computer: &Computer) -> Command {
 pub fn watching(computer: &Computer, command: &mut Command) -> Started {
     let watcher = start(command);
     wait_until("the watcher", || {
-        holds_the_lock(&computer.own(), W).unwrap()
+        watcher::is_there(&computer.own(), &w()).unwrap()
     });
     watcher
 }
