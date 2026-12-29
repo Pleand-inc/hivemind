@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use std::ffi::OsStr;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use hivemind::event_of_a_hook::Event;
@@ -17,6 +18,7 @@ use crate::session_at_a_question::{
 use crate::work::{W, id_of};
 
 const LONGEST_TIME_TO_THE_END: Duration = Duration::from_secs(3);
+const TIME_FOR_AN_ANSWER_TO_ARRIVE: Duration = Duration::from_millis(300);
 
 fn assert_that_it_ends_soon_without_a_decision(hook: Started) {
     let since = Instant::now();
@@ -32,9 +34,13 @@ fn assert_that_it_ends_soon_without_a_decision(hook: Started) {
 }
 
 fn write_that_the_call_ran_of(question: &str, waiting: &SessionAtAQuestion) {
+    let _held_until_it_is_written = waiting.questions().lock_for_a_change().unwrap();
+    write_under_the_lock_that_the_call_ran_of(question, waiting);
+}
+
+fn write_under_the_lock_that_the_call_ran_of(question: &str, waiting: &SessionAtAQuestion) {
     let questions = waiting.questions();
     let id = id_of(question);
-    let _held_until_it_is_written = questions.lock_for_a_change().unwrap();
     let kept = questions.read(&id).unwrap();
     let ran = KeptQuestion {
         state: State::Ran,
@@ -85,6 +91,22 @@ fn the_file_of_the_question_says_that_its_call_ran() {
     let question = waiting.first_request_for_an_answer();
 
     write_that_the_call_ran_of(&question, &waiting);
+
+    assert_that_it_ends_soon_without_a_decision(hook);
+}
+
+#[test]
+fn the_call_ran_while_the_hook_waits_to_hand_an_answer_over() {
+    let waiting = SessionAtAQuestion::new();
+    let hook = waiting.asks();
+    let question = waiting.first_request_for_an_answer();
+    let held_by_another = waiting.questions().lock_for_a_change().unwrap();
+    waiting.session.server.web_says(r#""allow""#, &question);
+    waiting.next_request_for_the_answer_to(&question);
+    thread::sleep(TIME_FOR_AN_ANSWER_TO_ARRIVE);
+
+    write_under_the_lock_that_the_call_ran_of(&question, &waiting);
+    drop(held_by_another);
 
     assert_that_it_ends_soon_without_a_decision(hook);
 }

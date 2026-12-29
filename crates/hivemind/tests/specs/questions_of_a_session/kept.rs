@@ -8,14 +8,14 @@ use hivemind::kept_questions::State;
 
 use crate::computer::PROGRAM;
 use crate::hook_of_claude_code::hook_command_of;
-use crate::processes::variables_of;
+use crate::processes::{variables_of, wait_until};
 use crate::runs::{ran_with, sessions_listed_on};
 use crate::server::Reply;
 use crate::session_at_a_question::{
     DENIES, INPUT, SessionAtAQuestion, assert_ended_with, assert_that_it_waits_and_printed_nothing,
     event, event_of_a_call, event_with,
 };
-use crate::work::id_of;
+use crate::work::{W, id_of};
 
 fn texts_of_the_files_in(folder: &Path) -> Vec<String> {
     let mut texts = Vec::new();
@@ -92,6 +92,38 @@ fn what_the_files_hold() {
         assert!(!text.contains("Bash") && !text.contains("uname"), "{text}");
     }
     assert_that_it_waits_and_printed_nothing(second);
+}
+
+#[test]
+fn a_hook_holds_its_lock_before_the_file_of_its_question_is_there() {
+    let waiting = SessionAtAQuestion::new();
+    let files = waiting.session.computer.own().folder("questions").folder(W);
+    let locks_of_hooks = || {
+        let mut names = files.names().unwrap();
+        names.retain(|name| name != "files.lock");
+        names
+    };
+    let no_file_can_be_written = waiting.questions().lock_for_a_change().unwrap();
+
+    let hook = waiting.asks();
+
+    wait_until(
+        "the lock of the hook",
+        || matches!(&locks_of_hooks()[..], [lock] if files.holds_a_lock(lock.to_str().unwrap()).unwrap()),
+    );
+    let lock = locks_of_hooks().pop().unwrap();
+    assert_eq!(
+        waiting.session.server.arrivals_since_the_last_look(),
+        [""; 0]
+    );
+    drop(no_file_can_be_written);
+    let question = waiting.told_question();
+    assert_eq!(lock.to_str().unwrap(), format!("{question}.lock"));
+    let kept = waiting.questions().read(&id_of(&question)).unwrap();
+    assert_eq!(kept.state, State::Open);
+    assert!(files.holds_a_lock(lock.to_str().unwrap()).unwrap());
+    assert_that_it_waits_and_printed_nothing(hook);
+    assert!(!files.holds_a_lock(lock.to_str().unwrap()).unwrap());
 }
 
 #[test]
