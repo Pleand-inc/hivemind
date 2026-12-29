@@ -7,7 +7,7 @@ use crate::agent::TestAgent;
 use crate::companions::{OpenSession, hook_of, hook_on};
 use crate::computer::Computer;
 use crate::hook_of_claude_code::{
-    a_hivemind_whose_companion_is_slow, assert_done, one_companion_of, said_at_a_start,
+    a_hivemind_whose_companion_is_slow, assert_done, one_companion_of,
 };
 use crate::processes::is_running;
 use crate::runs::{computer_of, ran_with};
@@ -61,7 +61,8 @@ fn the_computer_is_not_ready() {
 
         let hook = ran_with(&mut hook_on(computer, &open.process));
 
-        assert_eq!(said_at_a_start(&hook).to_the_person, None);
+        assert_done(&hook);
+        assert!(!hook.output.contains("takes no work"), "{}", hook.output);
     }
 }
 

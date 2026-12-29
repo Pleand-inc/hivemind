@@ -20,10 +20,11 @@ pub struct AnswerAtAStart {
 
 impl AnswerAtAStart {
     #[must_use]
-    pub fn of(for_the_session: Option<String>, for_the_person: Option<String>) -> Self {
+    pub fn of(for_the_session: Option<String>, lines_for_the_person: &[String]) -> Self {
         Self {
             for_the_session: for_the_session.map(|text| ForTheSession { event: EVENT, text }),
-            for_the_person,
+            for_the_person: (!lines_for_the_person.is_empty())
+                .then(|| lines_for_the_person.join("\n")),
         }
     }
 
