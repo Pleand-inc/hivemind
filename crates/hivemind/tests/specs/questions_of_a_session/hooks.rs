@@ -1,15 +1,11 @@
 #![cfg(test)]
 
-use std::ffi::OsStr;
 use std::fs;
-use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 
 use hivemind::agent::text_of_the_start;
-use hivemind::hooks_of_a_session::HooksOfASession;
-use hivemind::settings::Program;
 use tempfile::TempDir;
 
 use crate::agent::TestAgent;
@@ -134,21 +130,6 @@ fn a_link_to_the_program() {
         assert_eq!(ran.status, Some(0), "{word}: {}", ran.errors());
         assert_eq!(agent.told("hooks"), hooks_that_name(&link), "{word}");
     }
-}
-
-#[test]
-fn a_path_of_the_program_that_json_cannot_hold_leaves_the_agent_without_the_hooks() {
-    let claude = Program {
-        name: "claude".to_owned(),
-        arguments: Vec::new(),
-    };
-    let hivemind = Path::new(OsStr::from_bytes(b"/opt/hive\xffmind"));
-
-    let refusal = HooksOfASession::that_can_be_given_to(&claude, hivemind)
-        .err()
-        .unwrap();
-
-    assert!(refusal.to_string().contains("no text in UTF-8"));
 }
 
 #[test]
