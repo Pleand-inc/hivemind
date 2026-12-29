@@ -14,7 +14,7 @@ use crate::identifier::Identifier;
 use crate::key::Key;
 use crate::pull_request::PullRequest;
 
-const LONGEST_WAIT: Duration = Duration::from_secs(10);
+pub const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const MOST_BYTES_OF_AN_ANSWER: u64 = 1_000_000;
 const KIND: &str = "session";
 const ASKS_FOR_A_WORK: &str = r#"{"kinds":["session"]}"#;
@@ -29,6 +29,7 @@ pub enum Field {
 #[derive(Debug)]
 pub enum Failure {
     NotPutIntoJson(serde_json::Error),
+    NoAnswerWithin(Duration),
     NoAnswer(ureq::Error),
     AnotherStatus(StatusCode),
     TooLarge,
@@ -53,10 +54,10 @@ impl fmt::Display for Failure {
             Self::NotPutIntoJson(cause) => {
                 write!(formatter, "The request could not be put into JSON: {cause}")
             }
-            Self::NoAnswer(ureq::Error::Timeout(_)) => write!(
+            Self::NoAnswerWithin(longest) => write!(
                 formatter,
                 "The server gave no answer within {} seconds.",
-                LONGEST_WAIT.as_secs()
+                longest.as_secs()
             ),
             Self::NoAnswer(cause) => write!(formatter, "The server gave no answer: {cause}"),
             Self::AnotherStatus(status) => write!(
@@ -242,9 +243,11 @@ impl Step {
     }
 }
 
-fn failure_of_a_body(cause: ureq::Error) -> Failure {
+fn failure_of_an_answer(cause: ureq::Error, longest: Duration) -> Failure {
     if matches!(cause, ureq::Error::BodyExceedsLimit(_)) {
         Failure::TooLarge
+    } else if matches!(cause, ureq::Error::Timeout(_)) {
+        Failure::NoAnswerWithin(longest)
     } else {
         Failure::NoAnswer(cause)
     }
@@ -273,13 +276,13 @@ fn work_in(given: GivenWork) -> Result<Work, Failure> {
     })
 }
 
-fn body_of(mut answer: Response<Body>) -> Result<Vec<u8>, Failure> {
+fn body_of(mut answer: Response<Body>, longest: Duration) -> Result<Vec<u8>, Failure> {
     answer
         .body_mut()
         .with_config()
         .limit(MOST_BYTES_OF_AN_ANSWER)
         .read_to_vec()
-        .map_err(failure_of_a_body)
+        .map_err(|cause| failure_of_an_answer(cause, longest))
 }
 
 pub struct WholeAnswer {
@@ -288,9 +291,9 @@ pub struct WholeAnswer {
 }
 
 impl WholeAnswer {
-    fn of(answer: Response<Body>) -> Result<Self, Failure> {
+    fn of(answer: Response<Body>, longest: Duration) -> Result<Self, Failure> {
         let status = answer.status();
-        body_of(answer).map(|body| Self { status, body })
+        body_of(answer, longest).map(|body| Self { status, body })
     }
 
     pub fn read<T: DeserializeOwned>(&self) -> Result<T, Failure> {
@@ -375,8 +378,9 @@ impl Server {
     fn arrived(
         &mut self,
         answer: Result<Response<Body>, ureq::Error>,
+        longest: Duration,
     ) -> Result<Response<Body>, Failure> {
-        let answer = answer.map_err(Failure::NoAnswer)?;
+        let answer = answer.map_err(|cause| failure_of_an_answer(cause, longest))?;
         self.pause_named_last = answer.headers().get(RETRY_AFTER).and_then(seconds_in);
         Ok(answer)
     }
@@ -388,24 +392,33 @@ impl Server {
             .header(AUTHORIZATION, self.header_with_the_key())
             .content_type("application/json")
             .send(body);
-        self.arrived(answer)
+        self.arrived(answer, LONGEST_WAIT)
     }
 
-    fn answer_at(&mut self, path: &str) -> Result<Response<Body>, Failure> {
+    fn answer_at(&mut self, path: &str, longest: Duration) -> Result<Response<Body>, Failure> {
         let answer = self
             .agent
             .get(self.address.followed_by(path))
             .header(AUTHORIZATION, self.header_with_the_key())
+            .config()
+            .timeout_global(Some(longest))
+            .build()
             .call();
-        self.arrived(answer)
+        self.arrived(answer, longest)
     }
 
     pub fn whole_answer_to(&mut self, path: &str, body: &str) -> Result<WholeAnswer, Failure> {
-        self.answer_to(path, body).and_then(WholeAnswer::of)
+        self.answer_to(path, body)
+            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT))
     }
 
-    pub fn whole_answer_at(&mut self, path: &str) -> Result<WholeAnswer, Failure> {
-        self.answer_at(path).and_then(WholeAnswer::of)
+    pub fn whole_answer_at(
+        &mut self,
+        path: &str,
+        longest: Duration,
+    ) -> Result<WholeAnswer, Failure> {
+        self.answer_at(path, longest)
+            .and_then(|answer| WholeAnswer::of(answer, longest))
     }
 
     pub fn next_work(&mut self) -> Result<Option<Work>, Failure> {
@@ -414,7 +427,7 @@ impl Server {
             return Err(Failure::AnotherStatus(answer.status()));
         }
         let answer: Answer =
-            serde_json::from_slice(&body_of(answer)?).map_err(failure_of_a_form)?;
+            serde_json::from_slice(&body_of(answer, LONGEST_WAIT)?).map_err(failure_of_a_form)?;
         answer.work.map(work_in).transpose()
     }
 
@@ -471,15 +484,12 @@ impl Server {
         &mut self,
         id: &QuestionOfAWork,
     ) -> Result<AnswerToAQuestion, Failure> {
-        let answer = self.answer_at(&format!(
-            "/works/{}/questions/{}",
-            id.work.text(),
-            id.question.text()
-        ))?;
+        let path = format!("/works/{}/questions/{}", id.work.text(), id.question.text());
+        let answer = self.answer_at(&path, LONGEST_WAIT)?;
         match answer.status() {
             StatusCode::OK => {
-                let given: AnswerOnTheWeb =
-                    serde_json::from_slice(&body_of(answer)?).map_err(failure_of_a_form)?;
+                let given: AnswerOnTheWeb = serde_json::from_slice(&body_of(answer, LONGEST_WAIT)?)
+                    .map_err(failure_of_a_form)?;
                 Ok(given
                     .answer
                     .and_then(|text| Decision::in_the_text(&text))

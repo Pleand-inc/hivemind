@@ -3,10 +3,8 @@ use std::time::SystemTime;
 
 use hivemind_rules::{is_time_for_a_round, pause_after_failures, pause_with_the_server};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
-use crate::moment::millisecond_of;
+use crate::moment::{millisecond_of, second_in_utc_of};
 use crate::own_folder::{self, OwnFolder};
 
 const FILE: &str = "round.json";
@@ -61,11 +59,7 @@ impl LastRound {
 
     #[must_use]
     pub fn time_in_utc(&self) -> Option<String> {
-        let second = i64::try_from(self.millisecond / MILLISECONDS_OF_A_SECOND).ok()?;
-        OffsetDateTime::from_unix_timestamp(second)
-            .ok()?
-            .format(&Rfc3339)
-            .ok()
+        second_in_utc_of(self.millisecond)
     }
 
     #[must_use]

@@ -8,7 +8,7 @@ use crate::own_folder::{self, OwnFolder};
 use crate::pull_request::{AnotherForm, PullRequest};
 use crate::record::{self, Record};
 use crate::requests::{End, Server, SessionStep, Step};
-use crate::settings;
+use crate::settings::{self, Settings};
 use crate::steps::Keeping;
 use crate::waiting_steps;
 
@@ -118,7 +118,14 @@ impl fmt::Display for Notice {
 }
 
 pub fn server_of_this_computer(own: &OwnFolder) -> Result<Server, Unsent> {
-    let settings = settings::of_this_computer(own).map_err(Unsent::Settings)?;
+    server_with(settings::of_this_computer(own), own)
+}
+
+pub fn server_with(
+    settings: Result<Settings, settings::Failure>,
+    own: &OwnFolder,
+) -> Result<Server, Unsent> {
+    let settings = settings.map_err(Unsent::Settings)?;
     let key = key::of_this_computer(own).map_err(Unsent::Key)?;
     Ok(Server::at(settings.server, key))
 }
