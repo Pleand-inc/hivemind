@@ -3,6 +3,7 @@
 mod added;
 mod again;
 mod ended;
+mod events;
 mod failed;
 mod kept;
 mod met;
@@ -30,6 +31,12 @@ use crate::runs::{
 
 pub const ATTENDED: &str = "CLAUDE_CODE_SESSION_ATTENDED";
 pub const PROCESS: &str = "CLAUDE_PID";
+const START: &str = "SessionStart";
+const END: &str = "SessionEnd";
+const COMMAND_OF_SOMEBODY_ELSE: &str = r#"{
+            "type": "command",
+            "command": "/usr/bin/true"
+          }"#;
 
 pub fn a_hivemind_whose_companion_is_slow(agent: &TestAgent) -> PathBuf {
     let hivemind = agent.folder().join("hivemind");
@@ -84,22 +91,25 @@ fn entry_with(hooks: &[&str]) -> String {
     )
 }
 
-fn settings_with_the_entries(entries: &[&str]) -> String {
-    format!(
-        r#"{{
-  "hooks": {{
-    "SessionStart": [
-      {}
-    ]
-  }}
-}}
-"#,
-        entries.join(",\n      ")
-    )
+fn settings_with_the_events(events: &[(&str, &[&str])]) -> String {
+    let events: Vec<_> = events
+        .iter()
+        .map(|(event, entries)| {
+            format!(
+                "    \"{event}\": [\n      {}\n    ]",
+                entries.join(",\n      ")
+            )
+        })
+        .collect();
+    format!("{{\n  \"hooks\": {{\n{}\n  }}\n}}\n", events.join(",\n"))
+}
+
+fn settings_with_under_each_event(entries: &[&str]) -> String {
+    settings_with_the_events(&[(START, entries), (END, entries)])
 }
 
 fn settings_with_the_hook_of(hivemind: &str) -> String {
-    settings_with_the_entries(&[&entry_with(&[&hook_of(hivemind)])])
+    settings_with_under_each_event(&[&entry_with(&[&hook_of(hivemind)])])
 }
 
 pub fn assert_done(ran: &Ran) {

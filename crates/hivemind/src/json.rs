@@ -4,7 +4,7 @@ use serde_json::value::{RawValue, to_raw_value};
 
 pub type Object = IndexMap<String, Json>;
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum Json {
     Object(Object),

@@ -8,6 +8,7 @@ mod conversation;
 mod holding_work;
 mod hook_of_claude_code;
 mod installing_the_program;
+mod leaving_a_session;
 mod processes;
 mod questions_of_a_session;
 mod quick_watcher;

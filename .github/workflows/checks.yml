@@ -18,7 +18,7 @@ env:
     --package hivemind-rules --
     --package hivemind --test specs -- holding_work:: installing_the_program:: releases:: requests_to_the_server:: sessions_of_a_work:: settings_of_a_computer:: steps_of_a_session:: taking_work::
   TESTS_2: |-
-    --package hivemind --test specs -- asking_while_a_session_is_open:: hook_of_claude_code:: telling_a_session_its_works:: companions::
+    --package hivemind --test specs -- asking_while_a_session_is_open:: hook_of_claude_code:: leaving_a_session:: telling_a_session_its_works:: companions::
   TESTS_3: |-
     --package hivemind --test specs -- questions_of_a_session:: watching_a_session:: quick_watcher::
 

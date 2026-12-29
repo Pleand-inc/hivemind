@@ -6,11 +6,10 @@ use super::{
     FIRST_LINE, HOLDS_MOVE_THE_BUTTON, HOLDS_PAINT_THE_DOOR, Start, at_the_time_of_the_scenarios,
     list_of, numbers_of, reminder_after, time_in,
 };
-use crate::companions::{OpenSession, hook_on, variables_of_a_hook};
-use crate::computer::PROGRAM;
+use crate::companions::{OpenSession, hook_on, hook_with_a_closed_input_on};
 use crate::hook_of_claude_code::shown::second_named_by;
 use crate::hook_of_claude_code::{ATTENDED, said_at_a_start};
-use crate::runs::{ran_with, shell_on, start_with};
+use crate::runs::{ran_with, start_with};
 use crate::server::{Reply, Then, answer};
 use crate::session_on_the_record::{
     S, VARIABLE_OF_THE_SESSION, assert_done, assert_holds_each, command_in_the_session,
@@ -18,7 +17,6 @@ use crate::session_on_the_record::{
 
 const ANOTHER_SESSION: &str = "1d2c3b4a-0f1e-4d2c-8b3a-5e6f7a8b9c0d";
 const ENTRY_OF_MOVE_THE_BUTTON: &str = "Held by this session:\n  move-the-button\n";
-const WITH_A_CLOSED_INPUT: &str = r#"exec "$0" hook run <&-"#;
 
 #[test]
 fn a_session_that_holds_two_works() {
@@ -129,11 +127,10 @@ fn each_thing_that_brings_a_start() {
         let reminder = said_at_a_start(&hook).to_the_session.unwrap();
         assert_holds_each(&reminder, &[ENTRY_OF_MOVE_THE_BUTTON]);
     }
-    let mut through_a_shell = shell_on(computer, WITH_A_CLOSED_INPUT);
-    through_a_shell
-        .arg(PROGRAM)
-        .envs(variables_of_a_hook(&start.open.process));
-    let reminder = reminder_after(&mut through_a_shell);
+    let reminder = reminder_after(&mut hook_with_a_closed_input_on(
+        computer,
+        &start.open.process,
+    ));
     assert_holds_each(&reminder, &[ENTRY_OF_MOVE_THE_BUTTON]);
 
     assert_eq!(

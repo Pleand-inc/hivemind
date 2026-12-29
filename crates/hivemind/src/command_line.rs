@@ -57,7 +57,7 @@ fn commands() -> clap::Command {
         .about(env!("CARGO_PKG_DESCRIPTION"))
         .subcommand(
             group("hook")
-                .about("The hook by which an open session of Claude Code has this computer take work, and is told the works that it holds")
+                .about("The hook by which an open session of Claude Code has this computer take work, is told the works that it holds, and lets go of them when its person leaves it at the prompt")
                 .subcommand(clap::Command::new("add").about(
                     "Put the hook into the settings of Claude Code, for the sessions that begin from now on",
                 ))
@@ -65,7 +65,7 @@ fn commands() -> clap::Command {
                     "Take the hook out of the settings of Claude Code, and have the open sessions take no more work",
                 ))
                 .subcommand(clap::Command::new("run").about(
-                    "Have the session that begins take work, and tell it the works that it holds. Claude Code runs this command itself, and you have no need of it",
+                    "Have the session that begins take work, and tell it the works that it holds. Tell the server when the person leaves a session at its prompt, so that its works are let go of. Claude Code runs this command itself, and you have no need of it",
                 ))
                 .subcommand(clap::Command::new("show").about(
                     "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met. Print also whether the sessions of works tell the server when they ask for a permission",

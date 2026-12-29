@@ -30,7 +30,7 @@ fn said_with(act: Act, more: &[&str], answered: &str) -> String {
     session.said().concat()
 }
 
-fn output_of(program: &str, arguments: &[&str]) -> String {
+pub fn output_of(program: &str, arguments: &[&str]) -> String {
     let output = Command::new(program).args(arguments).output().unwrap();
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
