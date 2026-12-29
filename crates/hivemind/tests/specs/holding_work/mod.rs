@@ -7,7 +7,7 @@ mod conversations;
 mod conversations_that_are_not_read;
 mod entries;
 mod faults;
-mod left_behind;
+pub mod left_behind;
 mod list;
 mod messages_of_a_person;
 mod names;

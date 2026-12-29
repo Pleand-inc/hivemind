@@ -16,7 +16,7 @@ use crate::session_on_the_record::{
 };
 use crate::work::KEY;
 
-fn files_in(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+pub fn files_in(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut files = BTreeMap::new();
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {

@@ -8,12 +8,13 @@ use crate::name_of_a_work::{self, NameOfAWork};
 use crate::one_line::in_one_line;
 use crate::own_folder::OwnFolder;
 use crate::printed_work::{
-    HELD_BY_NO_SESSION, HELD_BY_THIS_SESSION, entry_of, groups_of, option_that_names, told_of,
+    HELD_BY_NO_SESSION, HELD_BY_THIS_SESSION, entry_of, groups_of, names_of, option_that_names,
+    told_of,
 };
 use crate::record_of_works::{
     self, Act, Answer, Command, Given, Holder, Place, Refusal, Work, works_told_to,
 };
-use crate::requests::{self, Server};
+use crate::requests::{self, LONGEST_WAIT, Server};
 use crate::session_of_a_command::{self, session_that_runs_it};
 use crate::tell::{self, server_of_this_computer};
 
@@ -55,6 +56,10 @@ impl fmt::Display for Unsent {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Name(cause) => cause.fmt(formatter),
+            Self::Session(cause @ session_of_a_command::Failure::NoSession) => write!(
+                formatter,
+                "This command runs in no session of Claude Code. {cause}"
+            ),
             Self::Session(cause) => cause.fmt(formatter),
             Self::Server(cause) => cause.fmt(formatter),
             Self::Conversation(cause) => cause.fmt(formatter),
@@ -78,19 +83,6 @@ fn options_after(words: &str, places: &[Place]) -> String {
     } else {
         format!("{words}{}", options.join(" or "))
     }
-}
-
-fn names_of(places: &[Place]) -> String {
-    let names: Vec<_> = places
-        .iter()
-        .map(|place| match place {
-            Place::Of(organisation) => in_one_line(organisation),
-            Place::WithoutAnOrganisation | Place::NotSaid => {
-                "those without an organisation".to_owned()
-            }
-        })
-        .collect();
-    names.join(", ")
 }
 
 fn unknown_organisation(place: &Place) -> String {
@@ -168,7 +160,7 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
                 .map_or_else(String::new, |work| format!(", {}", in_one_line(work)))
         ),
         Refusal::HandedOver => {
-            let session = command.session.at_the_server.text();
+            let session = command.session.at_the_server().text();
             format!(
                 "The work was handed over to this session. `hivemind work complete {session}` or `hivemind work fail {session}` ends it."
             )
@@ -280,7 +272,7 @@ fn session_that_asks(
     variable: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Option<Identifier>, Failure> {
     match session_that_runs_it(own, variable) {
-        Ok(session) => Ok(Some(session.at_the_server)),
+        Ok(session) => Ok(Some(session.at_the_server().clone())),
         Err(session_of_a_command::Failure::NoSession) => Ok(None),
         Err(cause) => Err(unsent_for_the_session(cause)),
     }
@@ -292,8 +284,8 @@ fn server_of(own: &OwnFolder) -> Result<Server, Failure> {
 
 pub fn list(own: &OwnFolder, variable: impl Fn(&str) -> Option<OsString>) -> Result<List, Failure> {
     let session = session_that_asks(own, variable)?;
-    let mut works =
-        works_told_to(session.as_ref(), &mut server_of(own)?).map_err(Failure::WorksNotRead)?;
+    let mut works = works_told_to(session.as_ref(), &mut server_of(own)?, LONGEST_WAIT)
+        .map_err(Failure::WorksNotRead)?;
     let not_read = works.not_read.take().unwrap_or_default();
     Ok(List {
         groups: groups_of(&works, &not_read),

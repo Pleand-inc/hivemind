@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use hivemind::agent::text_of_the_start;
 use tempfile::TempDir;
@@ -10,6 +11,7 @@ use super::{assert_refused_for, errors_of_a_run_refused_with};
 use crate::agent::TestAgent;
 use crate::companions::Accompanied;
 use crate::computer::{Computer, PROGRAM};
+use crate::quick_watcher::said_in;
 use crate::runs::{computer_with, ran_on, ran_with, run_on};
 use crate::server::{Reply, TestServer};
 use crate::session::Session;
@@ -32,7 +34,7 @@ fn every_key() {
     ));
     let projects = TempDir::new().unwrap();
     let text = format!(
-        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"remind":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
         server.address(),
         projects.path(),
         agent.program(),
@@ -105,6 +107,24 @@ fn the_server_and_the_folder_alone() {
 }
 
 #[test]
+fn nothing_is_said_of_the_taking() {
+    let session = Session::that_waits_for_a_work();
+    let computer = &session.computer;
+    session.server.gets(Reply::with_w());
+    let settings = format!(
+        r#"{{"server":"{}","folder":"/"}}"#,
+        session.server.address()
+    );
+    fs::write(computer.settings_file(), settings).unwrap();
+    let mut open = Accompanied::on(computer);
+
+    let arrivals = session.server.arrivals_within(Duration::from_secs(45));
+
+    assert_eq!(said_in(&arrivals), [""; 0]);
+    assert!(open.has_its_companion());
+}
+
+#[test]
 fn a_key_that_does_not_exist() {
     let errors = errors_of_a_run_refused_with(|server| {
         format!(r#"{{"server":"{server}","folder":"/","take":true,"takes":true}}"#)
@@ -117,6 +137,7 @@ fn a_key_that_does_not_exist() {
         "take",
         "concurrent",
         "answers",
+        "remind",
         "agent",
         "sessions",
     ] {
@@ -146,6 +167,13 @@ fn a_number_of_another_form() {
 fn answers_of_another_form() {
     for answers in [r#""true""#, "1", "null"] {
         assert_that_the_key_cannot_have("answers", answers);
+    }
+}
+
+#[test]
+fn a_reminder_of_another_form() {
+    for remind in [r#""false""#, "0", "null"] {
+        assert_that_the_key_cannot_have("remind", remind);
     }
 }
 

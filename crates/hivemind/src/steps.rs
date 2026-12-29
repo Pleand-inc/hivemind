@@ -50,7 +50,8 @@ impl TryFrom<Vec<KeptStep>> for Steps {
 }
 
 impl Steps {
-    fn end(&self) -> Option<End> {
+    #[must_use]
+    pub fn end(&self) -> Option<End> {
         self.0.last()?.step.end()
     }
 

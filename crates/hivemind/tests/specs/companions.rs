@@ -23,6 +23,7 @@ use crate::quick_watcher::{quick_clock, seconds};
 use crate::runs::{Started, computer_of, in_the_environment_of_a_test, start};
 use crate::server::{ASKED_FOR_A_WORK, Arrival, Replies, TestServer};
 use crate::session::Session;
+use crate::session_on_the_record::{S, VARIABLE_OF_THE_SESSION};
 
 const NUMBER: &str = "NUMBER_OF_THE_SESSION";
 const BEGAN: &str = "BEGINNING_OF_THE_SESSION";
@@ -130,10 +131,11 @@ pub fn quick_companion_on(computer: &Computer, session: &Process) -> Command {
     command
 }
 
-pub fn variables_of_a_hook(session: &Process) -> [(&str, String); 2] {
+pub fn variables_of_a_hook(session: &Process) -> [(&str, String); 3] {
     [
         (PROCESS, session.number.to_string()),
         (ATTENDED, "1".to_owned()),
+        (VARIABLE_OF_THE_SESSION, S.to_owned()),
     ]
 }
 

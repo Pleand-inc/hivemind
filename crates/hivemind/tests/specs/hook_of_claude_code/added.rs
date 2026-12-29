@@ -31,7 +31,12 @@ fn no_settings_file() {
 
         assert_done(&ran);
         assert_that_the_hook_names(Path::new(PROGRAM), &computer);
-        for part in [file.to_str().unwrap(), "begin from now on", "take work"] {
+        for part in [
+            file.to_str().unwrap(),
+            "begin from now on",
+            "take work",
+            "are told the works that they hold",
+        ] {
             assert!(ran.output.contains(part), "{part}: {}", ran.output);
         }
     }

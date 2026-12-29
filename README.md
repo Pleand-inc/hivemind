@@ -7,12 +7,12 @@ What is built is these commands. No server comes with them.
 | Command | Who runs it | What it does |
 | --- | --- | --- |
 | `hivemind key set` | The person | Keeps the key by which the computer speaks to its server |
-| `hivemind hook add` | The person | Has the sessions of Claude Code that begin from then on take work while they are open |
+| `hivemind hook add` | The person | Has the sessions of Claude Code that begin from then on take work while they are open, and be told the works that they hold |
 | `hivemind hook show` | The person | Prints whether the computer asks for work, what it met last, and whether the sessions of works tell their questions |
 | `hivemind hook remove` | The person | Ends that, for the open sessions too |
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
 | `hivemind session list` | The person | Prints the sessions that live |
-| `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened |
+| `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened, and tells a session at each start which works it holds |
 | `hivemind question ask <identifier>` | Claude Code | Tells the server that the session of a work waits at a question for a permission, and hands an answer of the web to the session |
 | `hivemind question settle <identifier>` | Claude Code | Keeps that a call ran, so that its question ends after a yes at the terminal |
 | `hivemind session accompany <number>` | `hivemind` itself | Is that companion: takes work while the process with this number lives |
@@ -171,6 +171,16 @@ To stop:
 
 A session that was started for a work goes on in each of these cases.
 
+### What a session is told at its start
+
+The hook also asks the server which works of [the record](#the-record-of-works) the session holds, and Claude Code puts the answer into the conversation. This happens each time that the hook runs: when a session begins, when it is resumed or branched off, and after `/clear` and a compaction.
+
+- The session gets the works that it holds, as `hivemind work list` prints them, and the number of the others. Texts that are too long together are shortened, and the text says so.
+- Told are the sessions that you opened, and the session of a work also when it runs in the background. The second is told too how to read what its work asks and how to tell the server of its end.
+- When the works could not be read, the session is told that and why. The start waits up to 5 seconds for the server.
+- The server gets the id of each session that you open, at each start, or the identifier of its work. The hook writes nothing into the record.
+- `"remind": false` in the settings turns this off, and the companions go on.
+
 ## While the session of a work lives
 
 `hivemind work take` and a companion start a watcher for each session that they start. The watcher is a process of `hivemind` that lives as long as the process of the session, also after the terminal was closed. No process of `hivemind` stays when neither a session of a work nor one that you opened lives, and nothing is installed that the operating system keeps up.
@@ -222,7 +232,7 @@ hivemind work tick move-the-button 2
 hivemind work complete move-the-button
 ```
 
-Nothing tells a session these commands by itself. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
+With the hook, a session is told at its start [what it holds](#what-a-session-is-told-at-its-start) and the command `hivemind work list`. Nothing tells it the other commands. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
 
 - A name is made of lower-case letters from `a` to `z`, digits and hyphens. The identifier of a work that was handed over is no name.
 - The server decides who holds a work. A command that ends with 0 prints the work as the record then has it. One that ends with 1 says that it wrote nothing and why, or that nobody knows whether it wrote. In the second case the session gives the same command again.
@@ -250,7 +260,7 @@ hivemind work claim move-the-button --said 'take over move-the-button'
 - Ask in the session itself, in words that hold the name of the work. "Yes" to a question of the session is not enough.
 - The words go to the server and stay in its record. The rest of the conversation does not leave the computer.
 - The text with which a session was started in the background does not count. Open such a session with `claude attach` and write there.
-- The session from which the work was taken is not told. End it when it still runs.
+- The session from which the work was taken is not told before its next start. End it when it still runs.
 - After `/clear` the session is a new one for the record. Take the works of the one before back in this way.
 
 ## Checks

@@ -123,7 +123,8 @@ impl fmt::Display for Failure {
     }
 }
 
-fn in_single_quotes(path: &Path) -> OsString {
+#[must_use]
+pub fn in_single_quotes(path: &Path) -> OsString {
     let parts: Vec<&[u8]> = path
         .as_os_str()
         .as_bytes()

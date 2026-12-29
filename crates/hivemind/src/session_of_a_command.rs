@@ -4,6 +4,7 @@ use std::fmt;
 use crate::identifier::Identifier;
 use crate::own_folder::OwnFolder;
 use crate::record::{self, Record};
+use crate::requests::End;
 
 const SESSION: &str = "CLAUDE_CODE_SESSION_ID";
 
@@ -15,9 +16,24 @@ pub enum Failure {
 }
 
 #[derive(Debug)]
+pub struct WorkOfTheSession {
+    pub id: Identifier,
+    pub end: Option<End>,
+}
+
+#[derive(Debug)]
 pub struct Session {
     pub of_claude_code: Identifier,
-    pub at_the_server: Identifier,
+    pub work: Option<WorkOfTheSession>,
+}
+
+impl Session {
+    #[must_use]
+    pub fn at_the_server(&self) -> &Identifier {
+        self.work
+            .as_ref()
+            .map_or(&self.of_claude_code, |work| &work.id)
+    }
 }
 
 impl fmt::Display for Failure {
@@ -25,7 +41,7 @@ impl fmt::Display for Failure {
         match self {
             Self::NoSession => write!(
                 formatter,
-                "This command runs in no session of Claude Code: {SESSION} holds no id of one."
+                "{SESSION} holds no id of a session of Claude Code."
             ),
             Self::RecordsNotListed(cause) => write!(
                 formatter,
@@ -33,7 +49,7 @@ impl fmt::Display for Failure {
             ),
             Self::SessionOfTwoWorks(one, other) => write!(
                 formatter,
-                "The records of two works name this session, {} and {}, so it is not known for which it acts.",
+                "The records of two works, {} and {}, name the session that {SESSION} gives, so it is not known for which it acts.",
                 one.text(),
                 other.text()
             ),
@@ -69,14 +85,16 @@ pub fn session_that_runs_it(
         .read
         .into_iter()
         .filter(|record| is_of_the_session(record, &of_claude_code))
-        .map(|record| record.id);
-    let at_the_server = match (works.next(), works.next()) {
-        (Some(one), Some(other)) => return Err(Failure::SessionOfTwoWorks(one, other)),
-        (Some(work), None) => work,
-        (None, _) => of_claude_code.clone(),
+        .map(|record| WorkOfTheSession {
+            end: record.steps.end(),
+            id: record.id,
+        });
+    let work = match (works.next(), works.next()) {
+        (Some(one), Some(other)) => return Err(Failure::SessionOfTwoWorks(one.id, other.id)),
+        (work, _) => work,
     };
     Ok(Session {
         of_claude_code,
-        at_the_server,
+        work,
     })
 }

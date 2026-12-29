@@ -54,9 +54,14 @@ pub fn told_of(holder: &Holder) -> String {
 }
 
 #[must_use]
+pub fn line_of_the_name(work: &Work) -> String {
+    format!("  {}\n", work.name.text())
+}
+
+#[must_use]
 pub fn entry_of(work: &Work, holder: Option<&Holder>) -> String {
     let before_the_parts = [
-        Some(format!("  {}\n", work.name.text())),
+        Some(line_of_the_name(work)),
         line_of_the_place(&work.place),
         holder.map(|holder| format!("    holder: {}\n", told_of(holder))),
         line_of("request", work.request.as_deref()),
@@ -88,26 +93,62 @@ fn group(label: &str, entries: String, without_an_entry: &str) -> String {
     format!("{label}\n{entries}")
 }
 
-#[must_use]
-pub fn groups_of(works: &Works, places_that_are_missing: &[Place]) -> String {
-    let without_an_entry = if places_that_are_missing.is_empty() {
+const fn words_without_an_entry(places_that_are_missing: &[Place]) -> &'static str {
+    if places_that_are_missing.is_empty() {
         "none"
     } else {
         "none that was read"
-    };
-    let entries_of = |works: &[Work]| works.iter().map(|work| entry_of(work, None)).collect();
+    }
+}
+
+#[must_use]
+pub fn entries_of(works: &[Work]) -> String {
+    works.iter().map(|work| entry_of(work, None)).collect()
+}
+
+#[must_use]
+pub fn group_of_this_session(entries: String, places_that_are_missing: &[Place]) -> String {
+    group(
+        HELD_BY_THIS_SESSION,
+        entries,
+        words_without_an_entry(places_that_are_missing),
+    )
+}
+
+#[must_use]
+pub fn groups_of(works: &Works, places_that_are_missing: &[Place]) -> String {
     let entries_of_others = works
         .others
         .iter()
         .map(|held| entry_of(&held.work, Some(&held.holder)))
         .collect();
-    [
-        (HELD_BY_THIS_SESSION, entries_of(&works.yours)),
+    let of_the_others = [
         (HELD_BY_OTHER_SESSIONS, entries_of_others),
         (HELD_BY_NO_SESSION, entries_of(&works.free)),
     ]
-    .map(|(label, entries)| group(label, entries, without_an_entry))
-    .concat()
+    .map(|(label, entries)| {
+        group(
+            label,
+            entries,
+            words_without_an_entry(places_that_are_missing),
+        )
+    })
+    .concat();
+    group_of_this_session(entries_of(&works.yours), places_that_are_missing) + &of_the_others
+}
+
+#[must_use]
+pub fn names_of(places: &[Place]) -> String {
+    let names: Vec<_> = places
+        .iter()
+        .map(|place| match place {
+            Place::Of(organisation) => in_one_line(organisation),
+            Place::WithoutAnOrganisation | Place::NotSaid => {
+                "those without an organisation".to_owned()
+            }
+        })
+        .collect();
+    names.join(", ")
 }
 
 fn as_one_word_of_a_shell(text: &str) -> String {

@@ -11,6 +11,8 @@ use crate::runs::{Ran, computer_with, in_the_environment_of_a_test, ran_with, se
 use crate::server::{Reply, Seen, TestServer};
 
 pub const S: &str = "f06b9564-ce5c-4a33-83f4-94fa9bf3be6f";
+pub const SESSION_OF_W: &str = "7c5dcf5d-1c0e-4b7e-8b1a-6f0d2a9c4e55";
+pub const PRINTED: &str = "7c5dcf5d";
 pub const NAME: &str = "move-the-button";
 pub const EMPTY_LIST: &str = r#"{"yours":[],"others":[],"free":[]}"#;
 pub const VARIABLE_OF_THE_SESSION: &str = "CLAUDE_CODE_SESSION_ID";

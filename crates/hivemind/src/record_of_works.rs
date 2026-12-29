@@ -1,4 +1,5 @@
 use std::fmt;
+use std::time::Duration;
 
 use http::StatusCode;
 use serde::de::IgnoredAny;
@@ -103,7 +104,7 @@ struct Body {
     given: Given,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(expecting = "an object")]
 pub struct Branch {
     pub repository: String,
@@ -114,7 +115,7 @@ pub struct Branch {
     _others: IgnoredAny,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(expecting = "an object")]
 pub struct Part {
     pub text: String,
@@ -123,7 +124,7 @@ pub struct Part {
     _others: IgnoredAny,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(expecting = "an object")]
 pub struct Work {
     pub name: NameInTheRecord,
@@ -260,6 +261,24 @@ impl Work {
         (1..).zip(&self.parts)
     }
 
+    #[must_use]
+    pub fn with_each_long_text(&self, changed: impl Fn(&str) -> String) -> Self {
+        let changed_if_given = |text: &Option<String>| text.as_deref().map(&changed);
+        let parts = self.parts.iter().map(|part| Part {
+            text: changed(&part.text),
+            ..part.clone()
+        });
+        Self {
+            request: changed_if_given(&self.request),
+            parts: parts.collect(),
+            what: changed_if_given(&self.what),
+            progress: changed_if_given(&self.progress),
+            waits: changed_if_given(&self.waits),
+            next: changed_if_given(&self.next),
+            ..self.clone()
+        }
+    }
+
     fn has_a_part_that_is(&self, done: bool, number: Option<u32>) -> bool {
         self.numbered_parts()
             .any(|(place, part)| Some(place) == number && part.done == done)
@@ -353,7 +372,7 @@ impl Command {
         let session = self
             .act
             .leaves_the_session_on_the_work()
-            .then(|| self.session.at_the_server.text());
+            .then(|| self.session.at_the_server().text());
         answered.work.name.text() == self.name.text()
             && answered.state == self.act.state_after_it()
             && answered.session.as_deref() == session
@@ -385,7 +404,7 @@ impl Command {
 
     pub fn send_to(&self, server: &mut Server) -> Result<Answer, Failure> {
         let body = Body {
-            session: self.session.at_the_server.text().to_owned(),
+            session: self.session.at_the_server().text().to_owned(),
             given: self.given.clone(),
         };
         let body = serde_json::to_string(&body).map_err(Failure::NotPutIntoJson)?;
@@ -400,11 +419,12 @@ impl Command {
 pub fn works_told_to(
     session: Option<&Identifier>,
     server: &mut Server,
+    longest: Duration,
 ) -> Result<Works, requests::Failure> {
     let query = session.map_or_else(String::new, |session| {
         format!("?session={}", session.text())
     });
-    let answer = server.whole_answer_at(&format!("/works{query}"))?;
+    let answer = server.whole_answer_at(&format!("/works{query}"), longest)?;
     if answer.status == StatusCode::OK {
         answer.read()
     } else {

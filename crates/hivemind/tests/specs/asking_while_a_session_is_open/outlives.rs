@@ -15,7 +15,6 @@ use crate::processes::{
     terminal_of, variables_of, wait_until,
 };
 use crate::runs::SHELL_THAT_OPENS_FILES_BEYOND_9;
-use crate::server::ASKED_FOR_A_WORK;
 use crate::session::Session;
 use crate::watching_a_session::outlives::a_terminal_that_runs;
 
@@ -55,7 +54,7 @@ fn what_the_companion_has() {
     assert_eq!(status_of_the_hook, Some(0));
     end_of_the_pipe.recv_timeout(LONGEST_WAIT).unwrap();
 
-    assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
+    session.next_question();
     let lock = computer.lock_of_the_companion_of(&open.process);
     let companion = processes_with_the_file(&lock).concat();
     assert!(is_running(&companion));

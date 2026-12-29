@@ -16,6 +16,12 @@ pub enum Failure {
     NeitherAttendedNorNot(Option<OsString>),
 }
 
+pub enum Opened {
+    ByAPerson(Process),
+    ByNoPerson,
+    InTheCloud,
+}
+
 fn what_holds_of(variable: &str, value: Option<&OsString>) -> String {
     value.map_or_else(
         || format!("{variable} is not set"),
@@ -72,11 +78,11 @@ pub fn process_of_the_session(
     process_named_by(variable(PROCESS))
 }
 
-pub fn process_of_a_session_that_a_person_opened(
+pub fn how_the_session_was_opened(
     variable: impl Fn(&str) -> Option<OsString>,
-) -> Result<Option<Process>, Failure> {
+) -> Result<Opened, Failure> {
     if variable(REMOTE).is_some_and(|value| value == "true") {
-        return Ok(None);
+        return Ok(Opened::InTheCloud);
     }
     let attended = variable(ATTENDED);
     let is_attended = match attended.as_deref().map(OsStr::as_bytes) {
@@ -85,6 +91,9 @@ pub fn process_of_a_session_that_a_person_opened(
         Some(_) | None => return Err(Failure::NeitherAttendedNorNot(attended)),
     };
     let process = process_of_the_session(variable)?;
-    let is_opened_by_a_person = is_attended || is_reached_through_a_bridge(&process)?;
-    Ok(is_opened_by_a_person.then_some(process))
+    if is_attended || is_reached_through_a_bridge(&process)? {
+        Ok(Opened::ByAPerson(process))
+    } else {
+        Ok(Opened::ByNoPerson)
+    }
 }

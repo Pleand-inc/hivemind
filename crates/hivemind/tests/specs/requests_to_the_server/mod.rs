@@ -13,6 +13,7 @@ mod pauses_of_a_question;
 mod questions;
 mod reasons;
 mod record_answers;
+mod record_at_a_start;
 mod record_commands;
 mod record_lists;
 mod record_refusals;

@@ -12,6 +12,7 @@ use std::vec::IntoIter;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::processes::{LONGEST_WAIT, wait_until};
+use crate::session_on_the_record::EMPTY_LIST;
 use crate::work::{
     ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, W, answer_with_the_work,
 };
@@ -64,6 +65,7 @@ pub struct TestServer {
     thread: JoinHandle<Seen>,
     arrivals: Receiver<Arrival>,
     works: Sender<Reply>,
+    lists: Sender<Reply>,
     answers: Sender<AnswerToOneQuestion>,
     ends: Sender<RepliesToEnds>,
 }
@@ -349,6 +351,8 @@ struct Desk {
     to_others: IntoIter<Reply>,
     arrived: Sender<Arrival>,
     works: Receiver<Reply>,
+    lists: Receiver<Reply>,
+    list_that_it_got_last: Option<Reply>,
     answers: Receiver<AnswerToOneQuestion>,
     answers_that_it_got: Vec<AnswerToOneQuestion>,
     ends: Receiver<RepliesToEnds>,
@@ -363,6 +367,17 @@ impl Desk {
             .iter_mut()
             .filter(|ends| arrival.said.contains(&path_of_the_end_of(&ends.question)))
             .find_map(|ends| ends.replies.next())
+    }
+
+    fn reply_with_a_list(&mut self) -> Option<Reply> {
+        if let Some(list) = self.lists.try_iter().last() {
+            self.list_that_it_got_last = Some(list);
+        }
+        let without_one = match self.afterwards {
+            Afterwards::Closes => None,
+            Afterwards::GivesTheWorksThatItGets => Some(Reply::of(200, EMPTY_LIST)),
+        };
+        self.list_that_it_got_last.clone().or(without_one)
     }
 
     fn reply_with_the_answer_for(&mut self, arrival: &Arrival) -> Reply {
@@ -407,7 +422,11 @@ impl Desk {
         let reply = if arrival.is_a_heartbeat() {
             self.to_heartbeats.next().unwrap_or_else(Reply::taken)
         } else {
-            self.reply_for_the_end_in(&arrival)
+            let list = arrival
+                .asks_for_the_works()
+                .then(|| self.reply_with_a_list())
+                .flatten();
+            list.or_else(|| self.reply_for_the_end_in(&arrival))
                 .or_else(|| self.to_others.next())
                 .unwrap_or_else(|| self.reply_afterwards_to(&arrival))
         };
@@ -446,6 +465,10 @@ impl Arrival {
         self.said.contains("/heartbeats")
     }
 
+    pub fn asks_for_the_works(&self) -> bool {
+        self.said.starts_with("GET ") && self.said.contains("/works?session=")
+    }
+
     pub fn asks_for_an_answer(&self) -> bool {
         self.said.starts_with("GET /works/")
     }
@@ -467,6 +490,7 @@ impl TestServer {
         } = manner.into();
         let (arrived, arrivals) = channel();
         let (works, works_that_it_gets) = channel();
+        let (lists, lists_that_it_gets) = channel();
         let (answers, answers_that_it_gets) = channel();
         let (ends, ends_that_it_gets) = channel();
         let desk = Desk {
@@ -474,6 +498,8 @@ impl TestServer {
             to_others: replies.to_others.into_iter(),
             arrived,
             works: works_that_it_gets,
+            lists: lists_that_it_gets,
+            list_that_it_got_last: None,
             answers: answers_that_it_gets,
             answers_that_it_got: Vec::new(),
             ends: ends_that_it_gets,
@@ -485,6 +511,7 @@ impl TestServer {
             thread: thread::spawn(move || serve(&listener, desk, tls.as_ref())),
             arrivals,
             works,
+            lists,
             answers,
             ends,
         }
@@ -508,6 +535,10 @@ impl TestServer {
 
     pub fn gets(&self, work: Reply) {
         self.works.send(work).unwrap();
+    }
+
+    pub fn answers_each_list_with(&self, reply: Reply) {
+        self.lists.send(reply).unwrap();
     }
 
     pub fn answers_each_question_about(&self, question: &str, reply: Reply) {

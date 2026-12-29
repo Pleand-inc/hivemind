@@ -62,18 +62,36 @@ fn ran_without_a_connection_to(address: &str) -> Ran {
     ran
 }
 
-fn assert_given_up_without_a_connection_to(host_and_port: &str) {
-    assert_given_up_after_10_seconds(&ran_without_a_connection_to(&format!(
-        "https://{host_and_port}"
-    )));
-}
-
 fn fill_the_queue_of(address: SocketAddr) -> Vec<TcpStream> {
     let connections: Vec<_> = (0..64)
         .map_while(|_| TcpStream::connect_timeout(&address, Duration::from_millis(500)).ok())
         .collect();
     assert!(connections.len() < 64, "the queue was never full");
     connections
+}
+
+pub struct ServerThatTakesNoConnection {
+    pub address: String,
+    _full_queue: Option<(TcpListener, Vec<TcpStream>)>,
+}
+
+impl ServerThatTakesNoConnection {
+    pub fn new() -> Self {
+        if cfg!(target_os = "macos") {
+            return Self {
+                address: format!("https://{LOOPBACK_ADDRESS_OF_NO_INTERFACE_ON_MACOS}"),
+                _full_queue: None,
+            };
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listen(&listener, Backlog::new(1).unwrap()).unwrap();
+        let address = listener.local_addr().unwrap();
+        let queue = fill_the_queue_of(address);
+        Self {
+            address: format!("https://{address}"),
+            _full_queue: Some((listener, queue)),
+        }
+    }
 }
 
 #[test]
@@ -145,22 +163,17 @@ fn nothing_listens_at_the_address() {
 
 #[test]
 fn the_connection_is_never_taken() {
-    if cfg!(target_os = "macos") {
-        assert_given_up_without_a_connection_to(LOOPBACK_ADDRESS_OF_NO_INTERFACE_ON_MACOS);
-    } else {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        listen(&listener, Backlog::new(1).unwrap()).unwrap();
-        let address = listener.local_addr().unwrap();
-        let _queue = fill_the_queue_of(address);
-        assert_given_up_without_a_connection_to(&address.to_string());
-    }
+    let server = ServerThatTakesNoConnection::new();
+
+    assert_given_up_after_10_seconds(&ran_without_a_connection_to(&server.address));
 }
 
 #[test]
 fn the_handshake_of_tls_is_never_answered() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("https://{}", listener.local_addr().unwrap());
 
-    assert_given_up_without_a_connection_to(&listener.local_addr().unwrap().to_string());
+    assert_given_up_after_10_seconds(&ran_without_a_connection_to(&address));
 }
 
 #[test]
