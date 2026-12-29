@@ -1,11 +1,14 @@
 #![cfg(test)]
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nix::sys::signal::{self, Signal};
+use nix::unistd::Pid;
 use tempfile::NamedTempFile;
 
 use crate::agent::{TestAgent, copy_a_program};
@@ -120,18 +123,29 @@ pub fn shell_on(computer: &Computer, script: &str) -> Command {
     in_the_environment_of_a_test(computer, command)
 }
 
-pub fn start(command: &mut Command) -> Started {
+fn start_reading(input: Stdio, command: &mut Command) -> Started {
     let errors = NamedTempFile::new().unwrap();
     Started {
         began: Instant::now(),
         child: command
-            .stdin(Stdio::null())
+            .stdin(input)
             .stdout(Stdio::piped())
             .stderr(errors.reopen().unwrap())
             .spawn()
             .unwrap(),
         errors,
     }
+}
+
+pub fn start(command: &mut Command) -> Started {
+    start_reading(Stdio::null(), command)
+}
+
+pub fn start_with(input: &str, command: &mut Command) -> Started {
+    let mut started = start_reading(Stdio::piped(), command);
+    let mut pipe = started.child.stdin.take().unwrap();
+    pipe.write_all(input.as_bytes()).unwrap();
+    started
 }
 
 pub fn ran_with(command: &mut Command) -> Ran {
@@ -154,6 +168,12 @@ impl Started {
     pub fn killed(mut self) {
         self.child.kill().unwrap();
         self.child.wait().unwrap();
+    }
+
+    pub fn ended_by_the_signal_15(self) -> Ran {
+        let number = self.process().try_into().unwrap();
+        signal::kill(Pid::from_raw(number), Signal::SIGTERM).unwrap();
+        self.ended()
     }
 
     pub fn ended(mut self) -> Ran {

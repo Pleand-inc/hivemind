@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use crate::computer::output_with;
 use crate::processes::{end_what_is_left_of, those_that_sleep_of, wait_until};
+use crate::runs::PATH;
 
 const TELL: &str = r#"tell() { cat > "$here/$1.new" && mv "$here/$1.new" "$here/$1"; }"#;
 const PROLOGUE: &str = r#"
@@ -141,6 +142,16 @@ impl TestAgent {
 
     pub fn program(&self) -> PathBuf {
         self.folder().join("agent")
+    }
+
+    pub fn program_renamed_to(&self, name: &str) -> PathBuf {
+        let renamed = self.folder().join(name);
+        fs::rename(self.program(), &renamed).unwrap();
+        renamed
+    }
+
+    pub fn path_that_finds_it(&self) -> String {
+        format!("{}:{PATH}", self.folder().display())
     }
 
     pub fn has_told(&self, name: &str) -> bool {

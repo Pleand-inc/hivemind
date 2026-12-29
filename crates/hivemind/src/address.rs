@@ -3,7 +3,7 @@ use http::uri::{Authority, Scheme};
 
 const HOSTS_OF_THIS_COMPUTER: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Address(String);
 
 #[must_use]

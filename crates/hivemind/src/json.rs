@@ -37,6 +37,28 @@ impl Json {
         opened(to_raw_value(value)?)
     }
 
+    pub fn written_as_equal_ones_are(self) -> Result<Self, serde_json::Error> {
+        if let Some(text) = self.as_text() {
+            return to_raw_value(&text).map(Self::AsItWasWritten);
+        }
+        match self {
+            Self::Object(object) => {
+                let mut object = object
+                    .into_iter()
+                    .map(|(key, value)| Ok((key, value.written_as_equal_ones_are()?)))
+                    .collect::<Result<Object, _>>()?;
+                object.sort_unstable_keys();
+                Ok(Self::Object(object))
+            }
+            Self::List(list) => list
+                .into_iter()
+                .map(Self::written_as_equal_ones_are)
+                .collect::<Result<_, _>>()
+                .map(Self::List),
+            Self::AsItWasWritten(written) => Ok(Self::AsItWasWritten(written)),
+        }
+    }
+
     #[must_use]
     pub const fn as_object(&self) -> Option<&Object> {
         match self {

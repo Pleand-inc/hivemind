@@ -32,6 +32,10 @@ const CONCURRENT: Entry = Entry {
     key: "concurrent",
     form: "a whole number from 1 to 100",
 };
+const ANSWERS: Entry = Entry {
+    key: "answers",
+    form: "true or false",
+};
 const AGENT: Entry = Entry {
     key: "agent",
     form: "a list of texts with at least one, such as [\"claude\", \"--bg\"]",
@@ -63,7 +67,7 @@ impl fmt::Display for Failure {
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
-                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"agent\" and \"sessions\".",
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"answers\", \"agent\" and \"sessions\".",
                 file.display()
             ),
             Self::MissingKey(file, entry) => write!(
@@ -96,6 +100,7 @@ pub struct Settings {
     pub folder: PathBuf,
     pub take: bool,
     pub concurrent: u64,
+    pub answers: bool,
     pub agent: Program,
     pub sessions: Program,
 }
@@ -121,6 +126,8 @@ struct Written {
     take: Value<bool>,
     #[serde(default)]
     concurrent: Value<u64>,
+    #[serde(default)]
+    answers: Value<bool>,
     #[serde(default)]
     agent: Value<Vec<String>>,
     #[serde(default)]
@@ -197,6 +204,7 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
             .narrowed(number_of_sessions_in)
             .given(CONCURRENT, file)?
             .unwrap_or(1),
+        answers: written.answers.given(ANSWERS, file)?.unwrap_or(false),
         agent: written
             .agent
             .narrowed(program_in)

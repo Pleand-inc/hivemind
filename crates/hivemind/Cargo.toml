@@ -14,9 +14,11 @@ indexmap = { version = "2.15.0", features = ["serde"] }
 nix = { version = "0.32.0", features = ["process", "signal"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
+sha2 = { version = "0.11.3", default-features = false }
 tempfile = "3.27.0"
 time = { version = "0.3.55", default-features = false, features = ["formatting"] }
 ureq = { version = "~3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
+uuid = { version = "1.30.0", default-features = false, features = ["v4"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libproc = "0.15.0"

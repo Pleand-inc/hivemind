@@ -9,8 +9,8 @@ use tempfile::TempDir;
 use crate::agent::TestAgent;
 use crate::computer::PROGRAM;
 use crate::runs::{
-    PATH, computer_of, computer_whose_agent_is, copy_of_hivemind_in, ran_on, ran_with, run_of,
-    run_on, run_through_a_shell, shell_on,
+    PATH, computer_of, computer_whose_agent_is, copy_of_hivemind_in, ran_with, run_of, run_on,
+    run_through_a_shell, shell_on,
 };
 use crate::server::{
     ASKED_FOR_A_WORK, Reply, TestServer, told_a_pull_request_of, told_a_session_of,
@@ -20,6 +20,8 @@ use crate::session::{P, assert_taken};
 use crate::work::{W, w};
 
 const TEXT: &str = "hivemind started this session, and nobody sits at the keyboard. It is for the work 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11, which a person handed over on the web. Read what the work asks with this command: '/usr/local/bin/hivemind' work show 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. Do the work as far as opening a pull request, and do not merge it. The person on the web learns how far the work is from the next three commands alone. For each pull request that you opened, run this one with the address of the pull request as one more word: '/usr/local/bin/hivemind' work link 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. At the very end, when you did what the work asks, run this one: '/usr/local/bin/hivemind' work complete 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11. At the very end, when you did not do it, run this one in its place: '/usr/local/bin/hivemind' work fail 0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11.";
+const TELL_WHAT_IT_GETS: &str =
+    r#"printf '%s\n' "$@" | tell arguments; pwd -P | tell folder; cat | tell input"#;
 const RUN_THE_COMMAND_OF_THE_TEXT: &str = r#"
 command="${1#*with this command: }"
 sh -c "${command%. Do the work*}" | tell shown"#;
@@ -45,31 +47,47 @@ fn program_in_a_folder_with_a_quote(around: &Path) -> PathBuf {
     copy_of_hivemind_in(&folder)
 }
 
-#[test]
-fn an_agent_with_arguments() {
+fn arguments_before_the_words_of(agent: &TestAgent, words: [&str; 3]) -> String {
     let server = TestServer::that_gives_w();
-    let agent = TestAgent::that_starts_a_session_after(
-        r#"printf '%s\n' "$@" | tell arguments; pwd -P | tell folder; cat | tell input"#,
-    );
     let projects = TempDir::new().unwrap();
-    let computer = computer_whose_agent_is(
-        &[agent.program().to_str().unwrap(), "--in", "a $HOME b"],
-        &server,
-        projects.path(),
-    )
-    .whose_list_is(&agent.program_of_the_list());
+    let computer = computer_whose_agent_is(&words, &server, projects.path())
+        .whose_list_is(&agent.program_of_the_list());
 
-    assert_eq!(ran_on(&computer).status, Some(0));
+    let ran = ran_with(run_on(&computer).env("PATH", agent.path_that_finds_it()));
 
-    assert_eq!(
-        agent.told("arguments"),
-        format!("--in\na $HOME b\n{}\n", text_with(Path::new(PROGRAM)))
-    );
+    assert_eq!(ran.status, Some(0), "{}", ran.errors());
     assert_eq!(
         Path::new(agent.told("folder").trim_end()),
         fs::canonicalize(projects.path()).unwrap()
     );
     assert_eq!(agent.told("input"), "");
+    let [_, first, second] = words;
+    let words_and_text = format!("{first}\n{second}\n{}\n", text_with(Path::new(PROGRAM)));
+    let arguments = agent.told("arguments");
+    arguments
+        .strip_suffix(&words_and_text)
+        .unwrap_or_else(|| panic!("{arguments}"))
+        .to_owned()
+}
+
+#[test]
+fn an_agent_with_arguments() {
+    let agent = TestAgent::that_starts_a_session_after(TELL_WHAT_IT_GETS);
+    let program = agent.program();
+
+    let words = [program.to_str().unwrap(), "--in", "a $HOME b"];
+
+    assert_eq!(arguments_before_the_words_of(&agent, words), "");
+}
+
+#[test]
+fn claude_code() {
+    let agent = TestAgent::that_starts_a_session_after(TELL_WHAT_IT_GETS);
+    agent.program_renamed_to("claude");
+
+    let hooks = arguments_before_the_words_of(&agent, ["claude", "--bg", "a $HOME b"]);
+
+    assert_eq!(hooks.lines().count(), 2, "{hooks}");
 }
 
 #[test]
@@ -80,8 +98,7 @@ fn an_agent_that_is_found_by_its_name() {
     let computer = computer_whose_agent_is(&["agent"], &server, projects.path())
         .whose_list_is(Path::new("list"));
 
-    let ran =
-        ran_with(run_on(&computer).env("PATH", format!("{}:{PATH}", agent.folder().display())));
+    let ran = ran_with(run_on(&computer).env("PATH", agent.path_that_finds_it()));
 
     assert_eq!(ran.status, Some(0));
     assert_eq!(agent.works_started(), [W]);

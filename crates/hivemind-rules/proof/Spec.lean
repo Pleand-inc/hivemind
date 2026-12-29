@@ -103,6 +103,23 @@ def roomIsRight : List Nat → Nat → Prop
   | [atWork, concurrent], answer => answer = 1 ↔ atWork < concurrent
   | _, _ => False
 
+def noDecision : Nat := 0
+
+def allow : Nat := 1
+
+def deny : Nat := 2
+
+def MayAllow (answer cut isOpen : Nat) : Prop := answer = allow ∧ cut = 0 ∧ isOpen = 1
+
+def MayDeny (answer isOpen : Nat) : Prop := answer = deny ∧ isOpen = 1
+
+def decisionIsRight : List Nat → Nat → Prop
+  | [answer, cut, isOpen], decision =>
+    (decision = allow ↔ MayAllow answer cut isOpen) ∧
+      (decision = deny ↔ MayDeny answer isOpen) ∧
+      (¬ MayAllow answer cut isOpen → ¬ MayDeny answer isOpen → decision = noDecision)
+  | _, _ => False
+
 def isTimeForAStart : Rule where
   path := "rust-path-v1::is_time_for_a_start"
   takes := [.int .i64 false, .int .i64 false, .int .i64 false]
@@ -151,6 +168,12 @@ def hasRoom : Rule where
   gives := .bool
   isRight := roomIsRight
 
+def decisionOn : Rule where
+  path := "rust-path-v1::decision_on"
+  takes := [.int .i8 false, .bool, .bool]
+  gives := .int .i8 false
+  isRight := decisionIsRight
+
 noncomputable def specs : Specs :=
   ⟨fun _ _ => True, fun program =>
     Keeps program isTimeForAStart ∧
@@ -160,7 +183,8 @@ noncomputable def specs : Specs :=
       Keeps program isTimeForARound ∧
       Keeps program pauseAfterFailures ∧
       Keeps program pauseWithTheServer ∧
-      Keeps program hasRoom⟩
+      Keeps program hasRoom ∧
+      Keeps program decisionOn⟩
 
 end Spec
 

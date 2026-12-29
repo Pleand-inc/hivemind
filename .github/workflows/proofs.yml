@@ -90,6 +90,7 @@ jobs:
             -e '/if failed_in_a_row == 3 {/,/}/d' \
             -e '/if start_failed && pause < own {/,/}/d' \
             -e 's/at_work < concurrent/at_work <= concurrent/' \
+            -e '/if cut {/,/}/d' \
             "$wrong/src/lib.rs"
           sed -i \
             -e 's/Keeps/Breaks/' \

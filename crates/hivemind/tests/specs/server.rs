@@ -13,7 +13,7 @@ use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::processes::{LONGEST_WAIT, wait_until};
 use crate::work::{
-    ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, answer_with_the_work,
+    ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, W, answer_with_the_work,
 };
 
 const END: &[u8; 3] = b"end";
@@ -64,6 +64,18 @@ pub struct TestServer {
     thread: JoinHandle<Seen>,
     arrivals: Receiver<Arrival>,
     works: Sender<Reply>,
+    answers: Sender<AnswerToOneQuestion>,
+    ends: Sender<RepliesToEnds>,
+}
+
+struct AnswerToOneQuestion {
+    question: String,
+    reply: Reply,
+}
+
+struct RepliesToEnds {
+    question: String,
+    replies: IntoIter<Reply>,
 }
 
 pub const ASKED_FOR_A_WORK: &str = r#"POST /holds {"kinds":["session"]}"#;
@@ -118,6 +130,21 @@ pub fn told_the_end_of_the_session_of(work: &str) -> String {
     told_of(work, r#"{"step":"session-ended"}"#)
 }
 
+pub fn asked_for_the_answer_to(question: &str) -> String {
+    format!("GET /works/{W}/questions/{question} ")
+}
+
+fn path_of_the_end_of(question: &str) -> String {
+    format!("/works/{W}/questions/{question}/end")
+}
+
+pub fn told_the_end_of_the_question(question: &str, answer: &str) -> String {
+    format!(
+        r#"POST {} {{"answer":{answer}}}"#,
+        path_of_the_end_of(question)
+    )
+}
+
 fn read_until_the_client_closes(stream: &mut impl Read) {
     while stream.read(&mut [0; 64]).is_ok_and(|count| count > 0) {}
 }
@@ -160,6 +187,14 @@ impl Reply {
 
     pub fn taken() -> Self {
         Self::of(204, "")
+    }
+
+    pub fn with_the_answer(answer: &str) -> Self {
+        Self::with_retry_after("1", 200, &format!(r#"{{"answer":{answer}}}"#))
+    }
+
+    pub fn that_has_the_question() -> Self {
+        Self::with_retry_after("1", 204, "")
     }
 
     pub fn taken_once_there_is(file: PathBuf) -> Self {
@@ -300,23 +335,66 @@ impl From<Replies> for Manner {
     }
 }
 
+impl From<Vec<Reply>> for Replies {
+    fn from(to_others: Vec<Reply>) -> Self {
+        Self {
+            to_heartbeats: Vec::new(),
+            to_others,
+        }
+    }
+}
+
 struct Desk {
     to_heartbeats: IntoIter<Reply>,
     to_others: IntoIter<Reply>,
     arrived: Sender<Arrival>,
     works: Receiver<Reply>,
+    answers: Receiver<AnswerToOneQuestion>,
+    answers_that_it_got: Vec<AnswerToOneQuestion>,
+    ends: Receiver<RepliesToEnds>,
+    ends_that_it_got: Vec<RepliesToEnds>,
     afterwards: Afterwards,
 }
 
 impl Desk {
-    fn reply_afterwards_to(&self, arrival: &Arrival) -> Reply {
+    fn reply_for_the_end_in(&mut self, arrival: &Arrival) -> Option<Reply> {
+        self.ends_that_it_got.extend(self.ends.try_iter());
+        self.ends_that_it_got
+            .iter_mut()
+            .filter(|ends| arrival.said.contains(&path_of_the_end_of(&ends.question)))
+            .find_map(|ends| ends.replies.next())
+    }
+
+    fn reply_with_the_answer_for(&mut self, arrival: &Arrival) -> Reply {
+        self.answers_that_it_got.extend(self.answers.try_iter());
+        self.answers_that_it_got
+            .iter()
+            .rev()
+            .find(|answer| arrival.said.contains(&answer.question))
+            .map_or_else(
+                || Reply::with_the_answer("null"),
+                |answer| answer.reply.clone(),
+            )
+    }
+
+    fn reply_while_it_goes_on(&mut self, arrival: &Arrival) -> Reply {
+        if arrival.said == ASKED_FOR_A_WORK {
+            self.works
+                .try_recv()
+                .unwrap_or_else(|_| Reply::without_a_work())
+        } else if arrival.asks_for_an_answer() {
+            self.reply_with_the_answer_for(arrival)
+        } else if arrival.tells_a_question() {
+            Reply::that_has_the_question()
+        } else {
+            Reply::taken()
+        }
+    }
+
+    fn reply_afterwards_to(&mut self, arrival: &Arrival) -> Reply {
         match self.afterwards {
             Afterwards::Closes => Reply::closed(),
-            Afterwards::GivesTheWorksThatItGets if arrival.said == ASKED_FOR_A_WORK => self
-                .works
-                .try_recv()
-                .unwrap_or_else(|_| Reply::without_a_work()),
-            Afterwards::GivesTheWorksThatItGets => Reply::taken(),
+            Afterwards::GivesTheWorksThatItGets => self.reply_while_it_goes_on(arrival),
         }
     }
 
@@ -329,8 +407,8 @@ impl Desk {
         let reply = if arrival.is_a_heartbeat() {
             self.to_heartbeats.next().unwrap_or_else(Reply::taken)
         } else {
-            self.to_others
-                .next()
+            self.reply_for_the_end_in(&arrival)
+                .or_else(|| self.to_others.next())
                 .unwrap_or_else(|| self.reply_afterwards_to(&arrival))
         };
         self.arrived.send(arrival).unwrap();
@@ -367,6 +445,18 @@ impl Arrival {
     pub fn is_a_heartbeat(&self) -> bool {
         self.said.contains("/heartbeats")
     }
+
+    pub fn asks_for_an_answer(&self) -> bool {
+        self.said.starts_with("GET /works/")
+    }
+
+    pub fn tells_a_question(&self) -> bool {
+        self.said.starts_with("POST /works/") && self.said.contains("/questions {")
+    }
+
+    pub fn tells_the_end_of_a_question(&self) -> bool {
+        self.said.contains("/questions/") && self.said.contains("/end {")
+    }
 }
 
 impl TestServer {
@@ -377,11 +467,17 @@ impl TestServer {
         } = manner.into();
         let (arrived, arrivals) = channel();
         let (works, works_that_it_gets) = channel();
+        let (answers, answers_that_it_gets) = channel();
+        let (ends, ends_that_it_gets) = channel();
         let desk = Desk {
             to_heartbeats: replies.to_heartbeats.into_iter(),
             to_others: replies.to_others.into_iter(),
             arrived,
             works: works_that_it_gets,
+            answers: answers_that_it_gets,
+            answers_that_it_got: Vec::new(),
+            ends: ends_that_it_gets,
+            ends_that_it_got: Vec::new(),
             afterwards,
         };
         Self {
@@ -389,26 +485,57 @@ impl TestServer {
             thread: thread::spawn(move || serve(&listener, desk, tls.as_ref())),
             arrivals,
             works,
+            answers,
+            ends,
         }
     }
 
-    pub fn that_goes_on_after(replies: Vec<Reply>) -> Self {
+    fn at_the_address_that_goes_on_after(replies: Replies, address: &str) -> Self {
         let manner = Manner {
-            replies: Replies {
-                to_heartbeats: Vec::new(),
-                to_others: replies,
-            },
+            replies,
             afterwards: Afterwards::GivesTheWorksThatItGets,
         };
-        Self::start(listener_at("127.0.0.1:0"), manner, None)
+        Self::start(listener_at(address), manner, None)
+    }
+
+    pub fn that_goes_on_after(replies: impl Into<Replies>) -> Self {
+        Self::at_the_address_that_goes_on_after(replies.into(), "127.0.0.1:0")
+    }
+
+    pub fn that_goes_on_at(address: &str) -> Self {
+        Self::at_the_address_that_goes_on_after(Replies::default(), address)
     }
 
     pub fn gets(&self, work: Reply) {
         self.works.send(work).unwrap();
     }
 
+    pub fn answers_each_question_about(&self, question: &str, reply: Reply) {
+        let answer = AnswerToOneQuestion {
+            question: question.to_owned(),
+            reply,
+        };
+        self.answers.send(answer).unwrap();
+    }
+
+    pub fn answers_the_ends_of(&self, question: &str, replies: Vec<Reply>) {
+        let ends = RepliesToEnds {
+            question: question.to_owned(),
+            replies: replies.into_iter(),
+        };
+        self.ends.send(ends).unwrap();
+    }
+
+    pub fn web_says(&self, answer: &str, question: &str) {
+        self.answers_each_question_about(question, Reply::with_the_answer(answer));
+    }
+
+    pub fn next(&self) -> Arrival {
+        self.arrivals.recv_timeout(LONGEST_WAIT).unwrap()
+    }
+
     pub fn next_arrival(&self) -> String {
-        self.arrivals.recv_timeout(LONGEST_WAIT).unwrap().said
+        self.next().said
     }
 
     pub fn arrivals_since_the_last_look(&self) -> Vec<String> {
@@ -428,20 +555,33 @@ impl TestServer {
         .collect()
     }
 
-    pub fn arrivals_until(&self, said: &str, longest: Duration) -> Vec<Arrival> {
+    fn arrivals_until_one(
+        &self,
+        longest: Duration,
+        is_the_one: impl Fn(&Arrival) -> bool,
+    ) -> Result<Vec<Arrival>, Vec<Arrival>> {
         let end = Instant::now() + longest;
         let mut arrivals = Vec::new();
-        while arrivals
-            .last()
-            .is_none_or(|last: &Arrival| last.said != said)
-        {
+        while !arrivals.last().is_some_and(&is_the_one) {
             let left = end.saturating_duration_since(Instant::now());
             let Ok(arrival) = self.arrivals.recv_timeout(left) else {
-                panic!("{said} did not come within {longest:?}, but {arrivals:#?}");
+                return Err(arrivals);
             };
             arrivals.push(arrival);
         }
-        arrivals
+        Ok(arrivals)
+    }
+
+    pub fn arrivals_until(&self, said: &str, longest: Duration) -> Vec<Arrival> {
+        self.arrivals_until_one(longest, |arrival| arrival.said == said)
+            .unwrap_or_else(|others| {
+                panic!("{said} did not come within {longest:?}, but {others:#?}")
+            })
+    }
+
+    pub fn arrivals_until_the_end_of_a_question(&self, longest: Duration) -> Vec<Arrival> {
+        self.arrivals_until_one(longest, Arrival::tells_the_end_of_a_question)
+            .unwrap_or_else(|others| panic!("No end came within {longest:?}, but {others:#?}"))
     }
 
     pub fn with(replies: Vec<Reply>) -> Self {
