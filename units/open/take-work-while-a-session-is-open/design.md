@@ -296,6 +296,7 @@ Which session a person opened is no such function: it would say again what the t
 - Each scenario gets a test in cargo, with a server, an agent, a list and processes of the tests, on `ubuntu-24.04` and `macos-26`. No test starts Claude Code, and none reads or writes the settings of a person: each has a `HOME` of its own and takes `CLAUDE_CONFIG_DIR` out of its environment.
 - The clock of the companion comes from outside, as that of the watcher does, and tests hand in one that goes five times as fast. What a request and a start take goes at its true speed.
 - A test that starts a companion ends it, the processes of its sessions and the watchers, also when it fails.
+- The tests run in three parts at the same time, on each of the two systems. The modules of a part stand in `checks.yml`, and the first part fails when a test is in no part or in two. Reason: the tests of the unit are long and wait most of their time. Three and not more, because GitHub gives an organization five computers with macOS at once for all its repositories.
 - A test for each safeguard is seen to fail without that safeguard before it counts.
 - By hand, with Claude Code and a server of the test: a session at a terminal takes a work; `/clear`, `/exit`, and the window closed; two sessions, of which the one that asked is closed; `hivemind hook show` and `remove`; a Mac that sleeps for ten minutes; and the session of the work, whose hook starts nothing.
 

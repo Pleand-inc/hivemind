@@ -119,7 +119,7 @@ done
 cargo anneal verify --request crates/hivemind-rules/proof/request.json
 ```
 
-A pull request runs all of it in the workflows `checks.yml` and `proofs.yml`, the proof when its crate or its workflow changed.
+A pull request runs all of it in the workflows `checks.yml` and `proofs.yml`, the proof when its crate or its workflow changed. The tests run there in parts at the same time, `TESTS_1` to `TESTS_3` of `checks.yml`, and a test that is in none of them fails the check.
 
 ## Licence
 

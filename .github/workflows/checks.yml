@@ -14,6 +14,13 @@ env:
   RUST_RELEASE: 1.100.1
   NODE_RELEASE: 26.15.0
   JAVA_RELEASE: 21.0.13+9
+  TESTS_1: |-
+    --package hivemind-rules --
+    --package hivemind --test specs -- requests_to_the_server:: sessions_of_a_work:: settings_of_a_computer:: steps_of_a_session:: taking_work::
+  TESTS_2: |-
+    --package hivemind --test specs -- asking_while_a_session_is_open:: hook_of_claude_code:: companions::
+  TESTS_3: |-
+    --package hivemind --test specs -- watching_a_session:: quick_watcher::
 
 defaults:
   run:
@@ -23,6 +30,10 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy: &parts
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -54,29 +65,62 @@ jobs:
           command -v lsof
       - &format
         name: Check the format
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
         run: pnpm run format:check
       - &lint
         name: Lint
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
         run: pnpm run lint:rust
+      - &each_test_in_one_part
+        name: See that each test is in one part
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        env:
+          PARTS: ${{ strategy.job-total }}
+        run: |
+          list() {
+            cargo test --locked "$@" --list --format terse < /dev/null
+          }
+          list -- | LC_ALL=C sort > "$RUNNER_TEMP/whole"
+          echo "The whole holds $(grep -c . "$RUNNER_TEMP/whole") tests"
+          : > "$RUNNER_TEMP/listed"
+          for part in $(seq "$PARTS"); do
+            tests="TESTS_$part"
+            while read -ra arguments; do
+              list "${arguments[@]}"
+            done <<< "${!tests}" > "$RUNNER_TEMP/part"
+            echo "Part $part holds $(grep -c . "$RUNNER_TEMP/part") tests"
+            cat "$RUNNER_TEMP/part" >> "$RUNNER_TEMP/listed"
+          done
+          if ! diff "$RUNNER_TEMP/whole" <(LC_ALL=C sort "$RUNNER_TEMP/listed"); then
+            echo "::error title=Parts of the tests::A test with < is in no part, and one with > is in two. The parts are TESTS_1 to TESTS_$PARTS of this workflow"
+            exit 1
+          fi
       - &test
         name: Test
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        run: pnpm run test --no-fail-fast
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          tests="TESTS_$PART"
+          status=0
+          while read -ra arguments; do
+            cargo test --locked --no-fail-fast "${arguments[@]}" < /dev/null || status=$?
+          done <<< "${!tests}"
+          exit "$status"
       - name: Check the specs
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
         run: pnpm run specs:check
       - name: Check the comments
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
         run: pnpm run comments:check
       - name: Check the workflows
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
         run: node code-checks/scripts/check-workflows.ts --runner ubuntu-24.04 --runner macos-26
 
   macos:
     runs-on: macos-26
     timeout-minutes: 45
+    strategy: *parts
     steps:
       - *checkout
       - *pnpm
@@ -85,6 +129,7 @@ jobs:
       - *rust
       - *format
       - *lint
+      - *each_test_in_one_part
       - *test
 
   model:
