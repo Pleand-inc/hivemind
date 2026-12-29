@@ -298,7 +298,19 @@ Which session a person opened is no such function: it would say again what the t
 - A test that starts a companion ends it, the processes of its sessions and the watchers, also when it fails.
 - The tests run in three parts at the same time, on each of the two systems. The modules of a part stand in `checks.yml`, and the first part fails when a test is in no part or in two. Reason: the tests of the unit are long and wait most of their time. Three and not more, because GitHub gives an organization five computers with macOS at once for all its repositories.
 - A test for each safeguard is seen to fail without that safeguard before it counts.
-- By hand, with Claude Code and a server of the test: a session at a terminal takes a work; `/clear`, `/exit`, and the window closed; two sessions, of which the one that asked is closed; `hivemind hook show` and `remove`; a Mac that sleeps for ten minutes; and the session of the work, whose hook starts nothing.
+- With Claude Code 2.1.358 on macOS and a server of the trial, once each. The hook stood in a settings file of the trial, which each session got with `--settings`, and the sessions ran in a terminal that a program held:
+
+| What was done | What was seen |
+| --- | --- |
+| A session was opened | A companion, and a question about every 30 seconds |
+| A work was handed over | Its session told `session-started` 12 seconds later and `work-completed` 16 seconds after that. It got no companion, and no question came while it worked |
+| `/clear` in the first session, and a second one opened | Two companions |
+| `/exit` in the first session | One companion after 4 seconds, and the questions went on |
+| The terminal of the second session closed | No companion after 8 seconds |
+| That session resumed | A companion after 2 seconds |
+| `hivemind hook remove` while it was open | No companion, no further question while the session stayed open, and the session went on |
+| `claude --bg` given by a person | No companion |
+| A session while the program was gone, and one while `~/.hivemind` was a file | `SessionStart:startup hook failed` with the path that is missing, and with `This session takes no work.` and the reason |
 
 ## The questions of the design levels
 
@@ -333,11 +345,11 @@ That branch holds a service that asked for work without a session, which this un
 
 | What is not known | What shows it |
 | --- | --- |
-| The hook in a session at a terminal: its variables, `/clear`, a resumed session, and what the person sees of a hook that fails. The values were read in the shell of such a session, and the rest in the documentation | The trial by hand |
 | Which value the variable has in the app of Claude Code on a computer and in the extensions of editors | `hivemind hook show` after a session was opened there |
 | Whether a hook of a session through a bridge gets the values that its shell has | The hook in such a session |
 | Whether the companion asks after a Mac slept, while the network is not there yet | A Mac that sleeps for ten minutes |
-| All of the above on Linux | A session on Linux |
+| The hook in the settings file of a person, beside their other hooks. The trial read it from a file of its own | `hivemind hook add`, a session, and `hivemind hook remove` there |
+| A session of Claude Code on Linux | The steps of the trial on Linux |
 | Whether the 30 seconds and the one session are what a person wants | Use |
 
 ## Scenario review
