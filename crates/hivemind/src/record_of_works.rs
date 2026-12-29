@@ -260,7 +260,8 @@ impl Place {
 }
 
 impl Given {
-    fn has_its_request_in(&self, work: &Work) -> bool {
+    #[must_use]
+    pub fn has_its_request_in(&self, work: &Work) -> bool {
         let texts = work.parts.iter().map(|part| &part.text);
         (self.request.is_none() || self.request == work.request)
             && (self.parts.is_empty() || self.parts.iter().eq(texts))
