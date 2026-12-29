@@ -13,8 +13,13 @@ const BRANCH: &str = "branch";
 const PULL_REQUEST: &str = "pr";
 const ORGANISATION: &str = "organisation";
 const WITHOUT_ORGANISATION: &str = "without-organisation";
-const VALUES_OF_A_NOTE: &str = "values";
-const NAME_AND_WHAT: &str = "<name> --what <text>";
+const REQUEST: &str = "request";
+const PART: &str = "part";
+const NUMBER_OF_A_PART: &str = "number";
+const VALUES: &str = "values";
+const NAME_AND_NUMBER_OF_A_PART: &str = "<name> <number>";
+const NAME_AND_VALUES_OF_A_REQUEST: &str = "<name> {--request <text> | --part <text>}...";
+const NAME_WHAT_AND_REQUEST: &str = "<name> --what <text> [--request <text> [--part <text>]...]";
 const NAME_AND_VALUES_OF_A_NOTE: &str = "<name> {--progress <text> | --waits <text> | --next <text> | --branch <repository>:<branch> [--pr <number>]}...";
 
 fn name(help: &'static str) -> Arg {
@@ -37,6 +42,30 @@ fn what() -> Arg {
     option(WHAT, "What the work is, for those who see the list")
         .required(true)
         .value_parser(NonEmptyStringValueParser::new())
+}
+
+fn request() -> Arg {
+    option(
+        REQUEST,
+        "What a person asked for with the work, in the words of the person",
+    )
+    .value_parser(NonEmptyStringValueParser::new())
+}
+
+fn part() -> Arg {
+    option(
+        PART,
+        "One thing that the request asks for. The option can stand several times",
+    )
+    .value_parser(NonEmptyStringValueParser::new())
+    .action(ArgAction::Append)
+}
+
+fn number_of_a_part() -> Arg {
+    Arg::new(NUMBER_OF_A_PART)
+        .help("The number of the part, as the entry of the work shows it")
+        .required(true)
+        .value_parser(value_parser!(u32).range(1..))
 }
 
 fn branch_in(text: &str) -> Result<NotedBranch, &'static str> {
@@ -116,25 +145,55 @@ pub fn complete() -> Command {
     )
 }
 
+fn one_or_more_of<const COUNT: usize>(options: [&'static str; COUNT]) -> ArgGroup {
+    ArgGroup::new(VALUES)
+        .args(options)
+        .multiple(true)
+        .required(true)
+}
+
+fn command_that_writes_a_new_work(act: Act, about: &'static str) -> Command {
+    command_on_a_name(act, NAME_WHAT_AND_REQUEST, about)
+        .arg(what())
+        .arg(request())
+        .arg(part().requires(REQUEST))
+}
+
+fn command_that_marks_a_part(act: Act, about: &'static str) -> Command {
+    command_on_a_name(act, NAME_AND_NUMBER_OF_A_PART, about).arg(number_of_a_part())
+}
+
 #[must_use]
-pub fn commands_that_take_a_name_alone() -> [Command; 5] {
+pub fn commands_that_take_a_name_alone() -> [Command; 8] {
     [
-        command_on_a_name(
+        command_that_writes_a_new_work(
             Act::Start,
-            NAME_AND_WHAT,
             "Begin a work that this session holds, for others to see",
-        )
-        .arg(what()),
-        command_on_a_name(
+        ),
+        command_that_writes_a_new_work(
             Act::Open,
-            NAME_AND_WHAT,
             "Write a work down that another session is to do",
-        )
-        .arg(what()),
+        ),
         command_on_a_name(
             Act::Claim,
             "<name>",
             "Have this session hold a work that nobody holds",
+        ),
+        command_on_a_name(
+            Act::Request,
+            NAME_AND_VALUES_OF_A_REQUEST,
+            "Write what a person asked for with a work that this session holds, with --request, one or more --part, or both, in place of what the work has",
+        )
+        .arg(request())
+        .arg(part())
+        .group(one_or_more_of([REQUEST, PART])),
+        command_that_marks_a_part(
+            Act::Tick,
+            "Mark a part of the request as done, of a work that this session holds",
+        ),
+        command_that_marks_a_part(
+            Act::Untick,
+            "Mark a part of the request as not done, of a work that this session holds",
         ),
         command_on_a_name(
             Act::Note,
@@ -146,12 +205,7 @@ pub fn commands_that_take_a_name_alone() -> [Command; 5] {
         .arg(option(NEXT, "What comes next"))
         .arg(branch())
         .arg(pull_request())
-        .group(
-            ArgGroup::new(VALUES_OF_A_NOTE)
-                .args([PROGRESS, WAITS, NEXT, BRANCH])
-                .multiple(true)
-                .required(true),
-        ),
+        .group(one_or_more_of([PROGRESS, WAITS, NEXT, BRANCH])),
         command_on_a_name(
             Act::Release,
             "<name> [--next <text>]",
@@ -183,6 +237,16 @@ fn branch_noted_in(words: &ArgMatches) -> Option<NotedBranch> {
         })
 }
 
+fn parts_in(words: &ArgMatches) -> Vec<String> {
+    words
+        .try_get_many::<String>(PART)
+        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect()
+}
+
 #[must_use]
 pub fn order_in(act: Act, words: &ArgMatches) -> Option<Order> {
     let value = |name| {
@@ -196,6 +260,12 @@ pub fn order_in(act: Act, words: &ArgMatches) -> Option<Order> {
         word: value(NAME)?,
         given: Given {
             what: value(WHAT),
+            request: value(REQUEST),
+            parts: parts_in(words),
+            number_of_a_part: words
+                .try_get_one::<u32>(NUMBER_OF_A_PART)
+                .unwrap_or_default()
+                .copied(),
             progress: value(PROGRESS),
             waits: value(WAITS),
             next: value(NEXT),

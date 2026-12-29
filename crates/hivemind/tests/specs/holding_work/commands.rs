@@ -9,8 +9,9 @@ use crate::processes::output_before_the_longest_wait;
 use crate::runs::{ran_with, shell_on};
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    CLAIM, COMPLETE, EMPTY_LIST, NAME, NOTE, OPEN, RELEASE, S, START, SessionOnTheRecord,
-    VARIABLE_OF_THE_SESSION, assert_done, done_each, words_of_each_command,
+    CLAIM, COMPLETE, EMPTY_LIST, NAME, NOTE, OPEN, RELEASE, REQUEST, S, START, SessionOnTheRecord,
+    TICK, UNTICK, VARIABLE_OF_THE_SESSION, assert_done, body_with, done_each,
+    words_of_each_command,
 };
 
 fn with_a_closed_input(computer: &Computer, words: &str) -> Command {
@@ -85,6 +86,107 @@ fn a_work_that_another_session_is_to_do() {
 }
 
 #[test]
+fn a_work_with_its_request() {
+    let requested =
+        [
+            r#","request":"Move it, look at the phone, tell Ada","parts":[{"text":"Tell Ada","done":false},{"text":"Move it","done":false}]"#,
+            r#","request":"Move it""#,
+            r#","parts":[{"text":"Move it","done":false}]"#,
+        ]
+        .map(|request| REQUEST.done_with_the_request(request));
+    let not_done =
+        r#","parts":[{"text":"Move it","done":false},{"text":"Look at the phone","done":false}]"#;
+    let session = SessionOnTheRecord::with(
+        [
+            vec![
+                START.done(),
+                TICK.done(),
+                UNTICK.done_with_the_request(not_done),
+            ],
+            requested.to_vec(),
+        ]
+        .concat(),
+    );
+    for words in [
+        r#"start move-the-button --what "Move the button" --request "Move it, and look at the phone" --part "Move it" --part "Look at the phone""#,
+        "tick move-the-button 2",
+        "untick move-the-button 2",
+        r#"request move-the-button --request "Move it, look at the phone, tell Ada" --part "Tell Ada" --part "Move it""#,
+        r#"request move-the-button --request "Move it""#,
+        r#"request move-the-button --part "Move it""#,
+    ] {
+        assert_done(&ran_with(&mut with_a_closed_input(
+            &session.computer,
+            words,
+        )));
+    }
+
+    assert_eq!(
+        session.said(),
+        [
+            (
+                "start",
+                r#""what":"Move the button","request":"Move it, and look at the phone","parts":["Move it","Look at the phone"]"#
+            ),
+            ("tick", r#""part":2"#),
+            ("untick", r#""part":2"#),
+            (
+                "request",
+                r#""request":"Move it, look at the phone, tell Ada","parts":["Tell Ada","Move it"]"#
+            ),
+            ("request", r#""request":"Move it""#),
+            ("request", r#""parts":["Move it"]"#),
+        ]
+        .map(|(word, values)| format!("POST /works/{NAME}/{word} {}", body_with(values)))
+    );
+}
+
+#[test]
+fn a_request_for_another_session() {
+    let session = SessionOnTheRecord::with(vec![
+        OPEN.done_for("oil-the-lift", S),
+        OPEN.done_for("air-the-attic", S),
+    ]);
+    for words in [
+        vec![
+            "open",
+            "oil-the-lift",
+            "--what",
+            "Oil the lift",
+            "--request",
+            "It squeaks, oil it",
+        ],
+        vec![
+            "open",
+            "air-the-attic",
+            "--what",
+            "Air it",
+            "--part",
+            "Open the window",
+            "--request",
+            "Air the attic",
+        ],
+    ] {
+        assert_done(&session.runs(words));
+    }
+
+    assert_eq!(
+        session.said(),
+        [
+            (
+                "oil-the-lift",
+                r#""what":"Oil the lift","request":"It squeaks, oil it""#
+            ),
+            (
+                "air-the-attic",
+                r#""what":"Air it","request":"Air the attic","parts":["Open the window"]"#
+            ),
+        ]
+        .map(|(name, values)| format!("POST /works/{name}/open {}", body_with(values)))
+    );
+}
+
+#[test]
 fn nobody_at_the_terminal() {
     let session = SessionOnTheRecord::with(done_each());
     for words in words_of_each_command() {
@@ -124,7 +226,7 @@ fn one_value_an_empty_one_and_one_that_begins_with_a_hyphen() {
             r#""branch":{"repository":"engine","name":"feat/move"}"#,
             r#""next":"""#,
         ]
-        .map(|value| format!(r#"{{"session":"{S}",{value}}}"#))
+        .map(body_with)
     );
 }
 
@@ -134,6 +236,10 @@ fn values_that_look_like_options() {
         START.done_with(r#","organisation":"-Acme""#),
         NOTE.done(),
         RELEASE.done(),
+        REQUEST.done_with_the_request(
+            r#","request":"--part","parts":[{"text":"- the button","done":false},{"text":"--request","done":false}]"#,
+        ),
+        NOTE.done(),
     ]);
     for words in [
         vec![
@@ -155,6 +261,17 @@ fn values_that_look_like_options() {
             "-engine:-feat",
         ],
         vec!["release", NAME, "--next", "--what"],
+        vec![
+            "request",
+            NAME,
+            "--request",
+            "--part",
+            "--part",
+            "- the button",
+            "--part",
+            "--request",
+        ],
+        vec!["note", NAME, "--progress", "--waits"],
     ] {
         assert_done(&session.runs(words));
     }
@@ -165,7 +282,9 @@ fn values_that_look_like_options() {
             r#""what":"- the button","organisation":"-Acme""#,
             r#""progress":"","waits":"--next","branch":{"repository":"-engine","name":"-feat"}"#,
             r#""next":"--what""#,
+            r#""request":"--part","parts":["- the button","--request"]"#,
+            r#""progress":"--waits""#,
         ]
-        .map(|values| format!(r#"{{"session":"{S}",{values}}}"#))
+        .map(body_with)
     );
 }

@@ -11,11 +11,18 @@ const LOOKS_LIKE_THE_OUTPUT: &str =
 const IN_ONE_LINE: &str = "Look Held by this session:   paint-the-door [2K";
 
 fn values() -> String {
-    let texts = ["organisation", "what", "progress", "waits", "next"]
-        .map(|field| format!(r#""{field}":"{LOOKS_LIKE_THE_OUTPUT}""#))
-        .join(",");
+    let texts = [
+        "organisation",
+        "request",
+        "what",
+        "progress",
+        "waits",
+        "next",
+    ]
+    .map(|field| format!(r#""{field}":"{LOOKS_LIKE_THE_OUTPUT}""#))
+    .join(",");
     format!(
-        r#"{texts},"branches":[{{"repository":"{LOOKS_LIKE_THE_OUTPUT}","name":"{LOOKS_LIKE_THE_OUTPUT}"}}]"#
+        r#"{texts},"parts":[{{"text":"{LOOKS_LIKE_THE_OUTPUT}","done":true}}],"branches":[{{"repository":"{LOOKS_LIKE_THE_OUTPUT}","name":"{LOOKS_LIKE_THE_OUTPUT}"}}]"#
     )
 }
 
@@ -32,7 +39,7 @@ fn told_holder() -> String {
 
 fn entry(name: &str, holder: &str) -> String {
     format!(
-        "  {name}\n    organisation: {IN_ONE_LINE}\n{holder}    what: {IN_ONE_LINE}\n    progress: {IN_ONE_LINE}\n    waits: {IN_ONE_LINE}\n    next: {IN_ONE_LINE}\n    branch: {IN_ONE_LINE}:{IN_ONE_LINE}\n"
+        "  {name}\n    organisation: {IN_ONE_LINE}\n{holder}    request: {IN_ONE_LINE}\n    part 1, done: {IN_ONE_LINE}\n    what: {IN_ONE_LINE}\n    progress: {IN_ONE_LINE}\n    waits: {IN_ONE_LINE}\n    next: {IN_ONE_LINE}\n    branch: {IN_ONE_LINE}:{IN_ONE_LINE}\n"
     )
 }
 

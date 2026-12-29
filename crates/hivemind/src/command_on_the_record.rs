@@ -9,13 +9,14 @@ use crate::printed_work::{
     HELD_BY_NO_SESSION, HELD_BY_THIS_SESSION, entry_of, groups_of, option_that_names, told_of,
 };
 use crate::record_of_works::{
-    self, Act, Answer, Command, Given, Holder, Place, Refusal, works_told_to,
+    self, Act, Answer, Command, Given, Holder, Place, Refusal, Work, works_told_to,
 };
 use crate::requests::{self, Server};
 use crate::session_of_a_command::{self, session_that_runs_it};
 use crate::tell::{self, server_of_this_computer};
 
 const COMPLETED: &str = "Completed:";
+const REQUEST_NOT_HELD: &str = "The record does not hold the request as this command gave it.";
 const NO_ORGANISATION_OR_ONE: &str = "`--organisation` or `--without-organisation`";
 
 #[derive(Debug)]
@@ -111,6 +112,14 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
         Refusal::Missing => format!(
             "No work of this name was found. `hivemind work start` begins one. `hivemind work list` shows of which organisation a work is, and {NO_ORGANISATION_OR_ONE} names it."
         ),
+        Refusal::RequestNotTaken => "The record does not take this request: the request or a part is white space alone, one part stands twice, or the work would have parts without a request.".to_owned(),
+        Refusal::NoSuchPart => format!(
+            "The work has no part with {}. `hivemind work list` shows the parts with their numbers.",
+            command.given.number_of_a_part.map_or_else(
+                || "this number".to_owned(),
+                |number| format!("the number {number}")
+            )
+        ),
         Refusal::BranchOfAnotherWork(work) => format!(
             "Another work has the branch{}.",
             work.as_ref()
@@ -171,9 +180,52 @@ impl fmt::Display for Failure {
 
 const fn how_a_work_is_after(act: Act) -> &'static str {
     match act {
-        Act::Start | Act::Claim | Act::Note => HELD_BY_THIS_SESSION,
+        Act::Start | Act::Claim | Act::Request | Act::Tick | Act::Untick | Act::Note => {
+            HELD_BY_THIS_SESSION
+        }
         Act::Open | Act::Release => HELD_BY_NO_SESSION,
         Act::Complete => COMPLETED,
+    }
+}
+
+fn command_for_the_place(words: &str, place: &Place) -> String {
+    option_that_names(place).map_or_else(
+        || format!("`hivemind work {words}`"),
+        |option| format!("`hivemind work {words} {option}`"),
+    )
+}
+
+fn line_on_the_parts_that_are_left(work: &Work) -> String {
+    let left = work.parts.iter().filter(|part| !part.done).count();
+    if left == 0 {
+        return String::new();
+    }
+    format!(
+        "{left} of {} parts are not done. What is left of them goes on as a work of another name, which {} writes down, with the words that asked for it as its `--request`.\n",
+        work.parts.len(),
+        command_for_the_place("open", &work.place)
+    )
+}
+
+fn line_under_the_entry(command: &Command, work: &Work) -> String {
+    let holds_the_request = command.given.has_its_request_in(work);
+    match command.act {
+        Act::Start if !holds_the_request => {
+            format!("{REQUEST_NOT_HELD} `hivemind work request` writes it.\n")
+        }
+        Act::Open if !holds_the_request => format!(
+            "{REQUEST_NOT_HELD} A session that holds the work writes it: {}, and then `hivemind work request`.\n",
+            command_for_the_place("claim", &work.place)
+        ),
+        Act::Complete => line_on_the_parts_that_are_left(work),
+        Act::Start
+        | Act::Open
+        | Act::Claim
+        | Act::Request
+        | Act::Tick
+        | Act::Untick
+        | Act::Note
+        | Act::Release => String::new(),
     }
 }
 
@@ -226,9 +278,10 @@ pub fn give(
     let mut server = server_of(own)?;
     match command.send_to(&mut server) {
         Ok(Answer::Done(work)) => Ok(format!(
-            "{}\n{}",
+            "{}\n{}{}",
             how_a_work_is_after(command.act),
-            entry_of(&work, None)
+            entry_of(&work, None),
+            line_under_the_entry(&command, &work)
         )),
         Ok(Answer::Refused(refusal)) => Err(Failure::Refused(Box::new(command), refusal)),
         Err(cause) => Err(Failure::NotKnown(Box::new(command), cause)),

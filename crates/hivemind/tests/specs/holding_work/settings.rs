@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::computer::Computer;
 use crate::session_on_the_record::{
-    SessionOnTheRecord, assert_done, assert_holds_each, done_each, line_of_a_failure,
+    COMMANDS, SessionOnTheRecord, assert_done, assert_holds_each, done_each, line_of_a_failure,
     words_of_each_command,
 };
 
@@ -29,7 +29,7 @@ fn assert_each_works_after(change: impl Fn(&Computer)) {
     for words in words_of_each_command() {
         assert_done(&session.runs(words));
     }
-    assert_eq!(session.seen().requests.len(), 7);
+    assert_eq!(session.seen().requests.len(), COMMANDS);
 }
 
 #[test]

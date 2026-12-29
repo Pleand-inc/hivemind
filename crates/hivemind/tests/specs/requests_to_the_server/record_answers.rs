@@ -2,9 +2,9 @@
 
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NAME, NOTE, OPEN, RELEASE, S, START,
-    SessionOnTheRecord, answer_with_the_work, assert_done, counted_after, counted_with,
-    session_in_json,
+    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NAME, NOTE, OPEN, RELEASE, REQUEST, S, START,
+    SessionOnTheRecord, TICK, UNTICK, answer_with_the_work, assert_done, counted_after,
+    counted_with, session_in_json,
 };
 
 const ANOTHER_SESSION: &str = "0a1b2c3d-ce5c-4a33-83f4-94fa9bf3be6f";
@@ -89,6 +89,9 @@ fn the_state_of_another_command() {
     for (act, state, session) in [
         (START, "open", None),
         (NOTE, "open", None),
+        (REQUEST, "open", None),
+        (TICK, "open", None),
+        (UNTICK, "open", None),
         (COMPLETE, "open", None),
         (OPEN, "held", Some(S)),
         (RELEASE, "held", Some(S)),
@@ -119,6 +122,44 @@ fn values_that_the_record_holds() {
         output,
         "Held by this session:\n  move-the-button\n    what: a\n    progress: b\n    waits: c\n    next: d\n    branch: engine:feat/a #12\n"
     );
+}
+
+#[test]
+fn a_request_and_its_parts() {
+    const REQUEST_ALONE: &str = "    request: Move it\n";
+    for (beside, lines) in [
+        (
+            r#","request":"Move it","parts":[{"text":"b","done":true},{"text":"a","done":false,"color":"red"}]"#,
+            "    request: Move it\n    part 1, done: b\n    part 2, not done: a\n",
+        ),
+        (r#","request":"Move it","parts":[]"#, REQUEST_ALONE),
+        (r#","request":"Move it""#, REQUEST_ALONE),
+        (r#","request":null"#, ""),
+        (r#","request":"""#, ""),
+        ("", ""),
+    ] {
+        assert_eq!(
+            output_of_a_claim_answered_with(beside),
+            format!("Held by this session:\n  move-the-button\n{lines}"),
+            "{beside}"
+        );
+    }
+}
+
+#[test]
+fn parts_of_another_form() {
+    for beside in [
+        r#""request":7"#,
+        r#""parts":null"#,
+        r#""parts":"a""#,
+        r#""parts":["a"]"#,
+        r#""parts":[{"text":"a"}]"#,
+        r#""parts":[{"done":true}]"#,
+        r#""parts":[{"text":7,"done":true}]"#,
+        r#""parts":[{"text":"a","done":"yes"}]"#,
+    ] {
+        assert_neither(CLAIM.done_with(&format!(",{beside}")), CLAIM);
+    }
 }
 
 #[test]
