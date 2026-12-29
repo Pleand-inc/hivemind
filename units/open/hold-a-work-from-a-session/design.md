@@ -327,7 +327,7 @@ One server has these requests. It was built after the 11 points and follows them
 ## Not verified
 
 - No command was run against a server that keeps a record. What stands here of the one that has these requests was read in its code and in its spec.
-- That the id which `claude --bg` prints is the part of `CLAUDE_CODE_SESSION_ID` before its first hyphen was seen in the environment of a hook, in one session, and not in that of a command that the session ran.
+- That the id which `claude --bg` prints is the part of `CLAUDE_CODE_SESSION_ID` before its first hyphen was seen on macOS, in one run each: in the environment of a hook, and in that of a command that a session in the background ran. It was not seen on Linux, in a session that was resumed, or in a command of a subagent of a session in the background.
 - That a command of a subagent has the id of the session that started it was seen in one subagent.
 - Whether `CLAUDE_CODE_SESSION_ID` changes in a command that runs on while its session gets `/clear` was not tried.
 - How long the answer to `GET /works` takes with several hundred works was not measured, and neither was that of a server that has to ask several databases for one request.
