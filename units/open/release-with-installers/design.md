@@ -71,6 +71,20 @@ The jobs run on `macos-26`, `ubuntu-24.04` and `ubuntu-24.04-arm`. Reason: the r
 
 Rejected: `ubuntu-latest`, which becomes a newer system without a change in the repository. Building for Linux on arm64 from x86-64, which needs a linker and a compiler of C for it and cannot start what it built. A trial of the published files in a fifth job: when it fails, the release is out already.
 
+### A pull request that changes the installers makes and tries them
+
+The workflow `installers.yml` holds the jobs of the release without the look at the version and without the publishing. It runs for a pull request that changes a file of `release/`, one of the two workflows, `Cargo.toml` or `Cargo.lock`. A test compares its jobs with those of the release.
+
+Reason: a fault in the building or in the installation is then found before the merge, and not in the run of the release. A pull request that raises the version always starts it.
+
+Rejected:
+
+- These jobs for each pull request. They build the program four times, for changes that touch none of the files.
+- One workflow that both call. The check of the workflows refuses a job without a runner of its own, which a job that calls a workflow is.
+- The installation in the run of the release alone. A fault of the package would show only after the merge into `main`.
+
+Cost: the jobs stand in two files, and a change of one is written into the other. A change of the code of the program alone does not start them.
+
 ### The licences of the libraries go with the program
 
 A release, each archive and the package hold `THIRD-PARTY-NOTICES.txt`, with the licence and its text for each library that the program links.
@@ -257,10 +271,12 @@ Cost: whoever can change a release can change `SHA256SUMS` with it. The workflow
 | File | What it does |
 | --- | --- |
 | `.github/workflows/release.yml` | The jobs `look`, `notices`, `macos`, `linux-arm64`, `linux-amd64` and `publish` |
+| `.github/workflows/installers.yml` | The same jobs for a pull request, without the look at the version, and with `files` in the place of `publish` |
 | `release/notices-of-the-libraries.ts` | Writes `THIRD-PARTY-NOTICES.txt` from what `cargo` names for the four programs, with Node |
-| `release/licences/` | The texts that the repository keeps, a folder for each library with its version: the standard library of Rust, `objc2-core-foundation` and `objc2-io-kit` |
+| `release/licences/` | The texts that the repository keeps, a folder for each library with its version: the standard library of Rust with the libraries in it, `objc2-core-foundation` and `objc2-io-kit` |
 | `release/install.sh` | The install script with `@VERSION@`, for `/bin/sh`, with `curl`, `tar` and `sha256sum` |
 | `release/macos/build-pkg.sh` | Takes the two programs, the notices, the version and a folder; joins and signs the programs, and packs them with the notices into `hivemind-macos.pkg` |
+| `release/macos/try-pkg.sh` | Installs the package over what a Mac can hold and compares what is there after it. It runs on a runner of GitHub alone |
 | `release/macos/postinstall` | The last step of the package |
 | `release/macos/distribution.xml` | The title, the two processors, the whole computer as the one target, and the check that refuses a macOS older than 11.0 |
 
@@ -268,20 +284,24 @@ Cost: whoever can change a release can change `SHA256SUMS` with it. The workflow
 
 | Job | Runner | What it does |
 | --- | --- | --- |
-| `look` | `ubuntu-24.04` | Fails when the version is not new. Gives the version and `RUST_RELEASE`, which it reads from `checks.yml` |
+| `look` | `ubuntu-24.04` | Fails when the version is not new. Gives the version, and `RUST_RELEASE` and `NODE_RELEASE`, which it reads from `checks.yml` |
 | `notices` | `ubuntu-24.04` | Writes `THIRD-PARTY-NOTICES.txt`, which needs no build |
-| `macos` | `macos-26` | Installs Rosetta, builds for `aarch64-apple-darwin` and `x86_64-apple-darwin` with `MACOSX_DEPLOYMENT_TARGET=11.0`, makes the package, marks it as a download, installs it, and starts the installed program with `arch -arm64` and `arch -x86_64` |
+| `macos` | `macos-26` | Installs Rosetta, builds for `aarch64-apple-darwin` and `x86_64-apple-darwin` with `MACOSX_DEPLOYMENT_TARGET=11.0`, makes the package, runs `try-pkg.sh` on it, marks it as a download, installs it, and starts the installed program with `arch -arm64` and `arch -x86_64` |
 | `linux-arm64` | `ubuntu-24.04-arm` | Builds, packs the program with the notices, unpacks the archive, and starts the program of it with `--version` |
 | `linux-amd64` | `ubuntu-24.04` | The same |
 | `publish` | `ubuntu-24.04` | Takes the package, the two archives and the notices, writes `install.sh` with the version, copies the package and each archive to its second name, writes `SHA256SUMS` over the eight, and makes the release |
 
-`publish` alone has `contents: write`, and gives `GH_TOKEN` to its last step alone. `COPYFILE_DISABLE=1` is set where the package is made, so that no file `._hivemind` is in it. The identifier of the package is `com.github.pleand-inc.hivemind`.
+`publish` alone has `contents: write`, and gives `GH_TOKEN` to its last step alone. The identifier of the package is `com.github.pleand-inc.hivemind`.
+
+On the Mac of the trials `pkgbuild` packs a file `._<name>` beside each of the three files of the package, also with `COPYFILE_DISABLE=1`, for the attribute `com.apple.provenance` of that file. `postinstall` copies the bytes of the program and of the notices alone, so none of these files comes to a place on the computer.
 
 ### The checks of a pull request
 
 The new tests are two modules of `crates/hivemind/tests/specs`, `releases` and `installing_the_program`. Both names go into `TESTS_1` of `checks.yml`, because a test that is in no part fails the check.
 
 The step that writes the notices stands in the job `linux`, in its first part, as the checks of the specs, the comments and the workflows do.
+
+The jobs of `installers.yml` run for the files that the decision on them names.
 
 ## How it is checked
 
@@ -294,10 +314,10 @@ The step that writes the notices stands in the job `linux`, in its first part, a
 | The package without an installation | Tests on macOS alone, which make it from two small programs and read it with `pkgutil --expand` |
 | The check for an older macOS | A test takes the script of `installation-check` out of `distribution.xml` and runs it with Node and a version of macOS of its own. Another compares the oldest macOS in `release.yml`, in `distribution.xml` and in the README |
 | The oldest macOS of each half | A step of the job `macos`, with `vtool` |
-| The package with an installation, over an earlier or a newer one, over a folder of a user and over a link to a folder | Steps of the job `macos` before the release is made. They need the rights of root, which a test of the repository does not have |
+| The package with an installation, over an earlier or a newer one, over a folder of a user and over a link to a folder | `try-pkg.sh` in the job `macos`, in a pull request and before the release is made. The steps need the rights of root, which a test of the repository does not have |
 | `/usr/local` in the scenario "A folder of a user" | A test runs `postinstall` for a folder of its own in place of the volume, with a `chown` of its own in `PATH` that writes down each path |
 | The lines of the README that fail: a download, a checksum and a hook that cannot be taken out | Tests that take the lines out of the README and run them with a `curl`, a `sudo` and an `installer` of their own in `PATH` |
-| The lines of the README for the hook and for the taking away | On Linux tests with a home folder of their own, on macOS steps of the job `macos` |
+| The lines of the README for the hook and for the taking away | The lines for Linux in tests with a home folder of their own, those for macOS in `try-pkg.sh` |
 | What a release holds, its addresses, and the lines of the README that install | By hand after a release, on a Mac and on Linux with each processor |
 
 `/usr/local/bin` of the runner for macOS belongs to its user with the mode 775. For the scenario "A folder of a user" the job gives the two folders of the notices the same owner and mode, and `/usr/local` too where macOS allows it.
@@ -324,12 +344,12 @@ The unit touches the levels code, architecture and content. Its content is what 
 - `main` holds no program yet. The release of `develop` into `main` carries the whole program, all that `develop` has over `main`, and not this unit alone. Each unit that it carries is read for what was held back until a release.
 - The version `0.1.0` of `Cargo.toml` is new, since no tag is there, so the first release needs no raised version.
 - The release and its tag are public from that merge on, and a revert does not take them back.
-- The job `macos` installs the package for the first time in that run. When it fails, no release is there, and the repair comes into `main` with the same version.
+- That run makes a release for the first time, with the step of `publish` that no pull request can try. When a job fails, no release is there, and the repair comes into `main` with the same version.
 - After it, the steps by hand of "How it is checked" are done, and a package that a browser downloaded is opened once in the Finder, so that the README is compared with what macOS shows.
 
 ## Risks
 
-- What the installation of the package does is seen for the first time after the merge into `main`. A fault holds the release back, and not a person's computer.
+- What the step that makes the release does is seen for the first time after the merge into `main`. The files are built and tried before it.
 - A new version of macOS can change where Open Anyway stands. The README then says something that is no longer so.
 - A person who downloads with a browser and does not read the README meets the block without an explanation.
 - A companion of an open session goes on with the earlier program until its session ends, as before this unit.

@@ -26,9 +26,85 @@ It is written in Rust. The taking of a work, the telling of its steps, the watch
 
 The specs are in `specs/`, one folder a part, and a change to them is a unit in `units/`, kept with `spec-units`.
 
+## Installing
+
+A [release](https://github.com/Pleand-inc/hivemind/releases) holds a package for macOS and an archive for each of the two kinds of Linux, on x86-64 and on arm64. There is no program for Windows. The lines for each system install the newest release. The same lines bring a newer version later: they replace the program at its place, and a hook that names it stays as it is.
+
+`releases/latest/download` in the lines is the newest release. For one version write `releases/download/v0.1.0` in its place, with the number of that version. An older version is installed over a newer one in the same way.
+
+### Installing on macOS
+
+The program needs macOS 11.0 or a newer one. These lines compare the package with its checksum and install it as `/usr/local/bin/hivemind`, for Apple silicon and Intel alike:
+
+```sh
+(
+  cd "$(mktemp -d)" &&
+    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/hivemind-macos.pkg &&
+    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/SHA256SUMS &&
+    grep ' hivemind-macos.pkg$' SHA256SUMS | shasum --algorithm 256 --check &&
+    sudo installer -pkg hivemind-macos.pkg -target /
+)
+```
+
+The package carries no signature of Apple and is not notarized. So macOS does not open it the first time when a browser downloaded it. After you tried to open it, go to the System Settings, open Privacy & Security, and press Open Anyway beside the name of the package. The lines above download with `curl` and do not meet this.
+
+### Installing on Linux
+
+The program needs the C library of Ubuntu 24.04 or a newer one. These lines save the install script and start it, and it puts the program at `~/.local/bin/hivemind`:
+
+```sh
+(
+  cd "$(mktemp -d)" &&
+    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/install.sh &&
+    sh install.sh
+)
+```
+
+The script needs no rights of an administrator. It compares the archive with its checksum and starts the program once before it replaces an earlier one. It says when `~/.local/bin` is not in your `PATH`.
+
+### Building it where no file of a release fits
+
+With Rust and a compiler of C, `cargo build --release --locked` in a clone of this repository writes `target/release/hivemind`. Put it into a folder of your `PATH` where it can stay.
+
+### The licences of the libraries
+
+`THIRD-PARTY-NOTICES.txt` holds the licences of the libraries in the program. An installation puts it into `/usr/local/share/doc/hivemind` on macOS and into `~/.local/share/doc/hivemind` on Linux, and each release holds the file under that name.
+
+### When a hook names another build
+
+A hook that a build in another folder added goes on naming that build after an installation. This line makes it name the installed program, on macOS:
+
+```sh
+/usr/local/bin/hivemind hook add
+```
+
+and on Linux:
+
+```sh
+~/.local/bin/hivemind hook add
+```
+
+### Taking the program away
+
+Take the hook out first, and delete the program only when that succeeded. Otherwise Claude Code shows a hook that failed at the start of each session. On macOS:
+
+```sh
+/usr/local/bin/hivemind hook remove &&
+  sudo rm -r /usr/local/bin/hivemind /usr/local/share/doc/hivemind
+```
+
+and on Linux:
+
+```sh
+~/.local/bin/hivemind hook remove &&
+  rm -r ~/.local/bin/hivemind ~/.local/share/doc/hivemind
+```
+
+The folder `~/.hivemind` stays, with the settings, the key and the records in it.
+
 ## Setting a computer up
 
-Build the program with `cargo build --release --locked`, which writes `target/release/hivemind`, and put it into a folder of your `PATH` where it can stay. Then write `~/.hivemind/settings.json`:
+Install the program as the section "Installing" says. Then write `~/.hivemind/settings.json`:
 
 ```json
 {
@@ -75,7 +151,7 @@ Claude Code runs the hook when a session begins. For a session that you opened a
 To stop:
 
 - `"take": false` in the settings: the next round asks for nothing, and `true` turns it on again.
-- `hivemind hook remove`: the hook is taken out, and the companions end within about 10 seconds. Give this command before you delete the program. Otherwise Claude Code shows a hook that failed at the start of each session.
+- `hivemind hook remove`: the hook is taken out, and the companions end within about 10 seconds. The section "Taking the program away" gives it with the line that deletes the program.
 - Close the sessions.
 
 A session that was started for a work goes on in each of these cases.
@@ -119,7 +195,11 @@ done
 cargo anneal verify --request crates/hivemind-rules/proof/request.json
 ```
 
-A pull request runs all of it in the workflows `checks.yml` and `proofs.yml`, the proof when its crate or its workflow changed. The tests run there in parts at the same time, `TESTS_1` to `TESTS_3` of `checks.yml`, and a test that is in none of them fails the check.
+A pull request runs all of it in the workflows `checks.yml` and `proofs.yml`, the proof when its crate or its workflow changed. The tests run there in parts at the same time, `TESTS_1` to `TESTS_3` of `checks.yml`, and a test that is in none of them fails the check. A pull request that changes a file of `release/`, a workflow that makes the files of a release, `Cargo.toml` or `Cargo.lock` also runs `installers.yml`, which makes these files, installs them on machines of GitHub and releases nothing.
+
+## Releases
+
+A push to `main` releases the version that `Cargo.toml` states, with the workflow `release.yml`. A pull request into `main` passes when that version is new, so raise it in `Cargo.toml` and in `Cargo.lock` before. A version that a release has is never given again.
 
 ## Licence
 

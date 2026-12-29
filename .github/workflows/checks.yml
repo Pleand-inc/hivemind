@@ -16,7 +16,7 @@ env:
   JAVA_RELEASE: 21.0.13+9
   TESTS_1: |-
     --package hivemind-rules --
-    --package hivemind --test specs -- requests_to_the_server:: sessions_of_a_work:: settings_of_a_computer:: steps_of_a_session:: taking_work::
+    --package hivemind --test specs -- installing_the_program:: releases:: requests_to_the_server:: sessions_of_a_work:: settings_of_a_computer:: steps_of_a_session:: taking_work::
   TESTS_2: |-
     --package hivemind --test specs -- asking_while_a_session_is_open:: hook_of_claude_code:: companions::
   TESTS_3: |-
@@ -27,6 +27,26 @@ defaults:
     shell: bash
 
 jobs:
+  version:
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fail when the version is not new
+        run: |
+          written=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          tags=$(git ls-remote --tags --refs origin)
+          released=$(sed -nE 's#.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' <<< "$tags")
+          highest=$(printf '%s\n' "$released" "$written" | sort -V | tail -n 1)
+          if ! [[ "$written" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            [ "$written" != "$highest" ] || grep -qFx "$written" <<< "$released"; then
+            echo "::error file=Cargo.toml::The version $written is not new. Write three numbers that are higher than each released version, in Cargo.toml and in Cargo.lock"
+            exit 1
+          fi
+
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -115,7 +135,10 @@ jobs:
         run: pnpm run comments:check
       - name: Check the workflows
         if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
-        run: node code-checks/scripts/check-workflows.ts --runner ubuntu-24.04 --runner macos-26
+        run: node code-checks/scripts/check-workflows.ts --runner ubuntu-24.04 --runner ubuntu-24.04-arm --runner macos-26
+      - name: Write the notices of the libraries
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        run: node release/notices-of-the-libraries.ts "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
 
   macos:
     runs-on: macos-26

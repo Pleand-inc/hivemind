@@ -51,8 +51,8 @@
 
 ## Impact
 
-- `.github/workflows/release.yml` is new. `.github/workflows/checks.yml` gets the job `version`, a step that writes the notices of the libraries, the two new groups of tests in `TESTS_1`, and the runner `ubuntu-24.04-arm` in its check of workflows.
-- `release/` is new: `install.sh`, `macos/build-pkg.sh`, `macos/postinstall`, `macos/distribution.xml`, the script that writes the notices of the libraries, and `licences/` with the texts of the libraries that carry none.
+- `.github/workflows/release.yml` is new, and so is `.github/workflows/installers.yml`, which makes and tries the files of a release for a pull request that changes how they are made, and releases nothing. `.github/workflows/checks.yml` gets the job `version`, a step that writes the notices of the libraries, the two new groups of tests in `TESTS_1`, and the runner `ubuntu-24.04-arm` in its check of workflows.
+- `release/` is new: `install.sh`, `macos/build-pkg.sh`, `macos/try-pkg.sh`, `macos/postinstall`, `macos/distribution.xml`, the script that writes the notices of the libraries, and `licences/` with the texts of the libraries that carry none.
 - `crates/hivemind/tests/specs`: tests of the two specs. No code of the program changes.
 - `README.md`: a section "Installing" before "Setting a computer up", whose first sentence points to it, and a section on how a release comes out.
 - No secret and no setting of the repository on GitHub changes.
