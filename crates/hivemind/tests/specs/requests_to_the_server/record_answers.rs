@@ -125,6 +125,28 @@ fn values_that_the_record_holds() {
 }
 
 #[test]
+fn a_request_and_its_parts() {
+    const REQUEST_ALONE: &str = "    request: Move it\n";
+    for (beside, lines) in [
+        (
+            r#","request":"Move it","parts":[{"text":"b","done":true},{"text":"a","done":false,"color":"red"}]"#,
+            "    request: Move it\n    part 1, done: b\n    part 2, not done: a\n",
+        ),
+        (r#","request":"Move it","parts":[]"#, REQUEST_ALONE),
+        (r#","request":"Move it""#, REQUEST_ALONE),
+        (r#","request":null"#, ""),
+        (r#","request":"""#, ""),
+        ("", ""),
+    ] {
+        assert_eq!(
+            output_of_a_claim_answered_with(beside),
+            format!("Held by this session:\n  move-the-button\n{lines}"),
+            "{beside}"
+        );
+    }
+}
+
+#[test]
 fn parts_of_another_form() {
     for beside in [
         r#""request":7"#,

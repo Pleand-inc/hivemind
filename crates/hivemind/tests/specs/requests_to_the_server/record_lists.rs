@@ -120,11 +120,10 @@ Held by no session:
 
 #[test]
 fn a_work_with_every_value() {
-    const VALUES: &str =
-        "    what: a\n    progress: b\n    waits: c\n    next: d\n    branch: engine:feat/a #12\n";
+    const VALUES: &str = "    request: r\n    part 1, not done: x\n    part 2, done: y\n    what: a\n    progress: b\n    waits: c\n    next: d\n    branch: engine:feat/a #12\n";
 
     let output = output_of(&list_with(&[
-        r#""name":"oil-the-lift","what":"a","progress":"b","waits":"c","next":"d","branches":[{"repository":"engine","name":"feat/a","pullRequest":12}]"#,
+        r#""name":"oil-the-lift","request":"r","parts":[{"text":"x","done":false},{"text":"y","done":true}],"what":"a","progress":"b","waits":"c","next":"d","branches":[{"repository":"engine","name":"feat/a","pullRequest":12}]"#,
     ]));
 
     assert_eq!(

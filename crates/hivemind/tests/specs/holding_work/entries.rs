@@ -34,6 +34,54 @@ fn every_value() {
 }
 
 #[test]
+fn a_work_with_a_request_in_each_group() {
+    const WORK: &str = r#""name":"oil-the-lift","organisation":"Acme","request":"r","parts":[{"text":"x","done":true},{"text":"y","done":false},{"text":"z","done":true}],"what":"a""#;
+    let entry = |holder: &str| {
+        format!(
+            r"  oil-the-lift
+    organisation: Acme
+{holder}    request: r
+    part 1, done: x
+    part 2, not done: y
+    part 3, done: z
+    what: a
+"
+        )
+    };
+
+    let ran = listed(&format!(
+        r#"{{"yours":[{{{WORK}}}],"others":[{{{WORK},"holder":{{"session":"0a1b2c3d"}}}}],"free":[{{{WORK}}}]}}"#
+    ));
+
+    assert_done(&ran);
+    assert_eq!(
+        ran.output,
+        format!(
+            "Held by this session:\n{}Held by other sessions:\n{}Held by no session:\n{}",
+            entry(""),
+            entry("    holder: 0a1b2c3d\n"),
+            entry("")
+        )
+    );
+}
+
+#[test]
+fn a_request_without_parts_and_none() {
+    for (values, line) in [
+        (r#""request":"r","#, "    request: r\n"),
+        (r#""request":null,"parts":[],"#, ""),
+        (r#""request":"","#, ""),
+        ("", ""),
+    ] {
+        assert_eq!(
+            entry_of_a_work_with(&format!(r#"{values}"holder":{{"session":"0a1b2c3d"}}"#)),
+            format!("  paint-the-door\n    holder: 0a1b2c3d\n{line}"),
+            "{values}"
+        );
+    }
+}
+
+#[test]
 fn one_name_in_three_places() {
     let ran = listed(
         r#"{"yours":[],"others":[],"free":[{"name":"oil-the-lift","organisation":"Acme"},{"name":"oil-the-lift","organisation":null},{"name":"oil-the-lift"}]}"#,

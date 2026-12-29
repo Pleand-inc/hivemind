@@ -59,6 +59,27 @@ fn the_line_of_each_command() {
 }
 
 #[test]
+fn a_part_that_is_marked() {
+    let session = SessionOnTheRecord::with(vec![TICK.done_with_the_request(
+        r#","what":"Move the button","request":"Move it, and look at the phone","parts":[{"text":"Move it","done":false},{"text":"Look at the phone","done":true}]"#,
+    )]);
+
+    let ran = session.runs(["tick", NAME, "2"]);
+
+    assert_done(&ran);
+    assert_eq!(
+        ran.output,
+        r"Held by this session:
+  move-the-button
+    request: Move it, and look at the phone
+    part 1, not done: Move it
+    part 2, done: Look at the phone
+    what: Move the button
+"
+    );
+}
+
+#[test]
 fn a_work_that_this_session_began_before() {
     let session = SessionOnTheRecord::with(vec![
         START.done_with(r#","what":"Move the button to the left""#),
