@@ -64,10 +64,12 @@ impl fmt::Display for Failure {
             Self::NotRead(file, cause) => {
                 write!(formatter, "{} could not be read: {cause}", file.display())
             }
-            Self::NoObject(file, cause) => write!(
+            Self::NoObject(file, place) => write!(
                 formatter,
-                "{} is no object in JSON that can be used: {cause}",
-                file.display()
+                "{} is no object in JSON that can be used: see line {}, column {}.",
+                file.display(),
+                place.line(),
+                place.column()
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
