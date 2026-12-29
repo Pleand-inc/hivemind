@@ -5,6 +5,7 @@ mod answers;
 mod answers_to_a_question;
 mod asking;
 pub mod certificates;
+mod ends_of_a_question;
 mod ends_of_a_session;
 mod heartbeats;
 mod listening;

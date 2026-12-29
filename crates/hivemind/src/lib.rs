@@ -6,6 +6,7 @@ pub mod command_line;
 pub mod companion;
 pub mod decision;
 pub mod detached;
+pub mod ends_of_questions;
 pub mod entry_of_a_hook;
 pub mod event_of_a_hook;
 pub mod hold;

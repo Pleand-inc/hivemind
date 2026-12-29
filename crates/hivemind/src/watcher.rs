@@ -6,6 +6,7 @@ use std::time::Duration;
 use nix::errno::Errno;
 
 use crate::detached::{self, Detached, detach};
+use crate::ends_of_questions::EndsOfQuestions;
 use crate::identifier::Identifier;
 use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
@@ -14,6 +15,7 @@ use crate::watch::{Act, Clock, TIME_BETWEEN_LOOKS, Watch};
 use crate::watched_work::WatchedWork;
 
 const FOLDER_OF_THE_LOCKS: &str = "sessions";
+const TIME_BETWEEN_LOOKS_AT_THE_QUESTIONS: Duration = Duration::from_secs(1);
 
 #[derive(Debug)]
 pub enum Failure {
@@ -59,6 +61,17 @@ pub fn start(own: &OwnFolder, id: &Identifier, hivemind: &Path) -> Result<(), de
     watcher_of(own, id).start(hivemind, &["session", "watch", id.text()])
 }
 
+fn look_at_the_questions_until_the_next_look(
+    ends: &mut EndsOfQuestions,
+    clock: &Clock<impl Fn() -> Moment, impl Fn(Duration)>,
+) {
+    let last_look = (clock.now)();
+    while (clock.now)().gone_since(&last_look).on_the_steady_clock < TIME_BETWEEN_LOOKS {
+        ends.tell_until_one_is_not_taken();
+        (clock.pause)(TIME_BETWEEN_LOOKS_AT_THE_QUESTIONS);
+    }
+}
+
 pub fn watch(
     own: OwnFolder,
     word: &OsStr,
@@ -74,17 +87,27 @@ pub fn watch(
         .map_err(Failure::NotLocked)?
         .ok_or_else(|| Failure::WatchedAlready(record.id.clone()))?;
     let mut watch = Watch::begun_at((clock.now)(), session.process.clone());
+    let mut ends = EndsOfQuestions::in_the_work(record.id.clone(), own.clone());
     let mut watched = WatchedWork::with_the_session(session, record.id, own);
     loop {
         watched.remember_the_program_of_the_list();
         watch.look(|| watched.process_that_replaced_the_last());
         watched.write_the_session_down();
-        match watch.act_at((clock.now)(), || watched.has_to_tell()) {
+        match watch.act_at((clock.now)(), || ends.wait() || watched.has_to_tell()) {
             Act::Wait => {}
-            Act::SendAHeartbeat => watched.send_a_heartbeat(),
-            Act::TellTheEnd => watched.tell_the_end(),
-            Act::End => return Ok(()),
+            Act::SendAHeartbeat => {
+                ends.try_again();
+                watched.send_a_heartbeat();
+            }
+            Act::TellTheEnd => {
+                ends.try_again();
+                watched.tell_the_end();
+            }
+            Act::End => {
+                ends.remove_the_questions();
+                return Ok(());
+            }
         }
-        (clock.pause)(TIME_BETWEEN_LOOKS);
+        look_at_the_questions_until_the_next_look(&mut ends, clock);
     }
 }

@@ -282,6 +282,29 @@ fn body_of(mut answer: Response<Body>) -> Result<Vec<u8>, Failure> {
         .map_err(failure_of_a_body)
 }
 
+fn reception_by(status: StatusCode) -> Result<ReceptionOfAQuestion, Failure> {
+    let refusals = [
+        StatusCode::BAD_REQUEST,
+        StatusCode::NOT_FOUND,
+        StatusCode::CONFLICT,
+    ];
+    if status.is_success() {
+        Ok(ReceptionOfAQuestion::Taken)
+    } else if refusals.contains(&status) {
+        Ok(ReceptionOfAQuestion::Refused)
+    } else {
+        Err(Failure::AnotherStatus(status))
+    }
+}
+
+const fn body_of_an_end(handed_over: Option<Decision>) -> &'static str {
+    match handed_over {
+        Some(Decision::Allow) => r#"{"answer":"allow"}"#,
+        Some(Decision::Deny) => r#"{"answer":"deny"}"#,
+        None => r#"{"answer":null}"#,
+    }
+}
+
 fn agent() -> Agent {
     Agent::config_builder()
         .timeout_global(Some(LONGEST_WAIT))
@@ -399,21 +422,25 @@ impl Server {
             asked,
         };
         let body = serde_json::to_string(&told).map_err(Failure::NotPutIntoJson)?;
-        let status = self
-            .answer_to(&format!("/works/{}/questions", id.work.text()), &body)?
-            .status();
-        let refusals = [
-            StatusCode::BAD_REQUEST,
-            StatusCode::NOT_FOUND,
-            StatusCode::CONFLICT,
-        ];
-        if status.is_success() {
-            Ok(ReceptionOfAQuestion::Taken)
-        } else if refusals.contains(&status) {
-            Ok(ReceptionOfAQuestion::Refused)
-        } else {
-            Err(Failure::AnotherStatus(status))
-        }
+        self.answer_to(&format!("/works/{}/questions", id.work.text()), &body)
+            .and_then(|answer| reception_by(answer.status()))
+    }
+
+    pub fn tell_the_end_of_a_question(
+        &mut self,
+        id: &QuestionOfAWork,
+        handed_over: Option<Decision>,
+    ) -> Result<(), Failure> {
+        self.answer_to(
+            &format!(
+                "/works/{}/questions/{}/end",
+                id.work.text(),
+                id.question.text()
+            ),
+            body_of_an_end(handed_over),
+        )
+        .and_then(|answer| reception_by(answer.status()))
+        .map(drop)
     }
 
     pub fn answer_to_a_question(

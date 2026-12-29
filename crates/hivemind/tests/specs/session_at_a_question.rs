@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use std::fs;
+use std::path::PathBuf;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -8,12 +10,14 @@ use hivemind::kept_questions::QuestionsOfAWork;
 use tempfile::TempDir;
 
 use crate::agent::TestAgent;
-use crate::companions::OpenSession;
+use crate::companions::{OpenSession, ROOM_OF_A_BUSY_COMPUTER};
 use crate::computer::PROGRAM;
 use crate::hook_of_claude_code::PROCESS;
 use crate::processes::LONGEST_WAIT;
 use crate::runs::{Ran, Started, in_the_environment_of_a_test, start_with};
-use crate::server::{Arrival, Replies, Reply, Then, answer, asked_for_the_answer_to};
+use crate::server::{
+    Arrival, Replies, Reply, Then, answer, asked_for_the_answer_to, told_the_end_of_the_question,
+};
 use crate::session::Session;
 use crate::work::{W, w};
 
@@ -22,6 +26,8 @@ pub const INPUT: &str = r#"{"command":"uname -s","description":"Print the kernel
 pub const ALLOWS: &str = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
 pub const DENIES: &str = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"The person who handed the work over denied this on the web."}}}"#;
 pub const LONGER_THAN_SOME_REQUESTS: Duration = Duration::from_secs(5);
+pub const LONGEST_TIME_TO_AN_END: Duration = Duration::from_secs(5);
+const LONGEST_TIME_TO_THE_END_OF_A_HOOK: Duration = Duration::from_secs(3);
 const TIME_FOR_A_REQUEST_ON_ITS_WAY: Duration = Duration::from_secs(2);
 
 pub struct SessionAtAQuestion {
@@ -160,6 +166,53 @@ impl SessionAtAQuestion {
         start_with(event_of_the_call, &mut self.hook_that_runs(["settle", W])).ended()
     }
 
+    pub fn next_end_within(&self, longest: Duration) -> Arrival {
+        self.session
+            .server
+            .arrivals_until_the_end_of_a_question(longest)
+            .pop()
+            .unwrap()
+    }
+
+    pub fn end_arrives_soon(&self, question: &str, answer: &str) {
+        self.session.server.arrivals_until(
+            &told_the_end_of_the_question(question, answer),
+            LONGEST_TIME_TO_AN_END + ROOM_OF_A_BUSY_COMPUTER,
+        );
+    }
+
+    pub fn ends_within(&self, time: Duration) -> Vec<String> {
+        self.session
+            .server
+            .arrivals_within(time)
+            .into_iter()
+            .filter(Arrival::tells_the_end_of_a_question)
+            .map(|arrival| arrival.said)
+            .collect()
+    }
+
+    pub fn two_that_ended_at_the_same_moment(&self) -> [String; 2] {
+        let hooks = [self.asks(), self.asks()];
+        let questions = [self.told_question(), self.told_question()];
+        for hook in hooks {
+            hook.killed();
+        }
+        questions
+    }
+
+    pub fn file_of(&self, question: &str) -> PathBuf {
+        self.session
+            .computer
+            .folder()
+            .join("questions")
+            .join(W)
+            .join(format!("{question}.json"))
+    }
+
+    pub fn cannot_write_the_file_of(&self, question: &str) {
+        fs::create_dir(self.file_of(question).with_extension("json.new")).unwrap();
+    }
+
     pub fn lets_the_request_on_its_way_arrive(&self) {
         thread::sleep(TIME_FOR_A_REQUEST_ON_ITS_WAY);
         self.session.server.arrivals_since_the_last_look();
@@ -183,6 +236,19 @@ pub fn assert_ended_with(output: &str, ran: &Ran) {
     assert_eq!(ran.errors(), "");
     assert_eq!(ran.output, output);
     assert_eq!(ran.status, Some(0));
+}
+
+pub fn assert_that_it_ends_soon_without_a_decision(hook: Started) {
+    let since = Instant::now();
+
+    let ran = hook.ended();
+
+    let lasted = since.elapsed();
+    assert!(
+        lasted < LONGEST_TIME_TO_THE_END_OF_A_HOOK + ROOM_OF_A_BUSY_COMPUTER,
+        "{lasted:?}"
+    );
+    assert_ended_with("", &ran);
 }
 
 pub fn assert_that_it_waits_and_printed_nothing(mut hook: Started) {

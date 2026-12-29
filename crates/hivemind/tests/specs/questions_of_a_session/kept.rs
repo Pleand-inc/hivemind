@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use hivemind::event_of_a_hook::Event;
-use hivemind::kept_questions::State;
+use hivemind::kept_questions::{State, ToldEnd};
 
 use crate::computer::PROGRAM;
 use crate::hook_of_claude_code::hook_command_of;
@@ -75,18 +75,22 @@ fn an_input_with_a_password() {
 #[test]
 fn what_the_files_hold() {
     let waiting = SessionAtAQuestion::new();
+    let _watcher = waiting.session.is_watched();
     let first = waiting.asks();
     let denied = waiting.told_question();
     waiting.session.server.web_says(r#""deny""#, &denied);
     assert_ended_with(DENIES, &first.ended());
     let second = waiting.asks_for(&event_with("Bash", r#"{"command":"uname -m"}"#));
     let open = waiting.told_question();
+    let kept_of = |question: &String| waiting.questions().read(&id_of(question)).unwrap();
+    wait_until("the end in the file", || kept_of(&denied).told.is_some());
 
-    let [kept_first, kept_second] =
-        [&denied, &open].map(|question| waiting.questions().read(&id_of(question)).unwrap());
+    let [kept_first, kept_second] = [&denied, &open].map(kept_of);
 
     assert_eq!(kept_first.state, State::Denied);
+    assert_eq!(kept_first.told, Some(ToldEnd::Deny));
     assert_eq!(kept_second.state, State::Open);
+    assert_eq!(kept_second.told, None);
     assert_ne!(kept_first.digest, kept_second.digest);
     for text in texts_of_the_files_in(&waiting.session.computer.folder().join("questions")) {
         assert!(!text.contains("Bash") && !text.contains("uname"), "{text}");

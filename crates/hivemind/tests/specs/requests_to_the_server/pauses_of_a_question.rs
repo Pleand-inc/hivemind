@@ -117,7 +117,8 @@ fn two_questions_and_an_open_session() {
     };
     assert_eq!(count_of_the_requests_about(&held_back), 0);
     assert!(count_of_the_requests_about(&another) >= 10);
-    for hook in [first, second] {
-        assert_that_it_waits_and_printed_nothing(hook);
-    }
+    let _watcher = waiting.session.is_watched();
+    assert_that_it_waits_and_printed_nothing(first);
+    waiting.end_arrives_soon(&held_back, "null");
+    assert_that_it_waits_and_printed_nothing(second);
 }

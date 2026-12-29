@@ -3,6 +3,7 @@
 use hivemind::identifier::Identifier;
 
 use super::steps::{NAMES_OF_THE_HEADERS, name_of_this_computer, names_of_the_headers_of};
+use crate::processes::LONGEST_WAIT;
 use crate::server::{Reply, asked_for_the_answer_to};
 use crate::session_at_a_question::{
     ALLOWS, INPUT, LONGER_THAN_SOME_REQUESTS, SessionAtAQuestion, assert_ended_with,
@@ -30,10 +31,13 @@ fn the_requests_of_a_question() {
         .computer
         .replace_in_the_settings(&address, &format!("{address}/hivemind"));
 
+    let _watcher = waiting.session.is_watched();
+
     assert_ended_with(ALLOWS, &waiting.asks().ended());
 
+    waiting.next_end_within(LONGEST_WAIT);
     let seen = waiting.session.server.seen();
-    let [telling, asking] = &seen.requests[..] else {
+    let [telling, asking, ending] = &seen.requests[..] else {
         panic!("{:#?}", seen.said())
     };
     let question = question_in(&telling.body);
@@ -57,7 +61,14 @@ fn the_requests_of_a_question() {
         names_of_the_headers_of(asking),
         ["accept", "authorization", "host", "user-agent"]
     );
-    for request in [telling, asking] {
+    assert_eq!(
+        ending.line,
+        format!("POST /hivemind/works/{W}/questions/{question}/end HTTP/1.1")
+    );
+    assert_eq!(ending.body, r#"{"answer":"allow"}"#);
+    assert_eq!(ending.header("content-type"), Some("application/json"));
+    assert_eq!(names_of_the_headers_of(ending), NAMES_OF_THE_HEADERS);
+    for request in [telling, asking, ending] {
         assert_eq!(request.header("authorization"), Some("Bearer k-3f9a"));
         let others = request
             .headers

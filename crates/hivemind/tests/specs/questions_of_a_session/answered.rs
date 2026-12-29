@@ -1,13 +1,11 @@
 #![cfg(test)]
 
-use std::fs;
-
 use hivemind::kept_questions::State;
 
 use crate::session_at_a_question::{
     ALLOWS, DENIES, SessionAtAQuestion, assert_ended_with, event, event_of_a_call,
 };
-use crate::work::{W, id_of};
+use crate::work::id_of;
 
 #[test]
 fn the_call_is_allowed_or_denied() {
@@ -52,14 +50,13 @@ fn the_same_call_again() {
 #[test]
 fn what_was_handed_over_cannot_be_written_down() {
     let waiting = SessionAtAQuestion::new();
+    let _watcher = waiting.session.is_watched();
     let hook = waiting.asks();
     let question = waiting.first_request_for_an_answer();
-    let files = waiting.session.computer.folder().join("questions").join(W);
-    fs::create_dir(files.join(format!("{question}.json.new"))).unwrap();
+    waiting.cannot_write_the_file_of(&question);
 
     waiting.session.server.web_says(r#""allow""#, &question);
 
     assert_ended_with(ALLOWS, &hook.ended());
-    let kept = waiting.questions().read(&id_of(&question)).unwrap();
-    assert_eq!(kept.state, State::Open);
+    waiting.end_arrives_soon(&question, "null");
 }
