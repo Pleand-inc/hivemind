@@ -179,7 +179,7 @@ Cost: that person is not asked and not told. The record keeps the words, the ear
 | `no-words`, `name-not-said` | `Another session holds the work, and the words of --said do not hold its name. A person asks for it in this session by the name move-the-button.` |
 | The words were not found | `Nothing was sent. No message that a person wrote in this session holds the words of --said. Give them as the person wrote them. A person can ask in this session to take over move-the-button, by that name.` |
 | No conversation | `Nothing was sent. No conversation of this session was found in /home/ada/.claude/projects, so nobody can tell what a person wrote in it.` |
-| A file or a folder that cannot be read | `Nothing was sent. The conversation of this session could not be read: /home/ada/.claude/projects/-srv-projects/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f.jsonl: Permission denied` |
+| A file or a folder that cannot be read | `Nothing was sent. The conversation of this session could not be read: /home/ada/.claude/projects/-srv-projects/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f.jsonl: Permission denied (os error 13)` |
 
 Each stands behind the words that such a line has today. A text of the option is not repeated, as in the lines on words that cannot be read. The line for words that were not found ends with what the session can ask of the person, because a session that is only refused tries other words.
 
@@ -224,6 +224,7 @@ A server can also refuse with `held`, without a word of its own: the line then s
 | --- | --- |
 | `conversation` | New. The files with the id of a session under `projects`, and whether a message of a person in them holds words |
 | `message_of_a_person` | New. The two forms of a line, its texts, and the first message of a session in the background |
+| `field` | New. A field of an object that can be missing or have another form, which counts as none. `record_of_works` has it today for the fields beside a refusal |
 | `words_on_the_record` | The option `--said` of `claim` |
 | `record_of_works` | The field `said`, and the refusal for words that do not name the work |
 | `session_of_a_command` | The id of Claude Code beside the name for the server. Today it gives the one or the other |
@@ -232,7 +233,7 @@ A server can also refuse with `held`, without a word of its own: the line then s
 
 A command names the first of several faults in this order: the words, the form of the name, the session, the settings and the key, the conversation. The conversation comes last because it is the longest to read.
 
-The file is read line by line, and a line is read as JSON only when it holds the word `human`. The reading stops at the first message that holds the words. The largest file on the Mac of the trials has 743 megabytes. `grep -c` for that word went through it in 3.9 seconds the first time and in 0.1 seconds when the system still had it in memory. 6,107 lines have the word. The command holds no lock, and passes over a last line that Claude Code is writing at that moment.
+The file is read line by line, and a line is read as JSON only when it holds the word `human`. The reading stops at the first message that holds the words. The largest file on the Mac of the trials has 743 megabytes. `grep -c` for that word went through it in 3.9 seconds the first time and in 0.1 seconds when the system still had it in memory. 6,107 lines have the word. A release build of `hivemind` went through a file of 743 megabytes that was written for the trial, with about 7,200 messages of a person and without the words, in 0.34 seconds when the system had it in memory. The command holds no lock, and passes over a last line that Claude Code is writing at that moment.
 
 A message is in the file before the command runs that it asks for. In a trial a command counted the messages of the person in its own conversation, and found the one that asked for it, and a second one that was typed while it worked.
 
@@ -280,7 +281,7 @@ For a person who builds a server. The spec `requests-to-the-server` has the form
 - `/branch`, `/cd`, `claude --continue`, `claude --bg --resume` with a text, and the reply that a person writes in the list of sessions without opening one, were not tried. What stands here of the first three is what the documentation says.
 - Sessions of an editor, of the desktop app and of another device were not tried. The files hold a few messages of a person from a session that was driven from another device, with the mark. For the others nothing was seen.
 - That the message which asks for a command is always in the file when the command runs was seen in one trial, with two messages.
-- How long the command takes with a file of 743 megabytes was not measured, and neither was what a file of that size does to the 2 minutes that a session waits for a command.
+- How long the command takes with a file of 743 megabytes that the system does not have in memory was not measured, and neither was one with a real conversation of that size.
 - What stands here of the server was read in its specs, its functions and its code. No request was sent to it.
 - How often a session gives words in another form than the person wrote was not counted.
 
