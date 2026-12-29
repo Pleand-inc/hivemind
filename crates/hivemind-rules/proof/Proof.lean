@@ -243,6 +243,57 @@ theorem right_room : Answers Captured.program 7 Captured.body_7 Spec.roomIsRight
   refine two rfl rfl rfl walked_room fun env atWork concurrent readsAtWork readsConcurrent => ?_
   exact ends_with_test (is_below readsAtWork readsConcurrent) says_no says_yes
 
+theorem walked_decision :
+    symProgExecTree (entryProgForBody Captured.program 8) [] 100
+      (symProgEntry 8 Captured.body_8 [symbol .i8 0, flagAt 1, flagAt 2]) = some
+      (.splitBool (.var 2)
+        (givesNumber .i8 0)
+        (.splitBool (.cmp .eq (taken .i8 0) (literal .i8 2))
+          (.splitBool (.var 1)
+            (.splitBool (.cmp .eq (taken .i8 0) (literal .i8 1))
+              (givesNumber .i8 0)
+              (givesNumber .i8 1))
+            (givesNumber .i8 0))
+          (givesNumber .i8 2))) := by
+  first | exact rfl | (conv => lhs; reduce)
+
+theorem gives_nothing {answer cut isOpen : Nat} (mayNotAllow : ¬ MayAllow answer cut isOpen)
+    (mayNotDeny : ¬ MayDeny answer isOpen) : Spec.decisionIsRight [answer, cut, isOpen] 0 :=
+  ⟨⟨fun same => absurd same (by decide), fun may => absurd may mayNotAllow⟩,
+    ⟨fun same => absurd same (by decide), fun may => absurd may mayNotDeny⟩, fun _ _ => rfl⟩
+
+theorem right_decision : Answers Captured.program 8 Captured.body_8 Spec.decisionIsRight := by
+  refine number_before_two_flags rfl rfl rfl walked_decision
+    fun env said cut isOpen readsSaid toldCut toldOpen => ?_
+  have readsAllow : Reads env (literal .i8 1) .i8 1 := reads_literal (by decide)
+  have readsDeny : Reads env (literal .i8 2) .i8 2 := reads_literal (by decide)
+  refine parts_at_a_flag toldOpen (fun ended => ?_) (fun goesOn => ?_)
+  · have lowered : bit isOpen = 0 := congrArg bit ended
+    exact ends_with_number (by decide)
+      (gives_nothing (fun may => absurd (lowered.symm.trans may.2.2) (by decide))
+        (fun may => absurd (lowered.symm.trans may.2) (by decide)))
+  · have raised : bit isOpen = 1 := congrArg bit goesOn
+    refine parts (is_equal readsSaid readsDeny) (fun another => ?_) (fun denies => ?_)
+    · refine parts_at_a_flag toldCut (fun whole => ?_) (fun isCut => ?_)
+      · refine parts (is_equal readsSaid readsAllow) (fun neither => ?_) (fun allows => ?_)
+        · exact ends_with_number (by decide)
+            (gives_nothing (fun may => neither may.1) (fun may => another may.1))
+        · have may : MayAllow said (bit cut) (bit isOpen) :=
+            ⟨allows, congrArg bit whole, raised⟩
+          exact ends_with_number (by decide)
+            ⟨⟨fun _ => may, fun _ => rfl⟩,
+              ⟨fun same => absurd same (by decide), fun may => absurd may.1 another⟩,
+              fun mayNot => absurd may mayNot⟩
+      · have cutOff : bit cut = 1 := congrArg bit isCut
+        exact ends_with_number (by decide)
+          (gives_nothing (fun may => absurd (cutOff.symm.trans may.2.1) (by decide))
+            (fun may => another may.1))
+    · exact ends_with_number (by decide)
+        ⟨⟨fun same => absurd same (by decide),
+            fun may => absurd (denies.symm.trans may.1) (by decide)⟩,
+          ⟨fun _ => ⟨denies, raised⟩, fun _ => rfl⟩,
+          fun _ mayNot => absurd ⟨denies, raised⟩ mayNot⟩
+
 theorem all_kept :
     Keeps Captured.program Spec.isTimeForAStart ∧
       Keeps Captured.program Spec.actBesideTheProcess ∧
@@ -251,7 +302,8 @@ theorem all_kept :
       Keeps Captured.program Spec.isTimeForARound ∧
       Keeps Captured.program Spec.pauseAfterFailures ∧
       Keeps Captured.program Spec.pauseWithTheServer ∧
-      Keeps Captured.program Spec.hasRoom :=
+      Keeps Captured.program Spec.hasRoom ∧
+      Keeps Captured.program Spec.decisionOn :=
   ⟨⟨0, Captured.body_0, rfl, rfl, rfl, rfl, right_time⟩,
     ⟨1, Captured.body_1, rfl, rfl, rfl, rfl, right_beside⟩,
     ⟨2, Captured.body_2, rfl, rfl, rfl, rfl, right_without⟩,
@@ -259,14 +311,16 @@ theorem all_kept :
     ⟨4, Captured.body_4, rfl, rfl, rfl, rfl, right_round⟩,
     ⟨5, Captured.body_5, rfl, rfl, rfl, rfl, right_failures⟩,
     ⟨6, Captured.body_6, rfl, rfl, rfl, rfl, right_server⟩,
-    ⟨7, Captured.body_7, rfl, rfl, rfl, rfl, right_room⟩⟩
+    ⟨7, Captured.body_7, rfl, rfl, rfl, rfl, right_room⟩,
+    ⟨8, Captured.body_8, rfl, rfl, rfl, rfl, right_decision⟩⟩
 
 public theorem verify : Expected.claim :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl,
     each_verified ⟨sound_of rfl right_time, sound_of rfl right_beside,
       sound_of rfl right_without, sound_of rfl right_process,
       sound_of rfl right_round, sound_of rfl right_failures,
-      sound_of rfl right_server, sound_of rfl right_room, True.intro⟩,
+      sound_of rfl right_server, sound_of rfl right_room,
+      sound_of rfl right_decision, True.intro⟩,
     all_kept⟩
 
 end Proof

@@ -19,7 +19,8 @@
       "is_time_for_a_round",
       "pause_after_failures",
       "pause_with_the_server",
-      "has_room"
+      "has_room",
+      "decision_on"
     ]
   },
   "proof": {

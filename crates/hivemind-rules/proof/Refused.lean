@@ -257,6 +257,45 @@ theorem refused_room : ¬ Answers Captured.program 7 Captured.body_7 Spec.roomIs
   refuses answers_room [number .i64 1, number .i64 1] rfl
     fun _ says right => absurd (right.mp (says.mpr (by decide))) (by decide)
 
+def looksNotWhetherTheInputWasCut : List Nat → Nat → Prop
+  | [said, _, isOpen], decision => said = 1 → isOpen = 1 → decision = 1
+  | _, _ => False
+
+theorem walked_decision :
+    symProgExecTree (entryProgForBody Captured.program 8) [] 100
+      (symProgEntry 8 Captured.body_8 [symbol .i8 0, flagAt 1, flagAt 2]) = some
+      (.splitBool (.var 2)
+        (givesNumber .i8 0)
+        (.splitBool (.cmp .eq (taken .i8 0) (literal .i8 2))
+          (.splitBool (.cmp .eq (taken .i8 0) (literal .i8 1))
+            (givesNumber .i8 0)
+            (givesNumber .i8 1))
+          (givesNumber .i8 2))) := by
+  first | exact rfl | (conv => lhs; reduce)
+
+theorem answers_decision :
+    Answers Captured.program 8 Captured.body_8 looksNotWhetherTheInputWasCut := by
+  refine number_before_two_flags rfl rfl rfl walked_decision
+    fun env said _ isOpen readsSaid _ toldOpen => ?_
+  have readsAllow : Reads env (literal .i8 1) .i8 1 := reads_literal (by decide)
+  have readsDeny : Reads env (literal .i8 2) .i8 2 := reads_literal (by decide)
+  refine parts_at_a_flag toldOpen (fun ended => ?_) (fun _ => ?_)
+  · have lowered : bit isOpen = 0 := congrArg bit ended
+    exact ends_with_number (by decide)
+      (fun _ raised => absurd (lowered.symm.trans raised) (by decide))
+  · refine parts (is_equal readsSaid readsDeny) (fun _ => ?_) (fun denies => ?_)
+    · refine parts (is_equal readsSaid readsAllow) (fun another => ?_) (fun _ => ?_)
+      · exact ends_with_number (by decide) (fun allows => absurd allows another)
+      · exact ends_with_number (by decide) (fun _ _ => rfl)
+    · exact ends_with_number (by decide)
+        (fun allows => absurd (denies.symm.trans allows) (by decide))
+
+theorem refused_decision :
+    ¬ Answers Captured.program 8 Captured.body_8 Spec.decisionIsRight :=
+  refuses answers_decision [number .i8 1, .bool true, .bool true] rfl
+    fun _ says right =>
+      absurd (right.1.mp (says (by decide) (by decide))).2.1 (by decide)
+
 theorem all_refused :
     Breaks Captured.program Spec.isTimeForAStart ∧
       Breaks Captured.program Spec.actBesideTheProcess ∧
@@ -265,7 +304,8 @@ theorem all_refused :
       Breaks Captured.program Spec.isTimeForARound ∧
       Breaks Captured.program Spec.pauseAfterFailures ∧
       Breaks Captured.program Spec.pauseWithTheServer ∧
-      Breaks Captured.program Spec.hasRoom :=
+      Breaks Captured.program Spec.hasRoom ∧
+      Breaks Captured.program Spec.decisionOn :=
   ⟨⟨0, Captured.body_0, rfl, rfl, rfl, rfl, refused_time⟩,
     ⟨1, Captured.body_1, rfl, rfl, rfl, rfl, refused_beside⟩,
     ⟨2, Captured.body_2, rfl, rfl, rfl, rfl, refused_without⟩,
@@ -273,14 +313,16 @@ theorem all_refused :
     ⟨4, Captured.body_4, rfl, rfl, rfl, rfl, refused_round⟩,
     ⟨5, Captured.body_5, rfl, rfl, rfl, rfl, refused_failures⟩,
     ⟨6, Captured.body_6, rfl, rfl, rfl, rfl, refused_server⟩,
-    ⟨7, Captured.body_7, rfl, rfl, rfl, rfl, refused_room⟩⟩
+    ⟨7, Captured.body_7, rfl, rfl, rfl, rfl, refused_room⟩,
+    ⟨8, Captured.body_8, rfl, rfl, rfl, rfl, refused_decision⟩⟩
 
 public theorem verify : Expected.claim :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl,
     each_verified ⟨sound_of rfl answers_time, sound_of rfl answers_beside,
       sound_of rfl answers_without, sound_of rfl answers_process,
       sound_of rfl answers_round, sound_of rfl answers_failures,
-      sound_of rfl answers_server, sound_of rfl answers_room, True.intro⟩,
+      sound_of rfl answers_server, sound_of rfl answers_room,
+      sound_of rfl answers_decision, True.intro⟩,
     all_refused⟩
 
 end Proof

@@ -84,11 +84,13 @@ fn a_computer_that_asks() {
         .lines()
         .map(|line| line.split('\t').collect())
         .collect();
-    let [hook, count, round] = &lines[..] else {
+    let [hook, count, round, questions] = &lines[..] else {
         panic!("{lines:?}")
     };
     assert_eq!(hook[..], ["hook", PROGRAM]);
     assert_eq!(count[..], ["companions", "2"]);
+    assert_eq!(questions[..2], ["questions", "unknown"]);
+    assert_eq!(questions.len(), 3, "{questions:?}");
     let ["round", time, met] = round[..] else {
         panic!("{round:?}")
     };
@@ -106,7 +108,11 @@ fn a_computer_without_the_hook() {
     let shown = computer.runs_the_hook_command("show");
 
     assert_done(&shown);
-    assert_eq!(shown.output, "hook\tnone\ncompanions\t0\nround\tnone\n");
+    let settings = computer.settings_file();
+    let questions = format!("questions\tunknown\t{} could not", settings.display());
+    let lines = format!("hook\tnone\ncompanions\t0\nround\tnone\n{questions}");
+    assert!(shown.output.starts_with(&lines), "{}", shown.output);
+    assert_eq!(shown.output.lines().count(), 4, "{}", shown.output);
     assert_eq!(fs::read_dir(computer.home()).unwrap().count(), 0);
 }
 
@@ -125,9 +131,51 @@ fn settings_that_cannot_be_read() {
     let file = computer.settings_of_claude_code();
     assert!(errors.contains(file.to_str().unwrap()), "{errors}");
     let lines: Vec<_> = shown.output.lines().collect();
-    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines.len(), 3, "{lines:?}");
     assert_eq!(lines[0], "companions\t1");
     assert!(lines[1].starts_with("round\t2"), "{lines:?}");
+    assert!(lines[2].starts_with("questions\t"), "{lines:?}");
+}
+
+#[test]
+fn whether_the_sessions_of_works_tell_their_questions() {
+    for (keys, holds, reason) in [
+        (r#","answers":true"#, "answered on the web", vec![]),
+        ("", "told", vec![]),
+        (
+            r#","answers":true,"agent":["claude","--bg","--settings","/srv/s.json"]"#,
+            "not told",
+            vec![r#""agent""#, r#""--settings""#],
+        ),
+        (
+            r#","answers":true,"agent":["/opt/agent"]"#,
+            "not told",
+            vec![r#""agent""#, r#""claude""#],
+        ),
+        (
+            r#","answer":true"#,
+            "unknown",
+            vec!["/.hivemind/settings.json", r#""answer","#],
+        ),
+    ] {
+        let computer = Computer::with_settings(&format!(
+            r#"{{"server":"https://work.example","folder":"/"{keys}}}"#
+        ));
+
+        let shown = computer.runs_the_hook_command("show");
+
+        assert_done(&shown);
+        let line = shown.output.lines().last().unwrap();
+        let mut parts = line.split('\t');
+        assert_eq!(parts.next(), Some("questions"), "{line}");
+        assert_eq!(parts.next(), Some(holds), "{line}");
+        let told = parts.next().unwrap_or_default();
+        assert_eq!(told.is_empty(), reason.is_empty(), "{line}");
+        for part in reason {
+            assert!(told.contains(part), "{part}: {line}");
+        }
+        assert_eq!(parts.next(), None, "{line}");
+    }
 }
 
 #[test]
@@ -147,12 +195,12 @@ fn the_file_on_the_last_round() {
     for (text, line) in [
         (
             r#"{"at":1798515972418,"pause":30,"failed":0,"met":"in /srv/a\tb\nround\t2"}"#,
-            "round\t2026-12-29T03:46:12Z\tin /srv/a b round 2\n",
+            "round\t2026-12-29T03:46:12Z\tin /srv/a b round 2",
         ),
-        ("{", "round\tnone\n"),
+        ("{", "round\tnone"),
         (
             r#"{"at":18446744073709551615,"pause":30,"failed":0,"met":""}"#,
-            "round\tnone\n",
+            "round\tnone",
         ),
     ] {
         let computer = Computer::new();
@@ -161,7 +209,7 @@ fn the_file_on_the_last_round() {
         let shown = computer.runs_the_hook_command("show");
 
         assert_done(&shown);
-        assert!(shown.output.ends_with(line), "{text}: {}", shown.output);
-        assert_eq!(shown.output.lines().count(), 3, "{text}");
+        assert_eq!(shown.output.lines().nth(2), Some(line), "{text}");
+        assert_eq!(shown.output.lines().count(), 4, "{text}");
     }
 }

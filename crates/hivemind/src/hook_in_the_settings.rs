@@ -1,8 +1,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
-
+use crate::entry_of_a_hook::{Entry, Hook};
 use crate::json::{Json, Object};
 
 const HOOKS: &str = "hooks";
@@ -36,29 +35,15 @@ impl fmt::Display for Failure {
     }
 }
 
-#[derive(Serialize)]
-struct Hook {
-    r#type: &'static str,
-    command: String,
-    args: [&'static str; 2],
-    timeout: u64,
-}
-
-#[derive(Serialize)]
-struct Entry {
-    hooks: [Hook; 1],
-}
-
 fn hook_of(hivemind: &Path) -> Result<Hook, Failure> {
-    Ok(Hook {
-        r#type: "command",
-        command: hivemind
-            .to_str()
-            .ok_or_else(|| Failure::PathIsNoText(hivemind.to_owned()))?
-            .to_owned(),
-        args: ARGUMENTS,
-        timeout: SECONDS_UNTIL_CLAUDE_CODE_ENDS_THE_HOOK,
-    })
+    let program = hivemind
+        .to_str()
+        .ok_or_else(|| Failure::PathIsNoText(hivemind.to_owned()))?;
+    Ok(Hook::that_runs(
+        program,
+        &ARGUMENTS,
+        SECONDS_UNTIL_CLAUDE_CODE_ENDS_THE_HOOK,
+    ))
 }
 
 fn program_of_a_hook_of_hivemind(hook: &Json, hivemind: &Path) -> Option<String> {
@@ -147,7 +132,7 @@ pub fn put_in(settings: &mut Object, hivemind: &Path) -> Result<(), Failure> {
         .ok_or(Failure::HooksAreNoObject)?;
     let new = Json::of(&hook).map_err(Failure::NotPutIntoJson)?;
     if replace_each(hooks, hivemind, Some(new))?.is_some() {
-        let entry = Json::of(&Entry { hooks: [hook] }).map_err(Failure::NotPutIntoJson)?;
+        let entry = Json::of(&Entry::with(hook)).map_err(Failure::NotPutIntoJson)?;
         hooks
             .entry(EVENT.to_owned())
             .or_insert_with(|| Json::List(Vec::new()))

@@ -81,10 +81,27 @@ fn make_for_the_person_alone(folder: &Path) -> io::Result<()> {
     fs::set_permissions(folder, Permissions::from_mode(FOLDER_OF_THE_PERSON_ALONE))
 }
 
+#[must_use]
+pub fn unfinished(name: &str) -> String {
+    format!("{name}.new")
+}
+
 fn remove_unless_it_is_gone(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
         Err(cause) if cause.kind() != ErrorKind::NotFound => Err(cause),
         Ok(()) | Err(_) => Ok(()),
+    }
+}
+
+fn remove_unless_it_holds_something(folder: &Path) -> io::Result<()> {
+    match fs::remove_dir(folder) {
+        Ok(()) => Ok(()),
+        Err(cause)
+            if [ErrorKind::NotFound, ErrorKind::DirectoryNotEmpty].contains(&cause.kind()) =>
+        {
+            Ok(())
+        }
+        Err(cause) => Err(cause),
     }
 }
 
@@ -198,7 +215,7 @@ impl OwnFolder {
     fn put_in_place(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         let folder = File::open(&self.path)?;
         folder.lock()?;
-        let unfinished = self.file(&format!("{name}.new"));
+        let unfinished = self.file(&unfinished(name));
         write_whole(&unfinished, bytes)?;
         fs::rename(&unfinished, self.file(name))?;
         folder.sync_all()
@@ -243,6 +260,11 @@ impl OwnFolder {
     pub fn remove(&self, name: &str) -> Result<(), Failure> {
         let file = self.file(name);
         remove_unless_it_is_gone(&file).map_err(|cause| Failure::NotRemoved(file, cause))
+    }
+
+    pub fn remove_itself_when_it_is_empty(&self) -> Result<(), Failure> {
+        remove_unless_it_holds_something(&self.path)
+            .map_err(|cause| Failure::NotRemoved(self.path.clone(), cause))
     }
 
     pub fn names(&self) -> Result<Vec<OsString>, Failure> {

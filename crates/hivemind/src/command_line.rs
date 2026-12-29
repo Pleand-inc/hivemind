@@ -14,6 +14,8 @@ pub enum Command {
     HookRun,
     HookShow,
     KeySet,
+    QuestionAsk(OsString),
+    QuestionSettle(OsString),
     SessionAccompany(u32),
     SessionList,
     SessionWatch(OsString),
@@ -58,7 +60,7 @@ fn commands() -> clap::Command {
                     "Have the session that begins take work. Claude Code runs this command itself, and you have no need of it",
                 ))
                 .subcommand(clap::Command::new("show").about(
-                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met",
+                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met. Print also whether the sessions of works tell the server when they ask for a permission",
                 )),
         )
         .subcommand(
@@ -67,6 +69,20 @@ fn commands() -> clap::Command {
                 .subcommand(
                     clap::Command::new("set")
                         .about("Keep the key that is piped in, in the place of the one before"),
+                ),
+        )
+        .subcommand(
+            group("question")
+                .about("The questions for a permission at which the session of a work waits")
+                .subcommand(
+                    clap::Command::new("ask")
+                        .about("Tell the server that the session waits at a question, and take the answer that is given on the web. Claude Code runs this command itself, and you have no need of it")
+                        .arg(identifier()),
+                )
+                .subcommand(
+                    clap::Command::new("settle")
+                        .about("Keep that the call of a question ran. Claude Code runs this command itself, and you have no need of it")
+                        .arg(identifier()),
                 ),
         )
         .subcommand(
@@ -134,6 +150,8 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
         ("hook", "run") => Some(Command::HookRun),
         ("hook", "show") => Some(Command::HookShow),
         ("key", "set") => Some(Command::KeySet),
+        ("question", "ask") => given(IDENTIFIER).map(Command::QuestionAsk),
+        ("question", "settle") => given(IDENTIFIER).map(Command::QuestionSettle),
         ("session", "accompany") => words
             .get_one::<u32>(NUMBER)
             .copied()
