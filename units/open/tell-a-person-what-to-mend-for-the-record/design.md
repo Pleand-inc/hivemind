@@ -194,7 +194,10 @@ The hook reads a cause and prints a line. It keeps nothing, sends nothing more, 
 | `settings` | The sentence on a file that is no object, without a part of the file |
 | `answer_of_a_hook` | Two lines for the person, one under the other |
 | `main` | The cause goes to the reminder and to the notice. Until now it is made into a text for the reminder at once |
-| `leaving` | Its way to end a cause with a full stop moves to where the notice can use it |
+| `leaving` | Its way to end a cause with a full stop moves to `one_line`, where the notice can use it |
+| `own_folder`, `own_path` | The sentences on a `HOME` that names no folder and on a path of the program that cannot be read. `main` had them, and now the commands, the reminder and the notice share them |
+| `key` | The command that sets a key stands once, for its own sentences and for the notice |
+| `tell` | It reads the settings and the key by itself again. The hook reads each apart, since the notice says another thing for each |
 
 `reminder` does not know the notice, and `notice_for_a_person` knows neither the hook nor its output.
 
@@ -205,6 +208,8 @@ The build settles these:
 - When `HOME` names no folder, the companion did not begin and the record was not reached for the same reason. Both lines come, each with the sentence on `HOME`.
 - When the path of the program itself cannot be read, the reminder of the session of a work is not made. It counts as a cause on the computer.
 - A name of a key in the settings that is very long is given whole.
+- A line feed in a path stands as a space in the notice, and other control characters are left out.
+- A key that stands twice in the settings is told by its line and column, and not by its name. The sentence on a file that is no object covers this case too, and it holds no part of the file.
 
 ### The `README.md`
 
@@ -234,6 +239,15 @@ Claude Code 2.1.358 on macOS, on 2026-12-30, with a folder of settings of its ow
 With the program of the commit before this unit, a server of the trial and one run for each cause: the reminder named each cause of the first table that was tried, and `systemMessage` was there only when `~/.hivemind` was a file. Tried were no settings file, a key that does not exist, a file that is no JSON, one that is a text, one that cannot be read, an address with a user, no key, a file of the key that holds none, no connection, a name that is not known, 401, 403, 404, 307, 500, 200 with a web page, an id of another form, and a file in the place of `~/.hivemind`.
 
 In an earlier trial of others with Claude Code 2.1.346 the line did not come on the screen after `--continue`. With 2.1.358 it did.
+
+With the program as this unit built it, in the same setting and once for each case. Each request to the program in the place of the model was searched for the notice, and none held it.
+
+| What was done | What was seen |
+| --- | --- |
+| A session without a key | The notice, in four rows, after `SessionStart:startup says:` |
+| `--resume` of that session after `hivemind key set` | The old notice with its time above the first message, and no new one. The server got the `GET /works` of the start |
+| A session while the server answers 401 | The notice, in four rows, with the status and `hivemind key set` |
+| A session with `"remind": false` while the server answers 401 | No line, and no `GET /works` |
 
 ## The questions of the design levels
 

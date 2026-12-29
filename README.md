@@ -180,8 +180,10 @@ The hook also asks the server which works of [the record](#the-record-of-works) 
 - It also gets the works that were [let go of when you left it](#what-happens-to-the-works-when-you-leave-a-session), each with the command that claims it again. The hook claims none by itself.
 - Told are the sessions that you opened, and the session of a work also when it runs in the background. The second is told too how to read what its work asks and how to tell the server of its end.
 - When the works could not be read, the session is told that and why. The start waits up to 5 seconds for the server.
+- When you have to mend something before the works can be read, such as the settings, the key or the address of the server, a line on the screen says what is wrong and what to do. It comes at each start until that is done, and not after a compaction. A server that gives no answer or is not well brings no line.
+- Claude Code keeps this line in the conversation. A session that you resume shows the lines of its earlier starts again, and the time in each, in UTC, says when it was true.
 - The server gets the id of each session that you open, at each start, or the identifier of its work. The hook writes nothing into the record.
-- `"remind": false` in the settings turns this off, and the companions go on.
+- `"remind": false` in the settings turns this off, with the line on the screen, and the companions go on.
 
 ### What happens to the works when you leave a session
 
