@@ -180,13 +180,16 @@ The session gives the command again. What that does when the first one was writt
 
 For the last two the line says that this command wrote nothing, and what the record holds. Each says the truth, so the server need not tell a repeated request from a new one. Rejected: an identifier for each command, under which the server keeps its answer. It helps only `open` and `release`, whose refusal says what the session needs to know.
 
-One case is left. A `release` that the computer gave up, and that takes effect at the server only after the session claimed the work again, takes it away behind the back of the session. The server is told not to act on a request that is older than the 10 seconds. A session can also lose a work rightly after its last command, when somebody takes it over. In both cases the next command is refused with `not-holder` or `not-held`.
+One case is left. A `release` that the computer gave up, and that takes effect at the server only after the session claimed the work again, takes it away behind the back of the session. The server sees when a request arrived and not when the computer began it. The one that is built gives a command up 8 seconds after its arrival and undoes it, so a request that needed more than 2 seconds to arrive can still take effect after the computer gave it up. The time in which that can happen is the few seconds by which the arrival was late. A session can also lose a work rightly after its last command, when somebody takes it over. In both cases the next command is refused with `not-holder` or `not-held`.
 
-Cost: 10 seconds is the time for each request of `hivemind`, and a server whose database sleeps can need longer for the first one. The session then has to give the command twice. A longer time for these commands was rejected, because the rule stands for all requests and a session waits for its command.
+Cost:
 
-### A note writes what it names, and an empty text takes a value away
+- 10 seconds is the time for each request of `hivemind`, and a server whose database sleeps can need longer for the first one. The session then has to give the command twice. A longer time for these commands was rejected, because the rule stands for all requests and a session waits for its command.
+- A server can refuse a command without a word, by a status alone. The one that is built answers a body above 131,072 bytes with 413 and a number of a pull request above 2,147,483,647 with 400. The line then gives the status and says that nothing is known, although nothing was written, and the same words fail again.
 
-`--waits ""` says that the work waits for nothing any more, and `release --next ""` that nothing is left to say. The word after an option is its value, also when it begins with a hyphen, because a list of what is left often does.
+### A note writes what it names, and an empty text is a value
+
+`--waits ""` says that the work waits for nothing any more, and `release --next ""` that nothing is left to say. The record keeps the empty text in the place of the one before, and `hivemind` prints no line for an empty text, so an entry looks as if the value had never been written. The word after an option is its value, also when it begins with a hyphen, because a list of what is left often does.
 
 Rejected: that a word which looks like an option is never a value. A text such as `- look at the phone` would be refused, and the session would have to find another spelling.
 
@@ -253,18 +256,27 @@ Rejected: a model of the server. It would show the rules of a program that is no
 | `name_of_a_work` | The form of a name, and that an identifier is none |
 | `session_of_a_command` | `CLAUDE_CODE_SESSION_ID`, and the look through the records of the computer |
 | `record_of_works` | The six commands and the list as requests, and the reading of their answers |
-| `printed_work` | The groups, the entry of a work and the line of a holder |
-| `hold` | Each command from its words to its end |
+| `printed_work` | The groups, the entry of a work, the line of a holder, and an organisation as the option that names it |
+| `one_line` | The making of a text safe for one line, taken from what `hivemind work show` does, and used there too |
+| `words_on_the_record` | The options of the commands, the words that each of them takes, and what they ask of the record |
+| `command_on_the_record` | Each command from its words to its end, with what it says when it fails. The name `hold` is taken: that module has the time for which a work belongs to the computer |
 
-`requests` keeps the sending: the time, the certificate, the proxy, the redirect and the limit of an answer have one place for all requests. The making of a text safe for one line is taken from what `hivemind work show` does, and joined there.
+`requests` keeps the sending: the time, the certificate, the proxy, the redirect and the limit of an answer have one place for all requests.
+
+### What the code decides where the specs leave it open
+
+- The words are read first, then the form of the name, then the session, then the settings and the key. A command with several faults names the first of them. Each later one needs more of the computer.
+- When the folder with the records of the works is there and cannot be listed, a command and `list` send nothing and end with 1. A record that cannot be read is one work, and is passed over. A folder that cannot be read can hide the work of this session, and the command would act under a name that holds nothing.
+- The text of `--organisation` in a line of `hivemind` is made safe for one line like a text of the record. The line has to stay one.
+- An entry whose name has the form of an identifier counts as an entry of the list. The form of a name in `GET /works` does not forbid it, and to count the whole list as unreadable would hide every other work.
 
 ### Which specs and requirements meet the unit `answer-a-question-on-the-web`
 
-This unit is written on top of that one, and is filed after it.
+This unit is written on top of that one, which is filed. The Purpose and the requirements of `requests-to-the-server` did not change while it was built.
 
 | Requirement or part | That unit | This unit |
 | --- | --- | --- |
-| Purpose of `requests-to-the-server` | Writes it anew, with the questions | Writes it anew with the text of that unit, the record beside it, and wider sentences on a work and on a session. When that unit changes its text while it is built, this one takes the change over |
+| Purpose of `requests-to-the-server` | Wrote it anew, with the questions | Writes it anew with the text of that unit, the record beside it, and wider sentences on a work and on a session |
 | "Each request carries the key of the computer" | Says that a `GET` has no body and no `Content-Type` | Does not change it. `GET /works` follows the sentence as that unit leaves it, and breaks the one that stands before it |
 | "`Retry-After` holds back the open sessions alone" | Renames it to "`Retry-After` of a work or of a step holds back the open sessions alone" | Does not change it. The requirement "`Retry-After` of the record changes no pause" stands beside it |
 | "The computer gives a request up after 10 seconds", "The computer follows no redirect", "The computer uses no proxy of its environment", "The computer speaks only to a server whose certificate its system trusts" | Not changed | Not changed. They hold for the new requests, and a requirement of this unit shows it |
@@ -275,7 +287,14 @@ The text that starts a session is not changed. It tells the session of W how W e
 
 ## What the server has to have
 
-For the person who builds the server's side. The spec `requests-to-the-server` has the forms. This is what stands behind them.
+For a person who builds a server. The spec `requests-to-the-server` has the forms. This is what stands behind them.
+
+One server has these requests. It was built after the 11 points and follows them but for these:
+
+- It keeps no works by organisation. It answers each command that names one with `unknown-organisation`, takes `null` as nothing said, and gives no `organisation`, no `notRead`, no `ambiguous-organisation` and no `held-twice`. So nothing of point 4 but the tie from the key to the person and to the computer is there.
+- It gives a command and a list up 8 seconds after they arrived, and answers then with 500.
+- It keeps an empty text as an empty text.
+- A work that was handed over is in its record once a computer got it. Before that no list has it, and a claim is refused with `missing`. After a start that failed it is in `free`, and a session can claim it. That is its answer to point 11.
 
 1. Seven addresses that let a computer in by its key alone: `POST` at `/works/<name>/start`, `/open`, `/claim`, `/note`, `/release` and `/complete`, and `GET` at `/works`. When a guard stands before all addresses, it has to let these through.
 2. Each command calls the one function of the record that has its rule, once and in one transaction, and no rule is written a second time: a new work that is held, a new work that is open, a claim, a note, a release and an end as done. The list needs the reading of all works that are not done, with the last sign of each holder. The part of the server that answers needs the right to call each of them.
@@ -289,7 +308,7 @@ For the person who builds the server's side. The spec `requests-to-the-server` h
 6. The sign of the session with each command, also with one that is refused, with the computer of the key and the time of the request. A command that is refused with `session-of-another-computer` gives none, because it would move the session to the wrong computer. The sign of W keeps the kind that its heartbeats give it.
 7. `handed-over` for `release` and `complete` of the work that was handed over to the session of the request.
 8. `yours`, `others` and `free` for the list. `others` with the first eight characters of the session, and without `progress`, `waits` and `next` when a session asks and the server keeps to what the earlier list did. Whether a call without a session gets them is the server's choice.
-9. An answer within 10 seconds, also when a database slept and when the works of several organisations stand in several databases, and an end of a transaction that did not come that far.
+9. An answer within the 10 seconds that the computer waits, counted from before the arrival, also when a database slept and when the works of several organisations stand in several databases, and an end of a transaction that did not come that far.
 10. An answer to `GET /works` below 1,000,000 bytes, with several hundred works that nobody holds. The texts of a work can be shortened there, with `…` at their end. A `claim` gives them whole.
 11. A decision on a work that was handed over and that no computer has started yet: whether `free` gives it, and whether a session can claim it while a computer can still get it.
 
@@ -297,7 +316,7 @@ For the person who builds the server's side. The spec `requests-to-the-server` h
 
 - The scenarios, against a server of the test, with `CLAUDE_CODE_SESSION_ID` set by the test and every other variable of Claude Code taken out of the environment.
 - `hivemind work start`, `note`, `list` and `complete` once from a session of Claude Code that a person opened and once from one that `hivemind` started, against a server of the test. The server has to get the id of the first, and the identifier of the work of the second.
-- The seven commands against a server that keeps a record, when its side is built. Before that no release holds them.
+- The seven commands against the server that keeps a record. Before that no release holds them.
 
 ## Risks
 
@@ -307,7 +326,7 @@ For the person who builds the server's side. The spec `requests-to-the-server` h
 
 ## Not verified
 
-- No command was run against a server that keeps a record, and no server has these requests yet.
+- No command was run against a server that keeps a record. What stands here of the one that has these requests was read in its code and in its spec.
 - That the id which `claude --bg` prints is the part of `CLAUDE_CODE_SESSION_ID` before its first hyphen was seen in the environment of a hook, in one session, and not in that of a command that the session ran.
 - That a command of a subagent has the id of the session that started it was seen in one subagent.
 - Whether `CLAUDE_CODE_SESSION_ID` changes in a command that runs on while its session gets `/clear` was not tried.
@@ -359,7 +378,7 @@ Added:
 | The values of an entry other than `next` | | "A work with every value" |
 | That `link` and `fail` take the identifier of a work that was handed over | | "The name of a work" of `steps-of-a-session` |
 
-Seven clauses said what the server does with its record: that a refusal changes nothing, that an empty text takes a value away, that a value which is not named stays, that a branch keeps its number, that a work which is done is in no list, that `yours` is empty without a session, and that no session gets the whole name of another one. A test of the computer cannot show them. They stand in the Purpose of `requests-to-the-server` now, with the other duties of a server.
+Seven clauses said what the server does with its record: that a refusal changes nothing, that an empty text takes the place of a value, that a value which is not named stays, that a branch keeps its number, that a work which is done is in no list, that `yours` is empty without a session, and that no session gets the whole name of another one. A test of the computer cannot show them. They stand in the Purpose of `requests-to-the-server` now, with the other duties of a server.
 
 Asked:
 
