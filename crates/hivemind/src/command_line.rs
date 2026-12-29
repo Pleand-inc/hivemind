@@ -60,7 +60,7 @@ fn commands() -> clap::Command {
                     "Have the session that begins take work. Claude Code runs this command itself, and you have no need of it",
                 ))
                 .subcommand(clap::Command::new("show").about(
-                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met",
+                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met. Print also whether the sessions of works tell the server when they ask for a permission",
                 )),
         )
         .subcommand(
