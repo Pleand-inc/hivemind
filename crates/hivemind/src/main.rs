@@ -22,6 +22,7 @@ use hivemind::key;
 use hivemind::leaving;
 use hivemind::living_sessions;
 use hivemind::moment::{Moment, millisecond_of};
+use hivemind::notice_for_a_person::{self, Cause};
 use hivemind::one_line::in_one_line;
 use hivemind::open_files;
 use hivemind::own_folder::{self, OwnFolder};
@@ -31,20 +32,20 @@ use hivemind::question::{self, OpenQuestion, Question};
 use hivemind::record;
 use hivemind::record_of_works::works_told_to;
 use hivemind::reminder;
-use hivemind::requests::{self, LONGEST_WAIT_OF_A_HOOK, Server};
+use hivemind::requests::{LONGEST_WAIT_OF_A_HOOK, Server};
 use hivemind::round::Rounds;
 use hivemind::session_of_a_command::{Session, session_that_runs_it};
-use hivemind::settings;
+use hivemind::settings::{self, Settings};
 use hivemind::settings_of_claude_code::{self, SettingsFile};
 use hivemind::show;
 use hivemind::take;
-use hivemind::tell::{self, server_with};
+use hivemind::tell;
 use hivemind::watch::Clock;
 use hivemind::watcher;
 
 enum Failure {
-    NoHome,
-    OwnPathNotKnown(io::Error),
+    OwnFolderNotKnown(own_folder::Failure),
+    OwnPathNotKnown(own_path::Failure),
     Accompany(companion::Failure),
     CallNotCounted(kept_questions::Failure),
     CommandOnTheRecord(command_on_the_record::Failure),
@@ -55,10 +56,7 @@ enum Failure {
     Hook(hook::Failure),
     Question(question::Failure),
     QuestionNotTold(Box<Self>),
-    SessionTakesNoWork(Box<Self>),
     SessionNotKnown(hook::Failure),
-    ServerNotKnown(tell::Unsent),
-    WorksNotRead(requests::Failure),
     AnswerNotPutIntoJson(serde_json::Error),
     Key(key::Failure),
     Leaving(leaving::Failure),
@@ -73,21 +71,27 @@ enum Failure {
     NotPrinted(io::Error),
 }
 
+struct Telling {
+    reminder: String,
+    notice: Option<String>,
+}
+
+struct ToldToAPerson {
+    on_the_companion: Option<String>,
+    telling: Option<Telling>,
+}
+
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoHome => {
-                formatter.write_str("HOME names no folder, and hivemind keeps its files in it.")
+            Self::OwnFolderNotKnown(cause) | Self::CompanionsNotCounted(cause) => {
+                cause.fmt(formatter)
             }
-            Self::OwnPathNotKnown(cause) => write!(
-                formatter,
-                "The path of hivemind itself could not be read: {cause}"
-            ),
+            Self::OwnPathNotKnown(cause) => cause.fmt(formatter),
             Self::Accompany(cause) => cause.fmt(formatter),
             Self::CallNotCounted(cause) => cause.fmt(formatter),
             Self::CommandOnTheRecord(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
-            Self::CompanionsNotCounted(cause) => cause.fmt(formatter),
             Self::Event(cause) => cause.fmt(formatter),
             Self::Hook(cause) => cause.fmt(formatter),
             Self::Question(cause) => cause.fmt(formatter),
@@ -95,15 +99,10 @@ impl fmt::Display for Failure {
                 formatter,
                 "This question is not told to the server, and it waits at the terminal. {cause}"
             ),
-            Self::SessionTakesNoWork(cause) => {
-                write!(formatter, "This session takes no work. {cause}")
-            }
             Self::SessionNotKnown(cause) => write!(
                 formatter,
                 "This session takes no work, and it is not told its works. {cause}"
             ),
-            Self::ServerNotKnown(cause) => cause.fmt(formatter),
-            Self::WorksNotRead(cause) => cause.fmt(formatter),
             Self::AnswerNotPutIntoJson(cause) => write!(
                 formatter,
                 "The answer to Claude Code could not be put into JSON: {cause}"
@@ -136,13 +135,18 @@ fn folder_that_a_variable_names(variable: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn home() -> Result<PathBuf, Failure> {
-    folder_that_a_variable_names("HOME").ok_or(Failure::NoHome)
+fn home() -> Result<PathBuf, own_folder::Failure> {
+    folder_that_a_variable_names("HOME").ok_or(own_folder::Failure::NoHome)
+}
+
+fn own_folder() -> Result<OwnFolder, own_folder::Failure> {
+    home().map(|home| OwnFolder::of(&home))
 }
 
 fn folder_of_claude_code() -> Result<PathBuf, Failure> {
     folder_that_a_variable_names("CLAUDE_CONFIG_DIR")
         .map_or_else(|| home().map(|home| home.join(".claude")), Ok)
+        .map_err(Failure::OwnFolderNotKnown)
 }
 
 fn settings_of_claude_code() -> Result<SettingsFile, Failure> {
@@ -211,27 +215,42 @@ fn show_the_hook(own: &OwnFolder) -> Result<(), Failure> {
     programs.map(drop)
 }
 
-fn line_on_the_work_of(session: &Session) -> Result<String, Failure> {
+fn line_on_the_work_of(session: &Session) -> Result<String, own_path::Failure> {
     session.work.as_ref().map_or_else(
         || Ok(String::new()),
-        |work| own_path().map(|hivemind| reminder::line_on(work, &hivemind)),
+        |work| own_path::as_it_was_called().map(|hivemind| reminder::line_on(work, &hivemind)),
     )
 }
 
-fn works_of(session: &Session, server: Result<Server, tell::Unsent>) -> Result<String, Failure> {
-    let mut server = server.map_err(Failure::ServerNotKnown)?;
-    let line_on_the_work = line_on_the_work_of(session)?;
+fn works_of(
+    session: &Session,
+    settings: Result<Settings, settings::Failure>,
+    own: &OwnFolder,
+) -> Result<String, Cause> {
+    let settings = settings.map_err(Cause::Settings)?;
+    let key = key::of_this_computer(own).map_err(Cause::Key)?;
+    let line_on_the_work = line_on_the_work_of(session).map_err(Cause::OwnPathNotKnown)?;
     let read_at = SystemTime::now();
     let works = works_told_to(
         Some(session.at_the_server()),
-        &mut server,
+        &mut Server::at(settings.server, key),
         LONGEST_WAIT_OF_A_HOOK,
     )
-    .map_err(Failure::WorksNotRead)?;
+    .map_err(|cause| Cause::NoListAtTheAddressIn(settings::file_of(own), cause))?;
     Ok(reminder::with_the_works(&line_on_the_work, &works, read_at))
 }
 
-fn reminder_of_the_session(own: &OwnFolder, is_opened_by_a_person: bool) -> Option<String> {
+fn telling_without_the_works(line_on_the_work: &str, cause: &Cause) -> Telling {
+    Telling {
+        reminder: format!(
+            "{line_on_the_work}{}",
+            reminder::line_without_the_works(cause)
+        ),
+        notice: notice_for_a_person::line_on(cause, SystemTime::now()),
+    }
+}
+
+fn telling_of_the_session(own: &OwnFolder, is_opened_by_a_person: bool) -> Option<Telling> {
     let settings = settings::of_this_computer(own);
     if settings.as_ref().is_ok_and(|settings| !settings.remind) {
         return None;
@@ -239,41 +258,72 @@ fn reminder_of_the_session(own: &OwnFolder, is_opened_by_a_person: bool) -> Opti
     let session = session_that_runs_it(own, |name| env::var_os(name));
     let told = reminder::session_that_is_told(session, is_opened_by_a_person)?;
     Some(match told {
-        Ok(session) => works_of(&session, server_with(settings, own)).unwrap_or_else(|cause| {
-            let line_on_the_work = line_on_the_work_of(&session).unwrap_or_default();
-            line_on_the_work + &reminder::line_without_the_works(&cause)
-        }),
-        Err(cause) => reminder::line_without_the_works(&cause),
+        Ok(session) => match works_of(&session, settings, own) {
+            Ok(reminder) => Telling {
+                reminder,
+                notice: None,
+            },
+            Err(cause) => {
+                let line_on_the_work = line_on_the_work_of(&session).unwrap_or_default();
+                telling_without_the_works(&line_on_the_work, &cause)
+            }
+        },
+        Err(cause) => telling_without_the_works("", &Cause::SessionNotKnown(cause)),
     })
 }
 
-fn begin_the_companion_and_remind(own: &OwnFolder, process: &Process) -> AnswerAtAStart {
+fn line_on_a_companion_that_did_not_begin(cause: &impl fmt::Display) -> String {
+    in_one_line(&format!("This session takes no work. {cause}"))
+}
+
+fn begin_the_companion_and_tell(own: &OwnFolder, process: &Process) -> ToldToAPerson {
     let begun = own_path().and_then(|hivemind| {
         companion::start(own, process, &hivemind).map_err(Failure::CompanionNotStarted)
     });
-    let for_the_person = begun.err().map(line_on_a_companion_that_did_not_begin);
-    AnswerAtAStart::of(reminder_of_the_session(own, true), for_the_person)
+    ToldToAPerson {
+        on_the_companion: begun
+            .err()
+            .map(|cause| line_on_a_companion_that_did_not_begin(&cause)),
+        telling: telling_of_the_session(own, true),
+    }
 }
 
-fn line_on_a_companion_that_did_not_begin(cause: Failure) -> String {
-    in_one_line(&Failure::SessionTakesNoWork(Box::new(cause)).to_string())
+fn told_without_a_home(cause: own_folder::Failure) -> ToldToAPerson {
+    ToldToAPerson {
+        on_the_companion: Some(line_on_a_companion_that_did_not_begin(&cause)),
+        telling: Some(telling_without_the_works(
+            "",
+            &Cause::OwnFolderNotKnown(cause),
+        )),
+    }
 }
 
-fn answer_at_the_start_of_a_session(
-    own: impl FnOnce() -> Result<OwnFolder, Failure>,
-) -> Result<(), Failure> {
+impl ToldToAPerson {
+    fn answer(self, is_after_a_compaction: bool) -> AnswerAtAStart {
+        let (reminder, notice) = self.telling.map_or((None, None), |telling| {
+            (Some(telling.reminder), telling.notice)
+        });
+        let notice = notice.filter(|_| !is_after_a_compaction);
+        let lines: Vec<_> = self.on_the_companion.into_iter().chain(notice).collect();
+        AnswerAtAStart::of(reminder, &lines)
+    }
+}
+
+fn answer_at_the_start_of_a_session(is_after_a_compaction: bool) -> Result<(), Failure> {
     let opened = hook::how_the_session_was_opened(|name| env::var_os(name))
         .map_err(Failure::SessionNotKnown)?;
-    let answer = match (opened, own()) {
-        (Opened::InTheCloud, _) | (Opened::ByNoPerson, Err(_)) => AnswerAtAStart::of(None, None),
+    let answer = match (opened, own_folder()) {
+        (Opened::InTheCloud, _) | (Opened::ByNoPerson, Err(_)) => AnswerAtAStart::of(None, &[]),
         (Opened::ByNoPerson, Ok(own)) => {
-            AnswerAtAStart::of(reminder_of_the_session(&own, false), None)
+            let telling = telling_of_the_session(&own, false);
+            AnswerAtAStart::of(telling.map(|telling| telling.reminder), &[])
         }
-        (Opened::ByAPerson(process), Ok(own)) => begin_the_companion_and_remind(&own, &process),
-        (Opened::ByAPerson(_), Err(cause)) => AnswerAtAStart::of(
-            Some(reminder::line_without_the_works(&cause)),
-            Some(line_on_a_companion_that_did_not_begin(cause)),
-        ),
+        (Opened::ByAPerson(process), Ok(own)) => {
+            begin_the_companion_and_tell(&own, &process).answer(is_after_a_compaction)
+        }
+        (Opened::ByAPerson(_), Err(cause)) => {
+            told_without_a_home(cause).answer(is_after_a_compaction)
+        }
     };
     let output = answer.output().map_err(Failure::AnswerNotPutIntoJson)?;
     print(&output).map_err(Failure::NotPrinted)
@@ -371,12 +421,14 @@ fn question_of_the_session(
 }
 
 fn run(command: &Command) -> Result<(), Failure> {
-    let own = || home().map(|home| OwnFolder::of(&home));
+    let own = || own_folder().map_err(Failure::OwnFolderNotKnown);
     match command {
         Command::HookAdd => add_the_hook(),
         Command::HookRemove => remove_the_hook(&own()?),
         Command::HookRun => match WhatHappened::read_from(io::stdin().lock()) {
-            WhatHappened::Start => answer_at_the_start_of_a_session(own),
+            WhatHappened::Start {
+                is_after_a_compaction,
+            } => answer_at_the_start_of_a_session(is_after_a_compaction),
             WhatHappened::ThePersonLeft => tell_that_the_person_left(own),
             WhatHappened::AnotherEnd => Ok(()),
         },
