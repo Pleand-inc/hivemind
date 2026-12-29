@@ -1,4 +1,5 @@
 use std::env;
+use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -10,6 +11,7 @@ use hivemind::asking;
 use hivemind::command_line::{self, Command};
 use hivemind::companion;
 use hivemind::detached;
+use hivemind::event_of_a_hook::{self, Event};
 use hivemind::hook;
 use hivemind::key;
 use hivemind::living_sessions;
@@ -17,6 +19,7 @@ use hivemind::moment::Moment;
 use hivemind::open_files;
 use hivemind::own_folder::{self, OwnFolder};
 use hivemind::own_path;
+use hivemind::question::{self, OpenQuestion, Question};
 use hivemind::record;
 use hivemind::round::Rounds;
 use hivemind::settings_of_claude_code::{self, SettingsFile};
@@ -33,7 +36,10 @@ enum Failure {
     CompanionNotStarted(detached::Failure),
     CompanionsNotCounted(own_folder::Failure),
     CompanionsNotEnded(own_folder::Failure),
+    Event(event_of_a_hook::Failure),
     Hook(hook::Failure),
+    Question(question::Failure),
+    QuestionNotTold(Box<Self>),
     SessionTakesNoWork(Box<Self>),
     Key(key::Failure),
     List(living_sessions::Failure),
@@ -59,7 +65,13 @@ impl fmt::Display for Failure {
             Self::Accompany(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
             Self::CompanionsNotCounted(cause) => cause.fmt(formatter),
+            Self::Event(cause) => cause.fmt(formatter),
             Self::Hook(cause) => cause.fmt(formatter),
+            Self::Question(cause) => cause.fmt(formatter),
+            Self::QuestionNotTold(cause) => write!(
+                formatter,
+                "This question is not told to the server, and it waits at the terminal. {cause}"
+            ),
             Self::SessionTakesNoWork(cause) => {
                 write!(formatter, "This session takes no work. {cause}")
             }
@@ -229,6 +241,17 @@ fn read_the_event_and_decide_nothing() {
     }
 }
 
+fn question_of_the_session(
+    work: &OsStr,
+    own: impl FnOnce() -> Result<OwnFolder, Failure>,
+) -> Result<OpenQuestion, Failure> {
+    let event = Event::read_from(io::stdin().lock()).map_err(Failure::Event)?;
+    let session = hook::process_of_the_session(|name| env::var_os(name)).map_err(Failure::Hook)?;
+    Question::in_the_work_called(work, event, own()?)
+        .map(|question| question.in_the_session(session))
+        .map_err(Failure::Question)
+}
+
 fn run(command: &Command) -> Result<(), Failure> {
     let own = || home().map(|home| OwnFolder::of(&home));
     match command {
@@ -238,7 +261,11 @@ fn run(command: &Command) -> Result<(), Failure> {
             .map_err(|cause| Failure::SessionTakesNoWork(Box::new(cause))),
         Command::HookShow => show_the_hook(&own()?),
         Command::KeySet => key::set(&own()?, io::stdin().lock()).map_err(Failure::Key),
-        Command::QuestionAsk(_) | Command::QuestionSettle(_) => {
+        Command::QuestionAsk(work) => question_of_the_session(work, own)
+            .map_err(|cause| Failure::QuestionNotTold(Box::new(cause)))?
+            .put_to_the_web(print)
+            .map_err(Failure::NotPrinted),
+        Command::QuestionSettle(_) => {
             read_the_event_and_decide_nothing();
             Ok(())
         }

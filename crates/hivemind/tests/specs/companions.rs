@@ -21,7 +21,7 @@ use crate::hook_of_claude_code::{ATTENDED, PROCESS, hook_command_of};
 use crate::processes::{LONGEST_WAIT, kill};
 use crate::quick_watcher::{quick_clock, seconds};
 use crate::runs::{Started, computer_of, in_the_environment_of_a_test, start};
-use crate::server::{ASKED_FOR_A_WORK, Arrival, Reply, TestServer};
+use crate::server::{ASKED_FOR_A_WORK, Arrival, Replies, TestServer};
 use crate::session::Session;
 
 const NUMBER: &str = "NUMBER_OF_THE_SESSION";
@@ -253,7 +253,7 @@ impl Drop for Accompanied {
 }
 
 impl Session {
-    pub fn of_a_server_that_goes_on_after(replies: Vec<Reply>, agent: TestAgent) -> Self {
+    pub fn of_a_server_that_goes_on_after(replies: impl Into<Replies>, agent: TestAgent) -> Self {
         let server = TestServer::that_goes_on_after(replies);
         let computer = computer_of(&server, &agent);
         Self {
@@ -264,7 +264,7 @@ impl Session {
     }
 
     pub fn that_waits_for_a_work() -> Self {
-        Self::of_a_server_that_goes_on_after(Vec::new(), TestAgent::that_starts_a_session())
+        Self::of_a_server_that_goes_on_after(Replies::default(), TestAgent::that_starts_a_session())
     }
 
     pub fn next_question(&self) -> Arrival {

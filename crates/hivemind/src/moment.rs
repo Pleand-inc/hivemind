@@ -1,4 +1,11 @@
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[must_use]
+pub fn millisecond_of(moment: SystemTime) -> u64 {
+    moment.duration_since(UNIX_EPOCH).map_or(0, |gone| {
+        u64::try_from(gone.as_millis()).unwrap_or(u64::MAX)
+    })
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Moment {

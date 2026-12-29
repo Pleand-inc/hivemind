@@ -1,11 +1,12 @@
 use std::fs;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use hivemind_rules::{is_time_for_a_round, pause_after_failures, pause_with_the_server};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use crate::moment::millisecond_of;
 use crate::own_folder::{self, OwnFolder};
 
 const FILE: &str = "round.json";
@@ -35,12 +36,6 @@ pub struct LastRound {
     #[serde(rename = "failed")]
     failed_in_a_row: u64,
     met: String,
-}
-
-fn millisecond_of(moment: SystemTime) -> u64 {
-    moment.duration_since(UNIX_EPOCH).map_or(0, |gone| {
-        u64::try_from(gone.as_millis()).unwrap_or(u64::MAX)
-    })
 }
 
 fn before_any_round() -> LastRound {

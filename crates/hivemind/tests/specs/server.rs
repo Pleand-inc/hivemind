@@ -13,7 +13,7 @@ use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::processes::{LONGEST_WAIT, wait_until};
 use crate::work::{
-    ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, answer_with_the_work,
+    ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, W, answer_with_the_work,
 };
 
 const END: &[u8; 3] = b"end";
@@ -64,6 +64,12 @@ pub struct TestServer {
     thread: JoinHandle<Seen>,
     arrivals: Receiver<Arrival>,
     works: Sender<Reply>,
+    answers: Sender<AnswerToOneQuestion>,
+}
+
+struct AnswerToOneQuestion {
+    question: String,
+    reply: Reply,
 }
 
 pub const ASKED_FOR_A_WORK: &str = r#"POST /holds {"kinds":["session"]}"#;
@@ -118,6 +124,10 @@ pub fn told_the_end_of_the_session_of(work: &str) -> String {
     told_of(work, r#"{"step":"session-ended"}"#)
 }
 
+pub fn asked_for_the_answer_to(question: &str) -> String {
+    format!("GET /works/{W}/questions/{question} ")
+}
+
 fn read_until_the_client_closes(stream: &mut impl Read) {
     while stream.read(&mut [0; 64]).is_ok_and(|count| count > 0) {}
 }
@@ -160,6 +170,14 @@ impl Reply {
 
     pub fn taken() -> Self {
         Self::of(204, "")
+    }
+
+    pub fn with_the_answer(answer: &str) -> Self {
+        Self::with_retry_after("1", 200, &format!(r#"{{"answer":{answer}}}"#))
+    }
+
+    pub fn that_has_the_question() -> Self {
+        Self::with_retry_after("1", 204, "")
     }
 
     pub fn taken_once_there_is(file: PathBuf) -> Self {
@@ -300,23 +318,56 @@ impl From<Replies> for Manner {
     }
 }
 
+impl From<Vec<Reply>> for Replies {
+    fn from(to_others: Vec<Reply>) -> Self {
+        Self {
+            to_heartbeats: Vec::new(),
+            to_others,
+        }
+    }
+}
+
 struct Desk {
     to_heartbeats: IntoIter<Reply>,
     to_others: IntoIter<Reply>,
     arrived: Sender<Arrival>,
     works: Receiver<Reply>,
+    answers: Receiver<AnswerToOneQuestion>,
+    answers_that_it_got: Vec<AnswerToOneQuestion>,
     afterwards: Afterwards,
 }
 
 impl Desk {
-    fn reply_afterwards_to(&self, arrival: &Arrival) -> Reply {
+    fn reply_with_the_answer_for(&mut self, arrival: &Arrival) -> Reply {
+        self.answers_that_it_got.extend(self.answers.try_iter());
+        self.answers_that_it_got
+            .iter()
+            .rev()
+            .find(|answer| arrival.said == asked_for_the_answer_to(&answer.question))
+            .map_or_else(
+                || Reply::with_the_answer("null"),
+                |answer| answer.reply.clone(),
+            )
+    }
+
+    fn reply_while_it_goes_on(&mut self, arrival: &Arrival) -> Reply {
+        if arrival.said == ASKED_FOR_A_WORK {
+            self.works
+                .try_recv()
+                .unwrap_or_else(|_| Reply::without_a_work())
+        } else if arrival.asks_for_an_answer() {
+            self.reply_with_the_answer_for(arrival)
+        } else if arrival.tells_a_question() {
+            Reply::that_has_the_question()
+        } else {
+            Reply::taken()
+        }
+    }
+
+    fn reply_afterwards_to(&mut self, arrival: &Arrival) -> Reply {
         match self.afterwards {
             Afterwards::Closes => Reply::closed(),
-            Afterwards::GivesTheWorksThatItGets if arrival.said == ASKED_FOR_A_WORK => self
-                .works
-                .try_recv()
-                .unwrap_or_else(|_| Reply::without_a_work()),
-            Afterwards::GivesTheWorksThatItGets => Reply::taken(),
+            Afterwards::GivesTheWorksThatItGets => self.reply_while_it_goes_on(arrival),
         }
     }
 
@@ -367,6 +418,14 @@ impl Arrival {
     pub fn is_a_heartbeat(&self) -> bool {
         self.said.contains("/heartbeats")
     }
+
+    pub fn asks_for_an_answer(&self) -> bool {
+        self.said.starts_with("GET /works/")
+    }
+
+    pub fn tells_a_question(&self) -> bool {
+        self.said.starts_with("POST /works/") && self.said.contains("/questions {")
+    }
 }
 
 impl TestServer {
@@ -377,11 +436,14 @@ impl TestServer {
         } = manner.into();
         let (arrived, arrivals) = channel();
         let (works, works_that_it_gets) = channel();
+        let (answers, answers_that_it_gets) = channel();
         let desk = Desk {
             to_heartbeats: replies.to_heartbeats.into_iter(),
             to_others: replies.to_others.into_iter(),
             arrived,
             works: works_that_it_gets,
+            answers: answers_that_it_gets,
+            answers_that_it_got: Vec::new(),
             afterwards,
         };
         Self {
@@ -389,26 +451,48 @@ impl TestServer {
             thread: thread::spawn(move || serve(&listener, desk, tls.as_ref())),
             arrivals,
             works,
+            answers,
         }
     }
 
-    pub fn that_goes_on_after(replies: Vec<Reply>) -> Self {
+    fn at_the_address_that_goes_on_after(replies: Replies, address: &str) -> Self {
         let manner = Manner {
-            replies: Replies {
-                to_heartbeats: Vec::new(),
-                to_others: replies,
-            },
+            replies,
             afterwards: Afterwards::GivesTheWorksThatItGets,
         };
-        Self::start(listener_at("127.0.0.1:0"), manner, None)
+        Self::start(listener_at(address), manner, None)
+    }
+
+    pub fn that_goes_on_after(replies: impl Into<Replies>) -> Self {
+        Self::at_the_address_that_goes_on_after(replies.into(), "127.0.0.1:0")
+    }
+
+    pub fn that_goes_on_at(address: &str) -> Self {
+        Self::at_the_address_that_goes_on_after(Replies::default(), address)
     }
 
     pub fn gets(&self, work: Reply) {
         self.works.send(work).unwrap();
     }
 
+    pub fn answers_each_question_about(&self, question: &str, reply: Reply) {
+        let answer = AnswerToOneQuestion {
+            question: question.to_owned(),
+            reply,
+        };
+        self.answers.send(answer).unwrap();
+    }
+
+    pub fn web_says(&self, answer: &str, question: &str) {
+        self.answers_each_question_about(question, Reply::with_the_answer(answer));
+    }
+
+    pub fn next(&self) -> Arrival {
+        self.arrivals.recv_timeout(LONGEST_WAIT).unwrap()
+    }
+
     pub fn next_arrival(&self) -> String {
-        self.arrivals.recv_timeout(LONGEST_WAIT).unwrap().said
+        self.next().said
     }
 
     pub fn arrivals_since_the_last_look(&self) -> Vec<String> {

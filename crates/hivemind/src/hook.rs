@@ -66,6 +66,12 @@ fn process_named_by(value: Option<OsString>) -> Result<Process, Failure> {
         .ok_or(Failure::NoProcess(value))
 }
 
+pub fn process_of_the_session(
+    variable: impl Fn(&str) -> Option<OsString>,
+) -> Result<Process, Failure> {
+    process_named_by(variable(PROCESS))
+}
+
 pub fn process_of_a_session_that_a_person_opened(
     variable: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Option<Process>, Failure> {
@@ -78,7 +84,7 @@ pub fn process_of_a_session_that_a_person_opened(
         Some(b"0") => false,
         Some(_) | None => return Err(Failure::NeitherAttendedNorNot(attended)),
     };
-    let process = process_named_by(variable(PROCESS))?;
+    let process = process_of_the_session(variable)?;
     let is_opened_by_a_person = is_attended || is_reached_through_a_bridge(&process)?;
     Ok(is_opened_by_a_person.then_some(process))
 }
