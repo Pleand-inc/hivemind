@@ -123,7 +123,7 @@ The record, the requests, the settings and the outputs stay as they are. The `RE
 
 ## What the model shows
 
-`models/passing.qnt` has two works with a watcher each, a run or a command, one turn, and a minute of six seconds at whose first second both heartbeats are due. In each second each watcher looks once, in any order. A telling lasts up to one second more, and the run or the command, of which there is one in a minute, can tell the steps of any of the works or of none.
+`models/passing.qnt` has two works with a watcher each, a run or a command, one turn, and a minute of six seconds at whose first second both heartbeats are due. In each second each watcher looks once, in any order. In the second of its heartbeat a watcher that passed over may look again, as the program does right after the heartbeat. A telling lasts up to one second more, and the run or the command, of which there is one in a minute, can tell the steps of any of the works or of none.
 
 | Promise | The safeguard whose absence breaks it |
 | --- | --- |
@@ -134,13 +134,17 @@ The search visits 1,092 states and finds neither promise broken. Each of the two
 
 In `models/watching.qnt` the watcher gets the act `tellWhatWasPassedOver`: it can tell what waits whenever the turn is free, and not only at a look at which a heartbeat is due. That is more than the program does, which comes back only after it passed over. The search visits 220,196 states, 201,404 before, and `safe` holds. Each of its six changed models still breaks its promise. A run goes to a step that a command left and that is told in this way.
 
-What the new model leaves out: the order of the steps of a work, the time that a server takes, a process that is killed, the end of a session, and a second run or command in the same minute. `models/telling.qnt` and `models/watching.qnt` hold the order, the kill and the end.
+What the new model leaves out:
+
+- The order of the steps of a work, the time that a server takes, a process that is killed, the end of a session, and a second run or command in the same minute. `models/telling.qnt` and `models/watching.qnt` hold the order, the kill and the end.
+- The moment between the reading of the record and the turn. In the model a watcher reads and asks at once. In the program a command or a run can tell the last step that waits after the watcher read the record and before the watcher has the turn. The watcher then has the turn for the moment in which it reads the record again, with nothing to tell, and a watcher of another work that meets that moment passes over and tries again.
 
 ## How it is to be checked
 
-- Each new scenario gets a test in cargo. A test of two watchers starts them in one process, with a clock that lets both go one second further at the same moment, so that their heartbeats are due together each time. The first trial above shows that such a test fails without the change: it repeats the moment, because about half of the meetings go well by chance.
-- The scenarios beside a command and beside a run start `hivemind` itself, with a server that holds its answer back.
-- The tests of today stay as they are. `requests_to_the_server::retry_after::a_run_a_command_and_the_watcher` gets no more time.
+- Each new scenario gets a test in cargo. A test of two watchers starts them in one process, with a clock that lets both go one second further at the same moment, so that their heartbeats are due together each time. Where the other watcher would have the turn only while it reads its record, the test repeats the moment 40 times, because about half of the meetings go well by chance.
+- The clock of the test also lets one watcher go on while another one, a command or a run has the turn. So each scenario in which the turn is held for seconds is shown once, with the second in which each request comes.
+- The scenarios beside a command and beside a run start `hivemind` itself for the command and the run, with a server that holds its answer back. The watcher is the function `watcher::watch` with the clock of the test. "The next heartbeat is due while the step is told" starts `hivemind session watch`, because the 10 seconds after which a request is given up are those of the computer.
+- The tests of today stay as they are, but "A command while the watcher tells a step" also runs `complete` and `fail`. `requests_to_the_server::retry_after::a_run_a_command_and_the_watcher` gets no more time.
 - The job `model` makes the runs and the searches of `models/passing.qnt` as those of the others.
 
 ## The questions of the design levels
@@ -167,11 +171,11 @@ This unit touches the levels code and architecture. It changes no text that a pe
 | What is not known | What shows it |
 | --- | --- |
 | How often two watchers meet on the computer of a person | The times of the heartbeats at a server |
-| Whether the trial gives the same on Linux. It was made on macOS | The tests of the scenarios in the job `linux` |
+| How often the meeting of two watchers goes wrong on Linux without the change. The trial was made on macOS, and "The heartbeats of two works are due at one moment" was seen failing there alone, in 20 of 20 runs and at the latest at the fourth of its 40 moments | That test on Linux with the code of the commit ee5fa94 |
 | An old watcher beside a new one, which was read and not run | A watcher of the version before and one of the new one in one `HOME` |
-| The 95 seconds of "The next heartbeat is due while the step is told". They are counted from a look every 10 seconds and two requests of 10 seconds, and were not run | The test of that scenario |
+| The longest time to the next heartbeat in "The next heartbeat is due while the step is told". A run of its test gave 70 seconds. Counted are 91: a look right before the 60 seconds are over, 10 seconds until the turn is free, 10 for the first request, a second of pause, and 10 for the second request | A test in which the turn becomes free right before that look |
 
-The other tests of the watcher, of the steps of a session and of `Retry-After` were run once with the change of the trial: 126 passed and none failed. The whole of the tests was not run with it.
+The tests of the watcher, of the steps of a session and of `Retry-After` were run once on macOS with the finished code: 172 passed and none failed.
 
 ## Scenario review
 

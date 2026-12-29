@@ -27,6 +27,9 @@ module passing {
 
   def eachHasLooked: bool = WORKS.forall(hasLooked)
 
+  def triesAgainAfterItsHeartbeat(work: str): bool =
+    second == 0 and hasLooked(work) and watchers.get(work).passedOver
+
   def asksForTheTurn(work: str): bool =
     if (second == 0) (LOOKS_BEFORE_ITS_TURN implies work.in(waiting))
     else watchers.get(work).passedOver and work.in(waiting)
@@ -66,7 +69,7 @@ module passing {
     val getsIt = asks and turn == NOBODY
     val passes = asks and not(getsIt) and work.in(waiting)
     all {
-      watchers.get(work).phase == "looks",
+      watchers.get(work).phase == "looks" or triesAgainAfterItsHeartbeat(work),
       goOn(work, {
         phase: if (getsIt) "tells" else "has looked",
         passedOver: passes and COMES_BACK_FOR_ITS_TURN,
@@ -183,6 +186,14 @@ module asBuilt {
       .then(laterBothLook)
       .then(tell(SECOND_WORK, true))
       .expect(waiting == Set() and second == 1 and safe)
+
+  run aStepIsToldInTheSecondOfItsHeartbeatTest =
+    beginWith(WORKS)
+      .then(bothLook)
+      .then(tell(W, true))
+      .then(look(SECOND_WORK))
+      .then(tell(SECOND_WORK, true))
+      .expect(waiting == Set() and second == 0 and safe)
 
   run aStepIsToldAfterACommandOfAnotherWorkTest =
     beginWith(Set(SECOND_WORK))
