@@ -1,0 +1,358 @@
+use std::fmt;
+
+use http::StatusCode;
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
+
+use crate::identifier::Identifier;
+use crate::name_of_a_work::{NameInTheRecord, NameOfAWork, is_written_as_a_name};
+use crate::requests::{self, Server, WholeAnswer};
+
+const MOST_CHARACTERS_OF_A_REASON: usize = 50;
+
+#[derive(Debug)]
+pub enum Failure {
+    NotPutIntoJson(serde_json::Error),
+    Request(requests::Failure),
+    OfAnotherCommand,
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotPutIntoJson(cause) => {
+                write!(formatter, "The request could not be put into JSON: {cause}")
+            }
+            Self::Request(cause) => cause.fmt(formatter),
+            Self::OfAnotherCommand => formatter.write_str(
+                "The server answered with a work, but its name, its state, its session or its organisation is not the one that this command leads to.",
+            ),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Start,
+    Open,
+    Claim,
+    Note,
+    Release,
+    Complete,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Place {
+    WithoutAnOrganisation,
+    Of(String),
+    #[default]
+    #[serde(skip)]
+    NotSaid,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct NotedBranch {
+    pub repository: String,
+    pub name: String,
+    #[serde(rename = "pullRequest", skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Given {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<NotedBranch>,
+    #[serde(rename = "organisation", skip_serializing_if = "Place::is_not_said")]
+    pub place: Place,
+}
+
+#[derive(Debug)]
+pub struct Command {
+    pub act: Act,
+    pub name: NameOfAWork,
+    pub session: Identifier,
+    pub given: Given,
+}
+
+#[derive(Serialize)]
+struct Body {
+    session: String,
+    #[serde(flatten)]
+    given: Given,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
+pub struct Branch {
+    pub repository: String,
+    pub name: String,
+    #[serde(rename = "pullRequest")]
+    pub pull_request: Option<u64>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
+pub struct Work {
+    pub name: NameInTheRecord,
+    #[serde(default, rename = "organisation")]
+    pub place: Place,
+    pub what: Option<String>,
+    pub progress: Option<String>,
+    pub waits: Option<String>,
+    pub next: Option<String>,
+    #[serde(default)]
+    pub branches: Vec<Branch>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
+pub struct Holder {
+    pub session: String,
+    pub computer: Option<String>,
+    pub state: Option<String>,
+    #[serde(rename = "workedAt")]
+    pub worked_at: Option<String>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
+pub struct WorkOfAnotherSession {
+    pub holder: Holder,
+    #[serde(flatten)]
+    pub work: Work,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
+pub struct Works {
+    pub yours: Vec<Work>,
+    pub others: Vec<WorkOfAnotherSession>,
+    pub free: Vec<Work>,
+    #[serde(rename = "notRead")]
+    pub not_read: Option<Vec<Place>>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Debug)]
+pub enum Refusal {
+    Exists(Option<Holder>),
+    HeldByAnotherSession(Option<Holder>),
+    HeldByNoSession,
+    Done,
+    Missing,
+    BranchOfAnotherWork(Option<String>),
+    HandedOver,
+    UnknownOrganisation,
+    AmbiguousOrganisation(Vec<Place>),
+    HeldInSeveralPlaces(Vec<Place>),
+    SessionOfAnotherComputer,
+    ForAnotherReason(String),
+}
+
+#[derive(Debug)]
+pub enum Answer {
+    Done(Work),
+    Refused(Refusal),
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct WorkAfterACommand {
+    state: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    session: Option<String>,
+    #[serde(flatten)]
+    work: Work,
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct AnswerWithAWork {
+    work: WorkAfterACommand,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(untagged)]
+enum Beside<T> {
+    OfItsForm(T),
+    OfAnotherForm(IgnoredAny),
+    #[default]
+    #[serde(skip)]
+    Missing,
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct AnswerWithARefusal {
+    refused: String,
+    #[serde(default)]
+    holder: Beside<Holder>,
+    #[serde(default)]
+    work: Beside<String>,
+    #[serde(default)]
+    organisations: Beside<Vec<Place>>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+impl<T> Beside<T> {
+    fn read(self) -> Option<T> {
+        match self {
+            Self::OfItsForm(value) => Some(value),
+            Self::OfAnotherForm(_) | Self::Missing => None,
+        }
+    }
+}
+
+impl Place {
+    const fn is_not_said(&self) -> bool {
+        matches!(self, Self::NotSaid)
+    }
+
+    fn is_answered_with(&self, answered: &Self) -> bool {
+        match self {
+            Self::NotSaid => true,
+            Self::WithoutAnOrganisation => !matches!(answered, Self::Of(_)),
+            Self::Of(_) => self == answered,
+        }
+    }
+}
+
+impl Act {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Open => "open",
+            Self::Claim => "claim",
+            Self::Note => "note",
+            Self::Release => "release",
+            Self::Complete => "complete",
+        }
+    }
+
+    const fn state_after_it(self) -> &'static str {
+        match self {
+            Self::Start | Self::Claim | Self::Note => "held",
+            Self::Open | Self::Release => "open",
+            Self::Complete => "done",
+        }
+    }
+
+    const fn leaves_the_session_on_the_work(self) -> bool {
+        match self {
+            Self::Start | Self::Claim | Self::Note | Self::Complete => true,
+            Self::Open | Self::Release => false,
+        }
+    }
+}
+
+fn is_a_word_of_a_refusal(word: &str) -> bool {
+    word.len() <= MOST_CHARACTERS_OF_A_REASON && is_written_as_a_name(word)
+}
+
+impl AnswerWithARefusal {
+    fn refusal(self) -> Option<Refusal> {
+        match self.refused.as_str() {
+            "exists" => Some(Refusal::Exists(self.holder.read())),
+            "held" | "not-holder" => Some(Refusal::HeldByAnotherSession(self.holder.read())),
+            "not-held" => Some(Refusal::HeldByNoSession),
+            "done" => Some(Refusal::Done),
+            "missing" => Some(Refusal::Missing),
+            "branch-taken" => Some(Refusal::BranchOfAnotherWork(self.work.read())),
+            "handed-over" => Some(Refusal::HandedOver),
+            "unknown-organisation" => Some(Refusal::UnknownOrganisation),
+            "ambiguous-organisation" => Some(Refusal::AmbiguousOrganisation(
+                self.organisations.read().unwrap_or_default(),
+            )),
+            "held-twice" => Some(Refusal::HeldInSeveralPlaces(
+                self.organisations.read().unwrap_or_default(),
+            )),
+            "session-of-another-computer" => Some(Refusal::SessionOfAnotherComputer),
+            word => {
+                is_a_word_of_a_refusal(word).then(|| Refusal::ForAnotherReason(word.to_owned()))
+            }
+        }
+    }
+}
+
+impl Command {
+    fn is_done_in(&self, answered: &WorkAfterACommand) -> bool {
+        let session = self
+            .act
+            .leaves_the_session_on_the_work()
+            .then(|| self.session.text());
+        answered.work.name.text() == self.name.text()
+            && answered.state == self.act.state_after_it()
+            && answered.session.as_deref() == session
+            && self.given.place.is_answered_with(&answered.work.place)
+    }
+
+    fn read(&self, answer: &WholeAnswer) -> Result<Answer, Failure> {
+        match answer.status {
+            StatusCode::OK => {
+                let answered: AnswerWithAWork = answer.read().map_err(Failure::Request)?;
+                if self.is_done_in(&answered.work) {
+                    Ok(Answer::Done(answered.work.work))
+                } else {
+                    Err(Failure::OfAnotherCommand)
+                }
+            }
+            StatusCode::CONFLICT => answer
+                .read::<AnswerWithARefusal>()
+                .map_err(Failure::Request)?
+                .refusal()
+                .map(Answer::Refused)
+                .ok_or(Failure::Request(requests::Failure::AnotherStatus(
+                    answer.status,
+                ))),
+            status => Err(Failure::Request(requests::Failure::AnotherStatus(status))),
+        }
+    }
+
+    pub fn send_to(&self, server: &mut Server) -> Result<Answer, Failure> {
+        let body = Body {
+            session: self.session.text().to_owned(),
+            given: self.given.clone(),
+        };
+        let body = serde_json::to_string(&body).map_err(Failure::NotPutIntoJson)?;
+        let path = format!("/works/{}/{}", self.name.text(), self.act.word());
+        let answer = server
+            .whole_answer_to(&path, &body)
+            .map_err(Failure::Request)?;
+        self.read(&answer)
+    }
+}
+
+pub fn works_told_to(
+    session: Option<&Identifier>,
+    server: &mut Server,
+) -> Result<Works, requests::Failure> {
+    let query = session.map_or_else(String::new, |session| {
+        format!("?session={}", session.text())
+    });
+    let answer = server.whole_answer_at(&format!("/works{query}"))?;
+    if answer.status == StatusCode::OK {
+        answer.read()
+    } else {
+        Err(requests::Failure::AnotherStatus(answer.status))
+    }
+}

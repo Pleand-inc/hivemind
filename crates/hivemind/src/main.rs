@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use hivemind::asking;
 use hivemind::command_line::{self, Command};
+use hivemind::command_on_the_record;
 use hivemind::companion;
 use hivemind::detached;
 use hivemind::event_of_a_hook::{self, Event};
@@ -36,6 +37,7 @@ enum Failure {
     OwnPathNotKnown(io::Error),
     Accompany(companion::Failure),
     CallNotCounted(kept_questions::Failure),
+    CommandOnTheRecord(command_on_the_record::Failure),
     CompanionNotStarted(detached::Failure),
     CompanionsNotCounted(own_folder::Failure),
     CompanionsNotEnded(own_folder::Failure),
@@ -67,6 +69,7 @@ impl fmt::Display for Failure {
             ),
             Self::Accompany(cause) => cause.fmt(formatter),
             Self::CallNotCounted(cause) => cause.fmt(formatter),
+            Self::CommandOnTheRecord(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
             Self::CompanionsNotCounted(cause) => cause.fmt(formatter),
             Self::Event(cause) => cause.fmt(formatter),
@@ -293,6 +296,17 @@ fn run(command: &Command) -> Result<(), Failure> {
         Command::WorkFail(work) => say_what_was_told(tell::that_a_work_failed(&own()?, work)),
         Command::WorkLink { work, address } => {
             say_what_was_told(tell::a_pull_request(&own()?, work, address))
+        }
+        Command::WorkList => {
+            let list = command_on_the_record::list(&own()?, |name| env::var_os(name))
+                .map_err(Failure::CommandOnTheRecord)?;
+            print(&list.groups).map_err(Failure::NotPrinted)?;
+            list.end.map_err(Failure::CommandOnTheRecord)
+        }
+        Command::WorkOnTheRecord(order) => {
+            let written = command_on_the_record::give(order, &own()?, |name| env::var_os(name))
+                .map_err(Failure::CommandOnTheRecord)?;
+            print(&written).map_err(Failure::NotPrinted)
         }
         Command::WorkShow(word) => {
             let text = show::what_a_work_asks(&own()?, word).map_err(Failure::Show)?;

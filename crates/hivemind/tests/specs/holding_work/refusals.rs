@@ -1,0 +1,233 @@
+#![cfg(test)]
+
+use hivemind::process::Process;
+
+use crate::session_on_the_record::{
+    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, RELEASE, START, SessionOnTheRecord,
+    assert_holds_each, line_of_a_refusal, refused_with,
+};
+use crate::work::W;
+
+const HOLDER: &str = r#","holder":{"session":"0a1b2c3d","computer":"ada-laptop","state":"silent","workedAt":"2026-12-29T10:15:00Z"}"#;
+const TOLD_HOLDER: &str = "0a1b2c3d on ada-laptop, silent, last worked 2026-12-29T10:15:00Z";
+const IS_THERE: &str = "A work of this name is there";
+const HELD_BY_ANOTHER: &str = "Another session holds the work";
+const NOT_HELD_BY_THIS_ONE: &str = "This session does not hold it";
+const HAS_THE_BRANCH: &str = "Another work has the branch";
+const EACH_PLACE: [&str; 2] = ["`--organisation`", "`--without-organisation`"];
+
+fn line_of(words: &[String], word: &str, beside: &str) -> String {
+    let session = SessionOnTheRecord::with(vec![refused_with(word, beside)]);
+    line_of_a_refusal(&session.runs(words))
+}
+
+fn line_after(act: Act, word: &str, beside: &str) -> String {
+    line_of(&act.words(), word, beside)
+}
+
+#[test]
+fn each_refusal() {
+    for (act, word, beside, parts) in [
+        (
+            START,
+            "exists",
+            HOLDER,
+            &[IS_THERE, "`hivemind work claim`", TOLD_HOLDER][..],
+        ),
+        (
+            CLAIM,
+            "held",
+            HOLDER,
+            &[HELD_BY_ANOTHER, NOT_HELD_BY_THIS_ONE, TOLD_HOLDER],
+        ),
+        (CLAIM, "done", "", &["The work is done"]),
+        (
+            CLAIM,
+            "missing",
+            "",
+            &[
+                "No work of this name was found",
+                "`hivemind work start`",
+                "`hivemind work list`",
+                EACH_PLACE[0],
+                EACH_PLACE[1],
+            ],
+        ),
+        (
+            NOTE,
+            "not-holder",
+            HOLDER,
+            &[HELD_BY_ANOTHER, NOT_HELD_BY_THIS_ONE, TOLD_HOLDER],
+        ),
+        (
+            NOTE,
+            "not-held",
+            "",
+            &["No session holds the work", "`hivemind work claim`"],
+        ),
+        (
+            NOTE,
+            "branch-taken",
+            r#","work":"paint-the-door""#,
+            &[HAS_THE_BRANCH, "paint-the-door"],
+        ),
+        (
+            RELEASE,
+            "no-place-for-works",
+            "",
+            &["The server refused it", "no-place-for-works"],
+        ),
+    ] {
+        assert_holds_each(&line_after(act, word, beside), parts);
+    }
+}
+
+#[test]
+fn a_refusal_without_its_holder() {
+    for (act, word, whole) in [
+        (
+            START,
+            "exists",
+            "A work of this name is there. `hivemind work claim` takes one that nobody holds.",
+        ),
+        (
+            CLAIM,
+            "held",
+            "Another session holds the work. This session does not hold it.",
+        ),
+        (NOTE, "branch-taken", "Another work has the branch."),
+    ] {
+        let line = line_after(act, word, "");
+
+        assert!(line.ends_with(whole), "{line}");
+    }
+}
+
+#[test]
+fn a_work_that_was_handed_over() {
+    const SESSION: &str = "7c5dcf5d-1c0e-4b7e-8b1a-6f0d2a9c4e55";
+    let session = SessionOnTheRecord::with(vec![refused_with("handed-over", "")]);
+    session.computer.holds_a_session_of(
+        W,
+        Process {
+            number: 1,
+            began: 1,
+            boot: None,
+        },
+    );
+
+    let line = line_of_a_refusal(&session.runs_in(SESSION, COMPLETE.words()));
+
+    assert_holds_each(
+        &line,
+        &[
+            "was handed over to this session",
+            &format!("`hivemind work complete {W}`"),
+            &format!("`hivemind work fail {W}`"),
+        ],
+    );
+}
+
+#[test]
+fn a_session_that_the_record_ties_to_another_computer() {
+    for act in EACH_THAT_WRITES {
+        let line = line_after(act, "session-of-another-computer", "");
+
+        assert_holds_each(&line, &["The record ties this session to another computer"]);
+    }
+}
+
+#[test]
+fn refusals_that_speak_of_an_organisation() {
+    const NO_SUCH: &str = "The server knows no such organisation of this person";
+    const OF_ACME: [&str; 2] = ["--organisation", "Acme"];
+    for (act, options, word, beside, parts) in [
+        (
+            START,
+            &OF_ACME[..],
+            "unknown-organisation",
+            "",
+            &[NO_SUCH, "Acme"][..],
+        ),
+        (
+            START,
+            &OF_ACME,
+            "ambiguous-organisation",
+            r#","organisations":["org-1","org-2"]"#,
+            &[
+                "More than one organisation of this person has this name",
+                "`--organisation` takes the identifier",
+                "org-1",
+                "org-2",
+            ],
+        ),
+        (
+            CLAIM,
+            &[],
+            "unknown-organisation",
+            "",
+            &[NO_SUCH, "when none is named", EACH_PLACE[0], EACH_PLACE[1]],
+        ),
+        (
+            CLAIM,
+            &[],
+            "missing",
+            "",
+            &[EACH_PLACE[0], EACH_PLACE[1], "`hivemind work list`"],
+        ),
+        (
+            COMPLETE,
+            &[],
+            "held-twice",
+            r#","organisations":["Acme",null]"#,
+            &[
+                "holds a work of this name in more than one place",
+                "--organisation Acme",
+                "--without-organisation",
+            ],
+        ),
+    ] {
+        let line = line_of(&act.words_with(options), word, beside);
+
+        assert_holds_each(&line, parts);
+    }
+}
+
+#[test]
+fn an_organisation_whose_name_is_no_word_of_a_shell() {
+    let line = line_after(
+        COMPLETE,
+        "held-twice",
+        r#","organisations":["Lifts & Sons","Ada's; $(date)"]"#,
+    );
+
+    assert_holds_each(
+        &line,
+        &[
+            "--organisation 'Lifts & Sons'",
+            r"--organisation 'Ada'\''s; $(date)'",
+        ],
+    );
+}
+
+#[test]
+fn refusals_that_name_no_organisation() {
+    assert_holds_each(
+        &line_of(
+            &START.words_with(&["--organisation", "Acme"]),
+            "ambiguous-organisation",
+            "",
+        ),
+        &[
+            "More than one organisation of this person has this name",
+            "`--organisation` takes the identifier of one.",
+        ],
+    );
+    assert_holds_each(
+        &line_after(RELEASE, "held-twice", ""),
+        &[
+            "holds a work of this name in more than one place",
+            "`--organisation` or `--without-organisation` has to name one.",
+        ],
+    );
+}

@@ -21,8 +21,17 @@ What is built is these commands. No server comes with them.
 | `hivemind work link <identifier> <address>` | The session | Tells the server that the session opened the pull request at this address |
 | `hivemind work complete <identifier>` | The session | Tells the server that the session did what the work asks |
 | `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
+| `hivemind work start <name> --what <text>` | A session | Begins a work that the session holds, for others to see |
+| `hivemind work open <name> --what <text>` | A session | Writes a work down that another session is to do |
+| `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds |
+| `hivemind work note <name>` | A session | Writes how a work stands that the session holds: `--progress`, `--waits`, `--next`, and `--branch <repository>:<branch>` with or without `--pr <number>` |
+| `hivemind work release <name>` | A session | Gives a work back that the session holds, with `--next` or without |
+| `hivemind work complete <name>` | A session | Ends a work that the session holds as done |
+| `hivemind work list` | A session or the person | Prints the works that are not done, and who holds them |
 
-The text that starts a session names the commands of the session to it. What the last three tell is a step of the work. A step that the server did not take waits on the computer. The watcher of the session tells it within about a minute. Without a watcher the next of these three commands for the same work tells it, or the next `hivemind work take` or round of a companion while the taking is on.
+The first text of a session that was started for a work names `show`, `link`, `complete` and `fail` to it. The commands that take a name are those of [the record of works](#the-record-of-works).
+
+What `link`, `complete` and `fail` tell of an identifier is a step of the work. A step that the server did not take waits on the computer. The watcher of the session tells it within about a minute. Without a watcher the next of these three commands for the same work tells it, or the next `hivemind work take` or round of a companion while the taking is on.
 
 It is written in Rust. The taking of a work, the telling of its steps, the watching of its session, the companions of open sessions and the questions of a session each have a model in Quint. Nine functions are proven with `cargo-anneal`: they decide whether time is left for a start, whether a process is that of the session, what a watcher does next while that process is there and when it is not, whether a round is due, how long the pause is after failures and with what the server said, whether there is room for another session, and whether an answer of the web allows a call, denies it or decides nothing.
 
@@ -118,6 +127,28 @@ The session of a work waits when Claude Code asks for a permission. The question
 `hivemind` hands the hooks for this to Claude Code when it starts the session, with the option `--settings`, and changes no file of its settings. It does so only when the program in `agent` is called `claude` and `agent` holds no `--settings` of your own, because Claude Code takes one. Otherwise the session starts without them, the server hears of none of its questions, and `hivemind hook show` says `not told`.
 
 What is kept of a question in `~/.hivemind/questions` holds nothing of its text, and the watcher removes it when the session ended.
+
+## The record of works
+
+A session of Claude Code writes down at the server what it works on, so that no second session begins the same and another one can go on with what is left. This holds for a session that you opened and for one that was started for a work. It needs the address of the server and the key, and neither the taking nor the hook.
+
+```sh
+hivemind work start move-the-button --what "Move the button to the left"
+hivemind work note move-the-button --progress "The button moved" --next "Look at the phone" --branch engine:feat/move --pr 12
+hivemind work list
+hivemind work complete move-the-button
+```
+
+Nothing tells a session these commands by itself. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
+
+- A name is made of lower-case letters from `a` to `z`, digits and hyphens. The identifier of a work that was handed over is no name.
+- The server decides who holds a work. A command that ends with 0 prints the work as the record then has it. One that ends with 1 says that it wrote nothing and why, or that nobody knows whether it wrote. In the second case the session gives the same command again.
+- `hivemind` keeps nothing of these commands on the computer and sends none of them later.
+- A note replaces the values that it names and leaves the others. An empty text empties a value, and a branch is added to those that the work has.
+- The commands that write run in a session of Claude Code alone, because the session is the holder. `list` runs at each terminal, and then shows no work as held by this session.
+- When the server keeps the works of several organisations apart, a work goes to the default that the server has for the computer. `--organisation <organisation>` names another place and `--without-organisation` the one of no organisation. `list` shows every place and names each that the server could not read.
+
+Whoever the server shows a work can read each text that a session wrote into it, and an organisation can have many members. `hivemind` sends the texts as they are and looks for no password and no path in them. Beside them the server gets the id of the session, or the identifier of its work, and with the key it knows the computer. The spec `requests-to-the-server` has a server give other sessions the first eight characters of that id alone.
 
 ## Checks
 

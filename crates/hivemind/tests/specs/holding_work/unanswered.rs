@@ -1,0 +1,96 @@
+#![cfg(test)]
+
+use std::thread;
+use std::time::Duration;
+
+use crate::server::Reply;
+use crate::session_on_the_record::{
+    Act, CLAIM, EACH_THAT_WRITES, NAME, OPEN, RELEASE, SessionOnTheRecord, assert_done,
+    assert_holds_each, line_of_a_failure, line_of_a_refusal, refused_with,
+};
+
+const NOT_TO_COUNT_ON: [&str; 5] = [
+    NAME,
+    "It is not known whether the record was written",
+    "this session is not to count on it",
+    "can be run again with the same words",
+    "`hivemind work list` shows who holds the work",
+];
+
+fn assert_nothing_is_known_after(session: &SessionOnTheRecord, happened: &str) {
+    let ran = session.runs(CLAIM.words());
+
+    let line = line_of_a_failure(&ran);
+    assert_holds_each(&line, &NOT_TO_COUNT_ON);
+    assert_holds_each(&line, &["`hivemind work claim move-the-button`", happened]);
+    assert!(ran.lasted < Duration::from_secs(12), "{:?}", ran.lasted);
+}
+
+#[test]
+fn each_kind_of_failure() {
+    let of_another_session = CLAIM.done_for(NAME, "0a1b2c3d-ce5c-4a33-83f4-94fa9bf3be6f");
+    assert_nothing_is_known_after(&SessionOnTheRecord::that_reaches_no_server(), "no answer");
+    thread::scope(|scope| {
+        for (reply, happened) in [
+            (Reply::closed(), "no answer"),
+            (Reply::silence(), "within 10 seconds"),
+            (Reply::of(401, ""), "401"),
+            (Reply::of(404, ""), "404"),
+            (Reply::of(500, ""), "500"),
+            (Reply::of(200, "no JSON"), "is no JSON"),
+            (of_another_session, "its session"),
+        ] {
+            scope.spawn(move || {
+                assert_nothing_is_known_after(&SessionOnTheRecord::with(vec![reply]), happened);
+            });
+        }
+    });
+}
+
+#[test]
+fn each_command_without_an_answer() {
+    for act in EACH_THAT_WRITES {
+        let session = SessionOnTheRecord::with(vec![Reply::closed()]);
+
+        let line = line_of_a_failure(&session.runs(act.words()));
+
+        assert_holds_each(&line, &NOT_TO_COUNT_ON);
+        assert_holds_each(
+            &line,
+            &[
+                "no answer",
+                &format!(
+                    "hivemind keeps nothing of `hivemind work {} move-the-button` for later",
+                    act.word
+                ),
+            ],
+        );
+    }
+}
+
+#[test]
+fn the_command_is_run_again() {
+    let session = SessionOnTheRecord::with(vec![Reply::closed(), CLAIM.done()]);
+
+    line_of_a_failure(&session.runs(CLAIM.words()));
+    let again = session.runs(CLAIM.words());
+
+    assert_done(&again);
+    assert!(again.output.starts_with("Held by this session:\n"));
+}
+
+#[test]
+fn a_command_that_finds_what_it_wrote_before() {
+    let finds = |act: Act, word: &str, says: &str| {
+        let session = SessionOnTheRecord::with(vec![Reply::closed(), refused_with(word, "")]);
+
+        let first = line_of_a_failure(&session.runs(act.words()));
+        let second = line_of_a_refusal(&session.runs(act.words()));
+
+        assert_holds_each(&first, &NOT_TO_COUNT_ON);
+        assert_holds_each(&second, &[says]);
+    };
+
+    finds(OPEN, "exists", "A work of this name is there");
+    finds(RELEASE, "not-held", "No session holds the work");
+}
