@@ -24,6 +24,7 @@ fn assert_ended_well_within_5_seconds(ran: &Ran) {
 #[test]
 fn a_person_takes_a_work_in_a_pause() {
     let session = Session::that_waits_for_a_work();
+    session.computer.allows_at_work(2);
     let _open = Accompanied::quickly_on(&session.computer);
     let first = session.next_question();
     session.computer.waits_for_the_end_of_the_round();
@@ -79,6 +80,7 @@ fn a_run_is_at_work_when_the_pause_is_over() {
         vec![Reply::without_a_work(), Reply::with_w()],
         TestAgent::that_starts_a_session_after("sleep 9"),
     );
+    session.computer.allows_at_work(2);
     let _open = Accompanied::quickly_on(&session.computer);
     session.next_question();
     session.computer.waits_for_the_end_of_the_round();

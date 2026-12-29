@@ -102,6 +102,14 @@ pub fn heartbeats_in(arrivals: &[Arrival]) -> Vec<Arrival> {
         .collect()
 }
 
+pub fn said_beside_heartbeats_in(arrivals: &[Arrival]) -> Vec<&str> {
+    arrivals
+        .iter()
+        .filter(|arrival| !arrival.is_a_heartbeat())
+        .map(|arrival| arrival.said.as_str())
+        .collect()
+}
+
 pub fn assert_that_from_one_heartbeat_to_the_next_go(
     limits: &Range<Duration>,
     arrivals: &[Arrival],

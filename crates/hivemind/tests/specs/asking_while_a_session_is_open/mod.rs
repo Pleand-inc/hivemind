@@ -2,6 +2,7 @@
 
 mod as_a_run;
 mod beside_the_companions;
+mod enough_at_work;
 mod failed_rounds;
 mod faults;
 mod kept_pause;

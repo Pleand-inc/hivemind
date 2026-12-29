@@ -27,7 +27,7 @@ const NUMBER: &str = "NUMBER_OF_THE_SESSION";
 const BEGAN: &str = "BEGINNING_OF_THE_SESSION";
 pub const PROGRAM_OF_THE_COMPANION: &str = "PROGRAM_OF_THE_COMPANION";
 const LONGEST_TIME_TO_THE_LOOK_AFTER_A_PAUSE: u64 = 13;
-const ROOM_OF_A_BUSY_COMPUTER: Duration = Duration::from_secs(2);
+pub const ROOM_OF_A_BUSY_COMPUTER: Duration = Duration::from_secs(2);
 
 pub struct OpenSession {
     child: Child,

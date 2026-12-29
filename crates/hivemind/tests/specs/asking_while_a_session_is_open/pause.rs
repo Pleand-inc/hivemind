@@ -34,6 +34,7 @@ fn a_round_that_lasts() {
         vec![Reply::with_w()],
         TestAgent::that_starts_a_session_after("sleep 8"),
     );
+    session.computer.allows_at_work(2);
 
     let _open = Accompanied::quickly_on(&session.computer);
 

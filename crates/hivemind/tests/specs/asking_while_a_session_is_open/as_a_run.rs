@@ -66,6 +66,7 @@ fn the_taking_is_off() {
 #[test]
 fn the_server_gives_a_work_twice() {
     let session = Session::that_waits_for_a_work();
+    session.computer.allows_at_work(2);
     session.server.gets(Reply::with_w());
     session.server.gets(Reply::with_w());
 
@@ -264,6 +265,7 @@ fn what_the_agent_gets() {
 fn a_run_is_at_work_when_a_session_is_opened() {
     let agent = TestAgent::that_starts_a_session_after("echo yes | tell started\nsleep 3");
     let session = session_that_is_given_w(Reply::with_w(), agent);
+    session.computer.allows_at_work(2);
     let run = session.starts_to_take_work();
     session.agent.told("started");
 

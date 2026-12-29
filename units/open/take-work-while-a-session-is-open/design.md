@@ -173,7 +173,7 @@ The new key `concurrent` is a whole number from 1 to 100, and 1 without the key.
 
 Reason for the 1: every session starts in the same folder and with the same account, on a computer at which a person works. This number is a judgment.
 
-Reason for counting records: the watcher of each session writes its end into the record, also when the session said nothing. A round starts the watchers that are missing before it counts. So no session is counted by a time that somebody guessed.
+Reason for counting records: the watcher of each session writes its end into the record, also when the session said nothing. A round starts the watchers that are missing also when it asks for no work, so a session that ended without a watcher stops counting too. No session is counted by a time that somebody guessed.
 
 A start that ended with `outcome-unknown` does not count. Reason: no process is known, so nothing on the computer would ever say that it ended. Cost: when such a start did leave a session behind, one more than `concurrent` can be at work. The pause after failures holds that back.
 
@@ -208,8 +208,8 @@ A session that was started for a work goes on in all three cases.
 | The companion, new | The looks at the process and at its lock |
 | The round, new | Whether a round is due, one run of the taking, and what came of it |
 | The last round, new | The file on it, and the next pause |
-| The sessions at work, new | Which records count |
-| The taking | Two callers: the run of a person, and the round, which passes how many sessions may be at work. It gives back what happened in place of printing it |
+| The records | Which works have a session at work. The start of the missing watchers and the count go by the same answer |
+| The taking | Two callers: the run of a person, which always asks for a work, and the round, which asks for none while enough sessions are at work. It gives back what happened in place of printing it |
 | The start of a watcher | Its first part, the detached start and the lock, is given to the companion as well |
 | The requests | `Retry-After` of each answer |
 | The process of a session | The arguments of a process, of which one is looked for |
@@ -218,7 +218,7 @@ A session that was started for a work goes on in all three cases.
 
 | What happened | The pause |
 | --- | --- |
-| No work, a session was started, a work that was started before, no request was sent | 30 seconds, or `Retry-After` |
+| No work, a session was started, a work that was started before, enough sessions were at work, no request was sent | 30 seconds, or `Retry-After` |
 | No usable answer to `POST /holds`, a step that still waits | The one after failures, or `Retry-After` |
 | No session was started for a work, or its record was not written | The longer of the two |
 

@@ -249,8 +249,10 @@ fn a_watcher_cannot_be_started_for_a_time() {
     let watchers = session.computer.folder_of_the_watchers();
     fs::write(&watchers, "").unwrap();
     let mut open = Accompanied::quickly_on(&session.computer);
-    session.next_question();
-    session.next_question();
+    session.computer.waits_for_the_end_of_the_round();
+    session.computer.waits_for_a_further_round();
+    let met = session.computer.text_of_the_last_round();
+    assert!(met.contains("Nothing watches the session"), "{met}");
     assert!(open.has_its_companion());
 
     fs::remove_file(watchers).unwrap();

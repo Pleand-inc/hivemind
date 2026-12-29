@@ -46,16 +46,13 @@ fn a_work_is_handed_over_while_a_session_is_open() {
     let gone = first[0].at - began;
     assert!(gone < Duration::from_secs(3), "{gone:?}");
     assert_eq!(said_in(&third), [ASKED_FOR_A_WORK, &step]);
-    let fourth = session
-        .server
-        .arrivals_until(ASKED_FOR_A_WORK, LONGEST_WAIT);
-    assert_eq!(said_in(&fourth), [ASKED_FOR_A_WORK]);
     assert_eq!(session.agent.works_started(), [W]);
 }
 
 #[test]
 fn two_works_wait() {
     let session = Session::that_waits_for_a_work();
+    session.computer.allows_at_work(2);
     session.server.gets(Reply::with_w());
     session.server.gets(Reply::with_another_work());
 

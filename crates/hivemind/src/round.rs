@@ -46,7 +46,9 @@ const fn outcome_of_a_step(step: &UntakenStep) -> Outcome {
 const fn outcome_of_a_notice(notice: &Notice) -> Outcome {
     match notice {
         Notice::Untaken(step) => outcome_of_a_step(step),
-        Notice::NoWork | Notice::Unread(_) | Notice::Unwatched(_) => Outcome::DidNotFail,
+        Notice::NoWork | Notice::EnoughAtWork(_) | Notice::Unread(_) | Notice::Unwatched(_) => {
+            Outcome::DidNotFail
+        }
     }
 }
 
@@ -86,7 +88,7 @@ fn met_by(run: &Run) -> Met {
 }
 
 fn ended_after(began: LastRound, taking: Taking, now: &impl Fn() -> Moment) -> LastRound {
-    let met = met_by(&taking.run());
+    let met = met_by(&taking.run_unless_enough_sessions_are_at_work());
     began.that_ended_at(now().by_the_day, met)
 }
 

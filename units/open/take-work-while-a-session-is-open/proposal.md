@@ -59,7 +59,7 @@ A computer without an open session asks for nothing. Nothing is installed that t
 ## Impact
 
 - `crates/hivemind-rules`: four functions with their proofs.
-- `crates/hivemind`: the command line, the settings, the run, the requests, and new modules for the hook, the settings of Claude Code, the companion, the pause and the sessions at work.
+- `crates/hivemind`: the command line, the settings, the run, the records, the requests, and new modules for the hook, the settings of Claude Code, the companion and the pause.
 - `models/`: a fourth model, of the companions.
 - `.github/workflows/checks.yml` and `proofs.yml`: the fourth model and the new functions.
 - `README.md`: the commands, the setting up of a computer, the key `concurrent`, and how to stop.

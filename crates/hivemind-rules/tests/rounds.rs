@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use hivemind_rules::{is_time_for_a_round, pause_after_failures, pause_with_the_server};
+use hivemind_rules::{has_room, is_time_for_a_round, pause_after_failures, pause_with_the_server};
 
 #[test]
 fn a_round_is_due_when_the_pause_after_the_last_one_is_over() {
@@ -58,4 +58,17 @@ fn the_server_only_lengthens_the_pause_after_a_start_that_failed() {
     assert_eq!(pause_with_the_server(60, 1, true), 60);
     assert_eq!(pause_with_the_server(60, 60, true), 60);
     assert_eq!(pause_with_the_server(60, 600, true), 600);
+}
+
+#[test]
+fn there_is_room_while_fewer_sessions_are_at_work_than_the_person_allows() {
+    for (at_work, concurrent, room) in [
+        (0, 1, true),
+        (1, 1, false),
+        (2, 1, false),
+        (1, 2, true),
+        (u64::MAX, 100, false),
+    ] {
+        assert_eq!(has_room(at_work, concurrent), room, "{at_work}");
+    }
 }

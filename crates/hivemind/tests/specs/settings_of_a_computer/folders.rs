@@ -5,9 +5,12 @@ use std::path::Path;
 use std::thread;
 
 use crate::agent::TestAgent;
+use crate::companions::OpenSession;
 use crate::computer::{Computer, PROGRAM, give, mode_of, output_with};
-use crate::runs::{computer_of, ran_on, ran_with, run_through_a_shell, settings_with};
-use crate::server::TestServer;
+use crate::processes::LONGEST_WAIT;
+use crate::runs::{computer_of, ran_on, ran_with, run_through_a_shell, settings_with, shell_on};
+use crate::server::{Reply, TestServer, told_a_session_of};
+use crate::session::Session;
 use crate::work::W;
 
 fn names_in(folder: &Path) -> Vec<String> {
@@ -78,6 +81,61 @@ fn a_computer_without_the_folder() {
             assert_eq!(mode_of(&file), 0o600, "{umask}: {}", file.display());
         }
     }
+}
+
+#[test]
+fn what_an_open_session_leaves() {
+    let session = Session::that_waits_for_a_work();
+    let computer = &session.computer;
+    session.server.gets(Reply::with_w());
+    let open = OpenSession::new();
+    let mut companion = shell_on(
+        computer,
+        &format!(
+            "umask 000; exec '{PROGRAM}' session accompany {}",
+            open.number()
+        ),
+    );
+    let lock = computer.lock_of_the_companion_of(&open.process);
+
+    let _open = open.accompanied_by(&mut companion);
+
+    session
+        .server
+        .arrivals_until(&told_a_session_of(W), LONGEST_WAIT);
+    computer.waits_for_the_end_of_the_round();
+    for folder in [
+        computer.folder(),
+        computer.folder().join("works"),
+        computer.folder_of_the_companions(),
+        computer.folder_of_the_watchers(),
+    ] {
+        assert_eq!(mode_of(&folder), 0o700, "{}", folder.display());
+    }
+    for file in [
+        computer.key_file(),
+        computer.folder().join("lock"),
+        computer.folder().join("telling.lock"),
+        computer.file_of_the_last_round(),
+        computer.record_file(W),
+        computer.lock_of_the_watcher_of(W),
+        lock,
+    ] {
+        assert_eq!(mode_of(&file), 0o600, "{}", file.display());
+    }
+    assert_eq!(
+        names_in(&computer.folder()),
+        [
+            "companions",
+            "key",
+            "lock",
+            "round.json",
+            "sessions",
+            "settings.json",
+            "telling.lock",
+            "works"
+        ]
+    );
 }
 
 #[test]

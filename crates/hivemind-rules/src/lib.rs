@@ -84,3 +84,8 @@ pub fn pause_with_the_server(own: u64, said: u64, start_failed: bool) -> u64 {
     }
     pause
 }
+
+#[must_use]
+pub fn has_room(at_work: u64, concurrent: u64) -> bool {
+    at_work < concurrent
+}

@@ -1,11 +1,11 @@
 #![cfg(test)]
 
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{self, Command, Output, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hivemind::key;
@@ -92,6 +92,13 @@ impl Computer {
         let settings = fs::read_to_string(self.settings_file()).unwrap();
         assert!(settings.contains(from));
         fs::write(self.settings_file(), settings.replace(from, to)).unwrap();
+    }
+
+    pub fn allows_at_work(&self, sessions: u64) {
+        self.replace_in_the_settings(
+            r#""take":true"#,
+            &format!(r#""take":true,"concurrent":{sessions}"#),
+        );
     }
 
     pub fn took(&self, work: &str, asks: &str) {
@@ -245,12 +252,20 @@ impl Computer {
         });
     }
 
-    pub fn waits_for_the_end_of_the_round(&self) {
+    fn waits_for_the_end_of_a_round_other_than(&self, before: &str) {
         wait_until("the end of the round", || {
             let met = self.text_of_the_last_round();
-            !met.is_empty() && !met.contains("did not end yet")
+            met != before && !met.contains("did not end yet")
         });
         self.waits_until_no_run_is_at_work();
+    }
+
+    pub fn waits_for_the_end_of_the_round(&self) {
+        self.waits_for_the_end_of_a_round_other_than("");
+    }
+
+    pub fn waits_for_a_further_round(&self) {
+        self.waits_for_the_end_of_a_round_other_than(&self.text_of_the_last_round());
     }
 
     pub fn folder_of_the_companions(&self) -> PathBuf {
@@ -268,6 +283,13 @@ impl Computer {
 
     pub fn lock_of_the_watcher_of(&self, work: &str) -> PathBuf {
         self.folder_of_the_watchers().join(format!("{work}.lock"))
+    }
+
+    pub fn holds_the_lock_of_the_watcher_of(&self, work: &str) -> File {
+        let name = self.lock_of_the_watcher_of(work);
+        let name = name.file_name().unwrap().to_str().unwrap();
+        let watchers = self.own().folder("sessions");
+        watchers.lock_unless_held(name).unwrap().unwrap()
     }
 
     pub fn watchers_of(&self, work: &str) -> Vec<String> {
@@ -290,7 +312,9 @@ impl Drop for Computer {
         ] {
             if let Ok(locks) = fs::read_dir(folder) {
                 for lock in locks.flatten() {
-                    end_what_is_left_of(&processes_with_the_file(&lock.path()));
+                    let mut left = processes_with_the_file(&lock.path());
+                    left.retain(|process| *process != process::id().to_string());
+                    end_what_is_left_of(&left);
                 }
             }
         }

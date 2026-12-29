@@ -104,6 +104,15 @@ impl AllRecords {
             .filter_map(|record| record.session.as_ref())
             .any(|session| session.process == *process)
     }
+
+    #[must_use]
+    pub fn works_whose_sessions_are_at_work(&self) -> Vec<Identifier> {
+        self.read
+            .iter()
+            .filter(|record| record.has_a_session_at_work())
+            .map(|record| record.id.clone())
+            .collect()
+    }
 }
 
 fn file_name(id: &Identifier) -> String {
@@ -135,7 +144,7 @@ impl Record {
     }
 
     #[must_use]
-    pub fn has_a_session_to_watch(&self) -> bool {
+    pub fn has_a_session_at_work(&self) -> bool {
         self.session.is_some() && !self.steps.hold_an_end_of_the_session()
     }
 

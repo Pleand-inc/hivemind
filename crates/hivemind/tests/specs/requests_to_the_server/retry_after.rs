@@ -81,6 +81,7 @@ fn a_round_that_goes_on_after_the_answer() {
         Reply::with_retry_after("3", 200, ANSWER_WITH_W),
         Reply::silence(),
     ]);
+    session.computer.allows_at_work(2);
     let step = told_a_session_of(W);
 
     let _open = Accompanied::quickly_on(&session.computer);
@@ -155,6 +156,7 @@ fn an_answer_to_a_run_or_a_command() {
             Reply::without_a_work(),
             Reply::with_retry_after("600", status, answer),
         ]);
+        session.computer.allows_at_work(3);
         session.computer.told_the_start_of(W, State::Started);
         let _open = Accompanied::quickly_on(&session.computer);
         let first = session.next_question();
@@ -178,6 +180,7 @@ fn an_answer_to_the_watcher() {
         Reply::without_a_work(),
         Reply::with_retry_after("600", 204, ""),
     ]);
+    session.computer.allows_at_work(3);
     let process = session.agent.leaves_a_session();
     session.computer.holds_a_session_of(W, process);
     let _watcher = session.is_watched();
