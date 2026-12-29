@@ -7,6 +7,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::hooks_of_a_session::{HooksOfASession, NoHooks};
 use crate::identifier::Identifier;
 use crate::list_of_sessions::{self, Session, listed_by, the_one_named_in};
 use crate::program::{OutputWithoutAName, end_before};
@@ -29,6 +30,7 @@ pub struct Answer {
 
 #[derive(Debug)]
 pub enum Failure {
+    HooksNotPutIntoJson(serde_json::Error),
     NoPlaceForTheOutput(io::Error),
     NotStarted {
         program: String,
@@ -53,7 +55,9 @@ impl Failure {
     #[must_use]
     pub const fn reason(&self) -> Reason {
         match self {
-            Self::NoPlaceForTheOutput(_) | Self::NotStarted { .. } => Reason::AgentNotStarted,
+            Self::HooksNotPutIntoJson(_)
+            | Self::NoPlaceForTheOutput(_)
+            | Self::NotStarted { .. } => Reason::AgentNotStarted,
             Self::Failed { .. } => Reason::AgentFailed,
             Self::EndNotKnown(_)
             | Self::DidNotEnd
@@ -66,6 +70,10 @@ impl Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::HooksNotPutIntoJson(cause) => write!(
+                formatter,
+                "The agent was not started, because its hooks could not be put into JSON: {cause}"
+            ),
             Self::NotStarted {
                 program,
                 folder,
@@ -167,10 +175,26 @@ fn show_to_whoever_reads_the_standard_error(printed: &[u8]) {
 }
 
 impl Agent {
+    fn arguments_of_the_hooks(&self, id: &Identifier) -> Result<Vec<String>, Failure> {
+        match HooksOfASession::that_can_be_given_to(&self.program, &self.hivemind) {
+            Ok(hooks) => hooks
+                .arguments_for(id)
+                .map(Vec::from)
+                .map_err(Failure::HooksNotPutIntoJson),
+            Err(
+                NoHooks::AnotherProgram(_)
+                | NoHooks::SettingsOfThePerson
+                | NoHooks::PathIsNoText(_),
+            ) => Ok(Vec::new()),
+        }
+    }
+
     pub fn start(&self, id: &Identifier) -> Result<Answer, Failure> {
+        let hooks = self.arguments_of_the_hooks(id)?;
         let output = OutputWithoutAName::new().map_err(Failure::NoPlaceForTheOutput)?;
         let deadline = Instant::now() + LONGEST_START;
         let mut started = Command::new(&self.program.name)
+            .args(hooks)
             .args(&self.program.arguments)
             .arg(text_of_the_start(&self.hivemind, id))
             .current_dir(&self.folder)

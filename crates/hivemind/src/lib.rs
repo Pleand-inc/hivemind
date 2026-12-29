@@ -9,6 +9,7 @@ pub mod entry_of_a_hook;
 pub mod hold;
 pub mod hook;
 pub mod hook_in_the_settings;
+pub mod hooks_of_a_session;
 pub mod identifier;
 pub mod json;
 pub mod key;

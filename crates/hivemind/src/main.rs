@@ -221,6 +221,12 @@ fn say_what_was_told(end: Result<Option<tell::Notice>, tell::Failure>) -> Result
     Ok(())
 }
 
+fn read_the_event_and_decide_nothing() {
+    match io::copy(&mut io::stdin().lock(), &mut io::sink()) {
+        Ok(_) | Err(_) => {}
+    }
+}
+
 fn run(command: &Command) -> Result<(), Failure> {
     let own = || home().map(|home| OwnFolder::of(&home));
     match command {
@@ -230,6 +236,10 @@ fn run(command: &Command) -> Result<(), Failure> {
             .map_err(|cause| Failure::SessionTakesNoWork(Box::new(cause))),
         Command::HookShow => show_the_hook(&own()?),
         Command::KeySet => key::set(&own()?, io::stdin().lock()).map_err(Failure::Key),
+        Command::QuestionAsk(_) | Command::QuestionSettle(_) => {
+            read_the_event_and_decide_nothing();
+            Ok(())
+        }
         Command::SessionAccompany(number) => accompany_the_process_with(*number, own()?),
         Command::SessionList => list_the_living_sessions(&own()?),
         Command::SessionWatch(work) => {

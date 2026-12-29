@@ -20,7 +20,7 @@ env:
   TESTS_2: |-
     --package hivemind --test specs -- asking_while_a_session_is_open:: hook_of_claude_code:: companions::
   TESTS_3: |-
-    --package hivemind --test specs -- watching_a_session:: quick_watcher::
+    --package hivemind --test specs -- questions_of_a_session:: watching_a_session:: quick_watcher::
 
 defaults:
   run:

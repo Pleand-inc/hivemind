@@ -6,6 +6,7 @@ mod companions;
 mod computer;
 mod hook_of_claude_code;
 mod processes;
+mod questions_of_a_session;
 mod quick_watcher;
 mod requests_to_the_server;
 mod runs;
