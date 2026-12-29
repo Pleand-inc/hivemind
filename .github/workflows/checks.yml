@@ -141,6 +141,7 @@ jobs:
       TELLING: models/telling.qnt
       WATCHING: models/watching.qnt
       ACCOMPANYING: models/accompanying.qnt
+      QUESTIONING: models/questioning.qnt
     steps:
       - *checkout
       - *pnpm
@@ -163,6 +164,7 @@ jobs:
           makes_its_runs "$TELLING" asBuilt sendsAnyStepThatWaits sendsBeforeTheStepIsKept takesNoTurns
           makes_its_runs "$WATCHING" asBuilt looksOnce readsBeforeItsTurn writesTheProcessAtAnyTime locksNoSession countsNoTries startsNoWatcherAgain
           makes_its_runs "$ACCOMPANYING" asBuilt asBuiltForTwo locksNoRun readsThePauseOnce looksOnlyBeforeItsTurn countsBeforeTheLock readsTheRecordsBeforeTheLock looksForNoProcess makesTheFileAnew
+          makes_its_runs "$QUESTIONING" asBuilt asBuiltWithACutInput allowsACutInput readsNoSettingsBeforeARequest readsNoSettingsAfterAnAnswer takesTheInputAsIdentifier locksNoHook tellsTheEndFromTheHook forgetsTheEndsThatWait looksForNoProcess tellsOneEndAlone endsEachEqualQuestionAtOnce countsTheOpenQuestionsAlone
       - name: Search each state of each model
         timeout-minutes: 10
         run: |
@@ -175,6 +177,8 @@ jobs:
           is_safe "$WATCHING" asBuilt
           is_safe "$ACCOMPANYING" asBuilt
           is_safe "$ACCOMPANYING" asBuiltForTwo
+          is_safe "$QUESTIONING" asBuilt
+          is_safe "$QUESTIONING" asBuiltWithACutInput
       - name: Find the broken promise of each changed model
         timeout-minutes: 10
         run: |
@@ -208,3 +212,15 @@ jobs:
           breaks "$ACCOMPANYING" readsTheRecordsBeforeTheLock asksForNoWorkOfItsOwn
           breaks "$ACCOMPANYING" looksForNoProcess outlivesNoSession
           breaks "$ACCOMPANYING" makesTheFileAnew asksNothingAfterTheRemoval
+          breaks "$QUESTIONING" allowsACutInput allowsOnlyWhatTheWebAllowed
+          breaks "$QUESTIONING" readsNoSettingsBeforeARequest allowsOnlyWhatTheWebAllowed
+          breaks "$QUESTIONING" readsNoSettingsAfterAnAnswer allowsOnlyWhatTheWebAllowed
+          breaks "$QUESTIONING" takesTheInputAsIdentifier decidesOnce
+          breaks "$QUESTIONING" locksNoHook endsNoQuestionThatIsOpen
+          breaks "$QUESTIONING" locksNoHook tellsNoQuestionAfterItsEnd
+          breaks "$QUESTIONING" tellsTheEndFromTheHook tellsNoQuestionAfterItsEnd
+          breaks "$QUESTIONING" forgetsTheEndsThatWait leavesNoQuestionOpen
+          breaks "$QUESTIONING" looksForNoProcess leavesNoQuestionOpen
+          breaks "$QUESTIONING" tellsOneEndAlone showsNoDenialOfACallThatRan
+          breaks "$QUESTIONING" endsEachEqualQuestionAtOnce keepsAnEqualQuestionOnTheWeb
+          breaks "$QUESTIONING" countsTheOpenQuestionsAlone keepsAnEqualQuestionOnTheWeb
