@@ -147,13 +147,13 @@ Rejected:
 - That the first of two works of one name is meant. Its end would be written to the wrong one, and an end is not taken back.
 - That `claim` looks in all places. The same name can stand for two works, and the session would hold one that nobody meant.
 - An option at `list`. A session that has a work in another place would have to know that before it asks.
-- A list that lacks the place that could not be read, with a line on it. A session would read that nobody does a thing that somebody does.
+- A list that fails as a whole when one place cannot be read. A fault at one organisation would hide the works of all others. A session must not read out of a list with a gap that nobody does a thing, so the command names each place that is missing, writes `none that was read` where it would else write `none`, and ends with 1.
 
 Cost:
 
 - A session decides with the option who can read its words. The person does not see it before the server has them.
 - A `start` that is given again without the option that it had begins a second work of that name in the default. The line on a lost answer says to use the same words, and each answer shows the organisation.
-- When one place of the server cannot be read, `list` shows nothing at all.
+- `list` can end with 1 and print works all the same. A script that reads its output has to look at both.
 - `list` shows the works of all organisations of a person to a session that works for one of them.
 
 ### A session believes only the answer to its own command
@@ -281,7 +281,7 @@ For the person who builds the server's side. The spec `requests-to-the-server` h
 4. The tie from the key to the person, to the computer by the name that others see, and to the default of the computer: one organisation of the person, or none. A key that has no default set begins its works in the place without an organisation. A way for the person to see and change the default.
    - The organisations of the person at the moment of the request, by name and by identifier, for a command that names one and for the default.
    - For `note`, `release` and `complete` without an organisation: a look for the work that the session holds in every place of the person, and when there is none, for one that it completed and for one of that name. A place that cannot be read there gives another status than 200 and 409, because `missing` would not be known.
-   - For `GET /works`: the works of every place of the person, each with the text that names its organisation, or `null`.
+   - For `GET /works`: the works of every place of the person, each with the text that names its organisation, or `null`, and in `notRead` the places that could not be read within the time.
    - The words `unknown-organisation`, `ambiguous-organisation` with the identifiers, and `held-twice` with the places.
 5. The holder: the session of the request as it is. When it is the identifier of a work that this computer got, it is the holder under which the steps and the heartbeats of that work are kept. A request with the session of another computer is answered as one of a session that holds nothing.
 6. The sign of the session with each command, also with one that is refused, with the computer of the key and the time of the request. The sign of W keeps the kind that its heartbeats give it.
@@ -413,7 +413,7 @@ Asked:
 
 Dropped:
 
-- A server that answers with the works of some organisations and says nothing of the rest: the Purpose of `requests-to-the-server` forbids it. A test of the computer cannot show it.
+- A server that answers with the works of some organisations and says nothing of the rest: the Purpose of `requests-to-the-server` forbids it, and has it name them in `notRead`. A test of the computer cannot show that it does.
 - When a server gives which word of a refusal, and which work it puts into which list: what the server does, which a test of the computer cannot show.
 - "`list` prints the works": shown by "Works in each group". That the six commands take the two options: shown by "Each command with each option".
 - Another status and a body of another form after a command: shown by "Another status" and "A body of another form".
@@ -421,3 +421,9 @@ Dropped:
 - That `start` of a work that this session holds is no refusal: shown by "A work that this session began before" of `holding-work`, as far as the computer has a part in it.
 
 Not searched: the 10 scenarios and the sentences that this second sorting added, and the scenarios that it reworded.
+
+### The reading of the list with a gap
+
+Ended: 2026-12-29T06:48:22Z
+
+That a list names the places which could not be read, and does not fail as a whole, came after the second search. It added "A list that lacks a place says which" to `holding-work`, and `notRead` to "The answer to `GET /works` gives the works in three groups". Both were read once, with no run beside it, and got three scenarios: "Two places are missing", "The name of a place that looks like the output" and "Places that were not read". No other clause of what was added was without one.

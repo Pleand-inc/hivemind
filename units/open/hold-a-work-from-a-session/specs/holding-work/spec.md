@@ -318,7 +318,7 @@ None of the seven commands writes, changes or removes a file, and none starts a 
 
 ### Requirement: `hivemind work list` prints the works in three groups
 
-The command ends with 0 and prints to its standard output the line `Held by this session:` with the works of `yours`, `Held by other sessions:` with those of `others`, and `Held by no session:` with those of `free`, in this order, and the works of a group in the order of the answer. Under a group without a work stands `  none`.
+When the server could read every place, the command ends with 0 and prints to its standard output the line `Held by this session:` with the works of `yours`, `Held by other sessions:` with those of `others`, and `Held by no session:` with those of `free`, in this order, and the works of a group in the order of the answer. Under a group without a work stands `  none`.
 
 #### Scenario: Works in each group
 
@@ -350,6 +350,29 @@ Held by no session:
   sweep-the-hall
   air-the-attic
 ```
+
+### Requirement: A list that lacks a place says which
+
+When the answer names places that the server could not read, `hivemind work list` prints the three groups with the works that it got, and `  none that was read` under a group without a work. It ends with 1, and its standard error is one line that names each of these places, with the text that `--organisation` takes or as the works without an organisation, and says that works of them are missing from the list, so that it is not known who holds them, this session among them.
+
+#### Scenario: Two places are missing
+
+- **WHEN** the answer gives `move-the-button` as `yours`, nothing as `others` and as `free`, and `["Lifts & Sons",null]` as `notRead`
+- **THEN** the command ends with 1, its standard error is one line that holds `Lifts & Sons` and `without an organisation`, and says that works of these are missing from the list and that it is not known who holds them, this session among them, and its standard output is
+
+```
+Held by this session:
+  move-the-button
+Held by other sessions:
+  none that was read
+Held by no session:
+  none that was read
+```
+
+#### Scenario: The name of a place that looks like the output
+
+- **WHEN** `notRead` holds `Acme`, a line feed and `Held by this session:` as one text
+- **THEN** the standard error is one line that holds `Acme Held by this session:`
 
 ### Requirement: The entry of a work gives each value that the server gave
 

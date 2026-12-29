@@ -52,7 +52,7 @@ What a server does with the record:
 - It takes `start`, `open` and `claim` to the place that the command names, and to the default when it names none.
 - It takes `note`, `release` and `complete` to the place that the command names. When the command names none, they mean the work of that name that the session holds, in whatever place it is, and are refused with `held-twice` when it holds two. When it holds none, `complete` means the one that this session completed, and else each of the three is answered for a work of that name in the default or, when there is none, in another place. So `missing` says then that no place of the person has such a work.
 - It decides whether the person of the key belongs to an organisation, also to the one of the default. It refuses one to which the person does not belong as it refuses one that does not exist, and never takes the command to another place instead.
-- It gives in `GET /works` the works of every place of the person. When it cannot read one of them, it answers with another status than 200, because a list that lacks a place looks like one in which nobody works there.
+- It gives in `GET /works` the works of every place of the person. When it cannot read some of them, it gives the works of the others and names in `notRead` each place that is missing, because a list that lacks a place without a word looks like one in which nobody works there. When it cannot read any place, or cannot say which places the person has, it answers with another status than 200.
 - When it keeps no works by organisation, it names none in its answers. It refuses a command that names one with `unknown-organisation`, and takes a command that asks for none as one that says nothing of it.
 - It counts a session together with the computer whose key came with it. A request with the session of another computer makes nobody the holder in the name of that session.
 - It counts a session that is named by the identifier of a work as the one that was started for that work. That session holds this work from `session-started` on, and the others that it starts or claims under the same name.
@@ -331,6 +331,8 @@ Each entry is an object with `name`, which is one or more lower-case letters fro
 | `state` | A word for how the session is: `alive`, `silent` when its last sign is long ago, `left` when its person left it. `null`, not there, or another word are allowed |
 | `workedAt` | When the session last worked, a text in the form of RFC 3339 in UTC, `null` or not there |
 
+Beside the three lists the body can have `notRead`, a list of the places whose works the server could not read: for each the text with which a command names the organisation, and `null` for the works without one. When the field is not there, is `null` or is empty, every place was read.
+
 The computer takes each text of a holder as it is, and does not look at its length or its form. An answer of another status, of another form or above 1,000,000 bytes gives no list.
 
 #### Scenario: One work in each group
@@ -347,6 +349,11 @@ The computer takes each text of a holder as it is, and does not look at its leng
 
 - **WHEN** each of the three lists has the work `move-the-button` with `"organisation":"Acme"`, with `"organisation":"org-1"`, with `"organisation":null` and without the field, and in another case one of them has `7` as `organisation`
 - **THEN** the computer reads four works in each list with the organisation `Acme`, with `org-1`, with none and with nothing said of it, and in the other case it has no list
+
+#### Scenario: Places that were not read
+
+- **WHEN** `notRead` is `["Acme","org-1",null]`, in other cases is not there, `null` and `[]`, and in others `"Acme"` and `[7]`, each beside three lists with one work in each
+- **THEN** the computer reads the three works in the first four cases, with `Acme`, `org-1` and no organisation as places that were not read in the first and none in the other three, and has no list in the last two
 
 #### Scenario: Texts of a holder that are of another form, and the largest answer
 

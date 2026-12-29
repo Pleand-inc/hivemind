@@ -32,7 +32,7 @@ A session writes and reads the record with seven commands, whether a person open
 - The words of a session leave the computer: the name of a work, what it is, how far it is and what is left. Whoever may read the record at the server reads them.
 - A session that names an organisation shows its words to the people of that organisation, and one that names none shows them where the default says. The answer to each command says which it was, after the server has the words.
 - A `start` that is given again without the organisation that it had begins a second work of that name.
-- The list fails as a whole when the server cannot read the works of one organisation.
+- When the server cannot read the works of one organisation, the list lacks them. It then names that organisation and ends with 1.
 - `hivemind work complete` keeps its step for later when it gets an identifier, and keeps nothing when it gets a name. What it prints says which of the two happened.
 - A person who opened a session sees it as `silent` in the list of others some time after its last command, although it works. A later unit brings the sign that it lives.
 - When a person closes a session, its works stay held. The session has to release them before, until a later unit does it.
