@@ -186,6 +186,16 @@ Reason for the eight characters: `hivemind work list` prints the holder of a wor
 
 The end hook says nothing when it could not write the note. Reason: the start says a moment later that there is none, and a line under "error" at each `/clear` would say it twice. Cost: the cause, such as a full disk, is not named.
 
+### That works were not passed on is told once
+
+R is told so at its start after `/clear`, and at no later start, also when its conversation was shortened or it is resumed while S still holds the works.
+
+Reason: the holder stays in sight without the line. `hivemind work list` names S, and a claim of R is refused and names the holder too.
+
+Rejected: to tell it at each start in that window while the note stays. The note says in which window S was, and not which session followed it. A session to which the person changed with `/resume` would read the line too, or the note would have to name R as well.
+
+Cost: a shortened conversation can have lost the line, and R then learns it at its next command or from the list.
+
 ### What the record shows
 
 The server keeps with each work that S held that it was passed on, from S to R and when. The earlier commands wrote such a change with the later session as the one that acted. A taking over keeps the words of a person, and a passing on has none, so the two are kept apart.
@@ -348,19 +358,6 @@ Claude Code 2.1.358 on macOS, on 2026-12-30, with a folder of settings of its ow
 - The entry of `/rewind` that goes back to the cleared session was seen and not chosen. By its text it is a `/resume`.
 - Nothing was tried on Linux.
 
-## Open
-
-One decision is a person's and not taken. It has to be answered before the build.
-
-When the works of S were not passed on, R is told so at its start after `/clear`. R can then be shortened, or resumed in another process, while S still holds them. Is it told again?
-
-| Option | For | Against |
-| --- | --- | --- |
-| Once, at the start after `/clear` (recommended) | The other starts stay as they are. `hivemind work list` goes on naming S as the holder, and a claim of R is refused and names the holder too. The earlier commands told it at that start alone | A shortened conversation can have lost the line, and R then learns it at its next command or from the list |
-| At each start in that window while the note stays | R knows it as long as it holds | The note says which window S was in, and not which session followed it. A session to which the person changed with `/resume` would read the line too, or the note has to name R as well |
-
-The specs state the first start and nothing of the later ones.
-
 ## Scenario review
 
 22 requirements with 71 scenarios were searched by one run, which read them and ran nothing. It returned 96 clauses, 23 of them not shown or shown in part, and 4 behaviors.
@@ -395,7 +392,7 @@ Added:
 
 Asked:
 
-- Whether R is told again at a later start that the works of S were not passed on. Not answered: see "Open"
+- Whether R is told again at a later start that the works of S were not passed on. No: "That works were not passed on is told once"
 
 Dropped:
 
