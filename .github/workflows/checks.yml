@@ -95,6 +95,7 @@ jobs:
       TAKING: models/taking.qnt
       TELLING: models/telling.qnt
       WATCHING: models/watching.qnt
+      ACCOMPANYING: models/accompanying.qnt
     steps:
       - *checkout
       - *pnpm
@@ -116,13 +117,19 @@ jobs:
           makes_its_runs "$TAKING" asBuilt startsBeforeTheRecord looksForNoRecord leavesNoTimeForAStart tellsAnUnknownStartAsFailed
           makes_its_runs "$TELLING" asBuilt sendsAnyStepThatWaits sendsBeforeTheStepIsKept takesNoTurns
           makes_its_runs "$WATCHING" asBuilt looksOnce readsBeforeItsTurn writesTheProcessAtAnyTime locksNoSession countsNoTries startsNoWatcherAgain
+          makes_its_runs "$ACCOMPANYING" asBuilt asBuiltForTwo locksNoRun readsThePauseOnce looksOnlyBeforeItsTurn countsBeforeTheLock readsTheRecordsBeforeTheLock looksForNoProcess makesTheFileAnew
       - name: Search each state of each model
         timeout-minutes: 10
         run: |
-          for model in "$TAKING" "$TELLING" "$WATCHING"; do
-            "$QUINT" verify "$model" --main asBuilt --backend tlc --invariant safe | tee "$RUNNER_TEMP/said"
+          is_safe() {
+            "$QUINT" verify "$1" --main "$2" --backend tlc --invariant safe | tee "$RUNNER_TEMP/said"
             grep -F '0 states left on queue' "$RUNNER_TEMP/said"
-          done
+          }
+          is_safe "$TAKING" asBuilt
+          is_safe "$TELLING" asBuilt
+          is_safe "$WATCHING" asBuilt
+          is_safe "$ACCOMPANYING" asBuilt
+          is_safe "$ACCOMPANYING" asBuiltForTwo
       - name: Find the broken promise of each changed model
         timeout-minutes: 10
         run: |
@@ -148,3 +155,11 @@ jobs:
           breaks "$WATCHING" locksNoSession isWatchedOnce
           breaks "$WATCHING" countsNoTries outlivesNoSession
           breaks "$WATCHING" startsNoWatcherAgain leavesNoSessionBehind
+          breaks "$ACCOMPANYING" locksNoRun asksOneAtATime
+          breaks "$ACCOMPANYING" readsThePauseOnce keepsThePause
+          breaks "$ACCOMPANYING" looksOnlyBeforeItsTurn asksBesideASession
+          breaks "$ACCOMPANYING" looksOnlyBeforeItsTurn asksNothingAfterTheRemoval
+          breaks "$ACCOMPANYING" countsBeforeTheLock startsNoMoreThanAllowed
+          breaks "$ACCOMPANYING" readsTheRecordsBeforeTheLock asksForNoWorkOfItsOwn
+          breaks "$ACCOMPANYING" looksForNoProcess outlivesNoSession
+          breaks "$ACCOMPANYING" makesTheFileAnew asksNothingAfterTheRemoval

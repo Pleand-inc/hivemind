@@ -22,7 +22,7 @@ What is built is these commands. No server comes with them.
 
 The text that starts a session names the commands of the session to it. What the last three tell is a step of the work. A step that the server did not take waits on the computer. The watcher of the session tells it within about a minute. Without a watcher the next of these three commands for the same work tells it, or the next `hivemind work take` or round of a companion while the taking is on.
 
-It is written in Rust. The taking of a work, the telling of its steps and the watching of its session each have a model in Quint. Four functions are proven with `cargo-anneal`: they decide whether time is left for a start, whether a process is that of the session, and what a watcher does next while that process is there and when it is not.
+It is written in Rust. The taking of a work, the telling of its steps, the watching of its session and the companions of open sessions each have a model in Quint. Four functions are proven with `cargo-anneal`: they decide whether time is left for a start, whether a process is that of the session, and what a watcher does next while that process is there and when it is not.
 
 The specs are in `specs/`, one folder a part, and a change to them is a unit in `units/`, kept with `spec-units`.
 
@@ -107,7 +107,7 @@ pnpm run lint:rust
 pnpm run format:check
 pnpm run specs:check
 pnpm run comments:check
-for model in models/taking.qnt models/telling.qnt models/watching.qnt; do
+for model in models/taking.qnt models/telling.qnt models/watching.qnt models/accompanying.qnt; do
   code-checks/node_modules/.bin/quint test "$model" --main asBuilt --backend typescript
   code-checks/node_modules/.bin/quint verify "$model" --main asBuilt --backend tlc --invariant safe
 done

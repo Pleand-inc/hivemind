@@ -233,20 +233,31 @@ The companion has the variables that Claude Code gave the hook, and hands them o
 
 ## What the model is to show
 
-The unit brings a fourth model, `models/accompanying.qnt`: two sessions that a person can open and close, a companion for each, one run of a person, a server with three works, `concurrent` as 1 and as 2, and the file on the last round. Each process can be killed at any point, and a session of a work can get a companion.
+The unit brings a fourth model, `models/accompanying.qnt`: two sessions that a person can open and close, the session of the first work, a companion for each, one run of a person, a server with three works, `concurrent` as 1 and as 2, the file on the last round, and `hivemind hook remove` at any point. Each companion and the run can be killed at any point.
 
 Reason: several companions, runs and watchers change the same files, and what the unit promises of them rests on the order of the steps.
 
 | Promise | The safeguard whose absence breaks it |
 | --- | --- |
-| `asksOneAtATime`: no two rounds are between their first request and their end | The lock of the run |
+| `asksOneAtATime`: of the rounds and the run of a person, no two are between their first request and their end | The lock of the run |
 | `keepsThePause`: no round begins before the pause of the last one is over | The second reading of the file under the lock |
 | `asksBesideASession`: a round begins only while the session of its companion is there | The look right before the round |
 | `startsNoMoreThanAllowed`: a round starts no session while `concurrent` are at work | The count under the lock |
-| `asksForNoWorkOfItsOwn`: the companion of the session of a work begins no request | The reading of the records |
+| `asksForNoWorkOfItsOwn`: the companion of the session of a work begins no round while the record of the work names that session, or while its start goes on | The reading of the records under the lock |
 | `outlivesNoSession`: a companion ends at its first look without the process | The look |
+| `asksNothingAfterTheRemoval`: after `hivemind hook remove` no companion begins a round that was there or was being started | The look right before the round, and the file of the lock that the hook alone makes |
 
 Each safeguard is a constant, as in the models before, and a run for each ends in the broken state. Further runs show that the second companion asks after the session of the first was closed, and after the first was killed in the middle of a round.
+
+The search of TLC ends after 1,201,860 states with `concurrent` as 1, and after 1,282,548 with 2.
+
+What the model takes as one step, or leaves out:
+
+- The look right before a round and the writing of its beginning are one step, and the first request is another. A session that ends or a hook that is removed between the look and the request is not seen.
+- A start that was cut off, or whose outcome is not known, names no process in its record. The session that it left behind can get a companion that asks, as "A record keeps the session of a work from asking" says. No promise forbids it.
+- The hook makes its file and starts the companion in one step. A hook that began before the removal and makes its file after it is one that runs after it.
+- While a companion that is no longer wanted lives, the hook does not run again for its session.
+- The pause is over at some time. Its length is left to the proof.
 
 ## What the proof is to show
 
