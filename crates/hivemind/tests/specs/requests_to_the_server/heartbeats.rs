@@ -23,7 +23,7 @@ use crate::session::{P, Session, answered_with, assert_kept_for_later};
 use crate::work::{KEY, W};
 
 const FROM_ONE_TO_THE_NEXT: Range<Duration> = Duration::from_secs(60)..Duration::from_secs(75);
-const TIME_OF_TWO: Duration = Duration::from_secs(130);
+const TIME_OF_TWO: Duration = Duration::from_secs(150);
 
 fn that_answers_the_heartbeats_with(reply: Reply) -> Session {
     Session::that_lives_with(Replies {
