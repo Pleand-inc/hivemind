@@ -1,6 +1,7 @@
 pub mod accompanied_session;
 pub mod address;
 pub mod agent;
+pub mod answer_of_a_hook;
 pub mod asking;
 pub mod calls_that_ran;
 pub mod command_line;
@@ -41,6 +42,7 @@ pub mod pull_request;
 pub mod question;
 pub mod record;
 pub mod record_of_works;
+pub mod reminder;
 pub mod requests;
 pub mod round;
 pub mod session_of_a_command;

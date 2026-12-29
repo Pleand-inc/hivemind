@@ -2,37 +2,15 @@
 
 use std::fs;
 
-use hivemind::list_of_sessions::Session;
-use hivemind::process::Process;
-use hivemind::record::State;
-
 use crate::agent::TestAgent;
-use crate::computer::Computer;
 use crate::runs::{computer_of, ran_on, ran_with};
 use crate::server::{Reply, TestServer};
 use crate::session_on_the_record::{
-    CLAIM, COMMANDS, EACH_THAT_WRITES, EMPTY_LIST, S, SessionOnTheRecord, VARIABLE_OF_THE_SESSION,
-    assert_done, assert_holds_each, command_in_no_session, command_in_the_session, done_each,
-    line_of_a_failure, words_of_each_command,
+    CLAIM, COMMANDS, EACH_THAT_WRITES, EMPTY_LIST, PRINTED, S, SESSION_OF_W, SessionOnTheRecord,
+    VARIABLE_OF_THE_SESSION, assert_done, assert_holds_each, command_in_no_session,
+    command_in_the_session, done_each, line_of_a_failure, words_of_each_command,
 };
 use crate::work::{ANOTHER_WORK, W};
-
-const PRINTED: &str = "7c5dcf5d";
-const SESSION_OF_W: &str = "7c5dcf5d-1c0e-4b7e-8b1a-6f0d2a9c4e55";
-
-fn holds_the_id(computer: &Computer, work: &str, id: &str) {
-    computer.told_the_start_of(work, State::Started);
-    computer.change_the_record_of(work, |record| {
-        record.session = Some(Session {
-            id: id.to_owned(),
-            process: Process {
-                number: 1,
-                began: 1,
-                boot: None,
-            },
-        });
-    });
-}
 
 fn answered_for(session: &str) -> SessionOnTheRecord {
     SessionOnTheRecord::with(vec![CLAIM.done_for("move-the-button", session)])
@@ -131,7 +109,9 @@ fn the_session_of_a_work() {
 #[test]
 fn the_whole_id_in_the_record() {
     let session = answered_for(W);
-    holds_the_id(&session.computer, W, SESSION_OF_W);
+    session
+        .computer
+        .holds_the_id_of_a_session_of(W, SESSION_OF_W);
 
     session_of_the_claim(&session, SESSION_OF_W);
 
@@ -142,7 +122,7 @@ fn the_whole_id_in_the_record() {
 fn the_work_of_the_session_ended() {
     let session =
         SessionOnTheRecord::with(vec![Reply::taken(), CLAIM.done_for("move-the-button", W)]);
-    holds_the_id(&session.computer, W, PRINTED);
+    session.computer.holds_the_id_of_a_session_of(W, PRINTED);
     assert_done(&session.runs_in(SESSION_OF_W, ["complete", W]));
 
     session_of_the_claim(&session, SESSION_OF_W);
@@ -158,7 +138,7 @@ fn another_session() {
         CLAIM.done(),
         CLAIM.done_for("move-the-button", NEIGHBOR),
     ]);
-    holds_the_id(&session.computer, W, PRINTED);
+    session.computer.holds_the_id_of_a_session_of(W, PRINTED);
 
     session_of_the_claim(&session, S);
     line_of_a_failure(&session.runs_in(NO_ID, CLAIM.words()));
@@ -171,7 +151,7 @@ fn another_session() {
 fn a_record_that_is_broken() {
     for (id, named) in [(SESSION_OF_W, W), (S, S)] {
         let session = answered_for(named);
-        holds_the_id(&session.computer, W, PRINTED);
+        session.computer.holds_the_id_of_a_session_of(W, PRINTED);
         fs::write(session.computer.record_file(ANOTHER_WORK), "{").unwrap();
 
         session_of_the_claim(&session, id);
@@ -198,7 +178,7 @@ fn records_that_cannot_be_listed() {
 fn two_records_of_one_session() {
     let session = SessionOnTheRecord::with(Vec::new());
     for work in [W, ANOTHER_WORK] {
-        holds_the_id(&session.computer, work, PRINTED);
+        session.computer.holds_the_id_of_a_session_of(work, PRINTED);
     }
 
     for words in [CLAIM.words(), vec!["list".to_owned()]] {

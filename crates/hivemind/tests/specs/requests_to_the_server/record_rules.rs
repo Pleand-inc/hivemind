@@ -178,11 +178,13 @@ fn a_pause_that_is_named_to_a_session() {
         vec![
             Reply::without_a_work(),
             after_ten_minutes(&CLAIM.answer_with("")),
-            after_ten_minutes(EMPTY_LIST),
             CLAIM.done(),
         ],
         TestAgent::that_starts_a_session(),
     );
+    session
+        .server
+        .answers_each_list_with(after_ten_minutes(EMPTY_LIST));
     let _open = Accompanied::quickly_on(&session.computer);
     let round = session.next_question();
     session.computer.waits_for_the_end_of_the_round();

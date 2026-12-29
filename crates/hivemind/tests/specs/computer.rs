@@ -94,6 +94,10 @@ impl Computer {
         fs::write(self.settings_file(), settings.replace(from, to)).unwrap();
     }
 
+    pub fn takes_no_work(&self) {
+        self.replace_in_the_settings(r#""take":true"#, r#""take":false"#);
+    }
+
     pub fn allows_at_work(&self, sessions: u64) {
         self.replace_in_the_settings(
             r#""take":true"#,
@@ -134,6 +138,20 @@ impl Computer {
         record_after_the_start_of(work, state)
             .write(&self.own())
             .unwrap();
+    }
+
+    pub fn holds_the_id_of_a_session_of(&self, work: &str, id: &str) {
+        self.told_the_start_of(work, State::Started);
+        self.change_the_record_of(work, |record| {
+            record.session = Some(Session {
+                id: id.to_owned(),
+                process: Process {
+                    number: 1,
+                    began: 1,
+                    boot: None,
+                },
+            });
+        });
     }
 
     pub fn kept_pull_requests_of(&self, work: &str, count: usize) {

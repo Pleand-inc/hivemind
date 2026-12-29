@@ -10,13 +10,15 @@ mod not_waited_for;
 mod once;
 mod others;
 mod removed;
-mod shown;
+pub mod shown;
 mod started;
 mod unread;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use serde::Deserialize;
 
 use crate::agent::TestAgent;
 use crate::companions::OpenSession;
@@ -45,7 +47,7 @@ fn companions_of(open: &OpenSession, computer: &Computer) -> Vec<String> {
     processes_with_the_file(&computer.lock_of_the_companion_of(&open.process))
 }
 
-fn one_companion_of(open: &OpenSession, computer: &Computer) -> String {
+pub fn one_companion_of(open: &OpenSession, computer: &Computer) -> String {
     let companions = companions_of(open, computer);
     assert_eq!(companions.len(), 1, "{companions:?}");
     companions.concat()
@@ -100,9 +102,53 @@ fn settings_with_the_hook_of(hivemind: &str) -> String {
     settings_with_the_entries(&[&entry_with(&[&hook_of(hivemind)])])
 }
 
-fn assert_done(ran: &Ran) {
+pub fn assert_done(ran: &Ran) {
     assert_eq!(ran.errors(), "");
     assert_eq!(ran.status, Some(0));
+}
+
+#[derive(Debug, Default)]
+pub struct SaidAtAStart {
+    pub to_the_session: Option<String>,
+    pub to_the_person: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToldToTheSession {
+    #[serde(rename = "hookEventName")]
+    event: String,
+    #[serde(rename = "additionalContext")]
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObjectOfTheHook {
+    #[serde(rename = "hookSpecificOutput")]
+    for_the_session: Option<ToldToTheSession>,
+    #[serde(rename = "systemMessage")]
+    for_the_person: Option<String>,
+}
+
+pub fn said_at_a_start(hook: &Ran) -> SaidAtAStart {
+    assert_done(hook);
+    if hook.output.is_empty() {
+        return SaidAtAStart::default();
+    }
+    let object: ObjectOfTheHook = serde_json::from_str(&hook.output).unwrap();
+    SaidAtAStart {
+        to_the_session: object.for_the_session.map(|told| {
+            assert_eq!(told.event, "SessionStart");
+            told.text
+        }),
+        to_the_person: object.for_the_person,
+    }
+}
+
+pub fn assert_says_that_the_session_takes_no_work(line: &str) {
+    assert_eq!(line.lines().count(), 1, "{line}");
+    assert!(line.contains("This session takes no work"), "{line}");
 }
 
 impl Computer {

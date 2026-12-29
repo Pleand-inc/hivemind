@@ -11,7 +11,6 @@ use crate::computer::{Computer, PROGRAM};
 use crate::hook_of_claude_code::{assert_done, one_companion_of};
 use crate::processes::is_running;
 use crate::runs::ran_with;
-use crate::server::ASKED_FOR_A_WORK;
 use crate::session::Session;
 
 const LONGER_THAN_A_LOOK: Duration = Duration::from_secs(12);
@@ -46,7 +45,7 @@ fn second_of_the_last_round(computer: &Computer) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(millisecond / 1000)
 }
 
-fn second_named_by(time: &str) -> SystemTime {
+pub fn second_named_by(time: &str) -> SystemTime {
     let format = if cfg!(target_os = "macos") {
         ["-j", "-u", "-f", "%Y-%m-%dT%H:%M:%SZ", time, "+%s"].to_vec()
     } else {
@@ -67,8 +66,9 @@ fn a_computer_that_asks() {
         assert_done(&ran_with(&mut hook_on(computer, &open.process)));
         open
     });
-    assert_eq!(session.server.next_arrival(), ASKED_FOR_A_WORK);
+    session.next_question();
     computer.waits_for_the_end_of_the_round();
+    session.server.arrivals_since_the_last_look();
     let companions = two.each_ref().map(|open| one_companion_of(open, computer));
     for file in [computer.settings_file(), computer.key_file()] {
         fs::remove_file(file).unwrap();

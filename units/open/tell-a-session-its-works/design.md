@@ -194,7 +194,7 @@ Rejected:
 - To give the first works whole and the rest as names. Which work comes first is the order of the server, and not what the session is at.
 - To leave it to Claude Code. The session does not have to read the file.
 
-Cost: the names of the places that were not read are given whole. When these alone have thousands of characters, the reminder passes the limit, and Claude Code then does as above.
+Cost: the names of the places that were not read are given whole. When these alone have thousands of characters, the reminder passes the limit, and Claude Code then does as above. The name of the first work is given also then, because `Held by this session:` without a name would say that the session holds nothing.
 
 The units of UTF-16 are counted because the documentation does not say how it counts. They are never fewer than the characters that a person counts, so the limit holds either way.
 
@@ -204,7 +204,7 @@ It then prints the line on the companion as `systemMessage` beside the reminder.
 
 Reason: the documentation applies an object in JSON only when the hook ends with 0. A session whose companion did not begin on a busy computer would not learn its works for a reason that has nothing to do with them. A trial showed the line on the screen in this form: `SessionStart:startup says: This session takes no work.` With 1 and a plain text the session got nothing. With 1 and an object it got the text all the same, in this one version, which nobody promises.
 
-When `CLAUDE_PID` or `CLAUDE_CODE_SESSION_ATTENDED` cannot be read, the hook ends with 1 as before. It does not know whose session it is, and asks for nothing.
+When `CLAUDE_PID` or `CLAUDE_CODE_SESSION_ATTENDED` cannot be read, the hook ends with 1 as before. It does not know whose session it is, and asks for nothing. Without `HOME` it knows that. The companion then does not begin and the works cannot be read, so it ends with 0, and the person and the session each get their line with that cause.
 
 Cost: the line is no longer shown under "hook failed". A person who looks for hooks that failed does not find it there.
 
@@ -239,10 +239,13 @@ The hook sends one request that changes nothing, and keeps nothing. The start of
 | --- | --- |
 | `reminder` | New. Which session is told, the text from a list or from a failure, and the steps of its shortening |
 | `answer_of_a_hook` | New. The object that a hook prints at a start, with the text for the session and the line for the person |
-| `hook` | Which session a person opened, as today |
-| `session_of_a_command` | Whether a record names the session, beside the name at the server |
-| `printed_work` | The entries of one group, for the list and for the reminder |
+| `hook` | Which session a person opened, as today, and apart from the others which one runs in the cloud |
+| `session_of_a_command` | The work whose record names the session, with its end, beside the name at the server |
+| `printed_work` | The entries of one group and the names of the places, for the list and for the reminder |
 | `record_of_works`, `requests` | The limit of the time of one request, which the caller gives. The line on a missing answer gives that number |
+| `record_of_works` | A work with each of its long texts changed, for the shortening |
+| `moment` | The text of a time in UTC, for the last round and for the reminder |
+| `tell` | The server for settings that were read before |
 | `settings` | `remind` |
 | `main` | `hivemind hook run`: the companion, then the reminder, then the object |
 
