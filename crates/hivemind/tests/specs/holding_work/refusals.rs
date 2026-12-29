@@ -4,7 +4,8 @@ use hivemind::process::Process;
 
 use crate::session_on_the_record::{
     Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, ON_A_REQUEST, OPEN, RELEASE, REQUEST, START,
-    SessionOnTheRecord, TICK, UNTICK, assert_holds_each, line_of_a_refusal, refused_with,
+    SessionOnTheRecord, TAKING_OVER, TICK, UNTICK, assert_holds_each, line_of_a_refusal,
+    refused_with,
 };
 use crate::work::W;
 
@@ -93,7 +94,7 @@ fn a_refusal_without_its_holder() {
         (
             CLAIM,
             "held",
-            "Another session holds the work. This session does not hold it.",
+            "Another session holds the work. This session does not hold it. When a person asked in this session to take it over, by the name of the work, `--said` takes it over with these words.",
         ),
         (NOTE, "branch-taken", "Another work has the branch."),
     ] {
@@ -144,6 +145,43 @@ fn the_commands_on_a_request_at_a_work_that_the_session_does_not_hold() {
         ] {
             assert_holds_each(&line_after(act, word, beside), parts);
         }
+    }
+}
+
+#[test]
+fn a_work_that_another_session_holds() {
+    const NAMED: &str = "Another session holds the work, 0a1b2c3d. This session does not hold it.";
+    const TAKES_OVER: &str = "When a person asked in this session to take it over, by the name of the work, `--said` takes it over with these words.";
+    const NOT_TAKEN_OVER: &str = "The server did not take it over for the words of --said.";
+    let after = |act: Act, word: &str| line_after(act, word, r#","holder":{"session":"0a1b2c3d"}"#);
+
+    for (act, whole) in [
+        (CLAIM, format!("{NAMED} {TAKES_OVER}")),
+        (TAKING_OVER, format!("{NAMED} {NOT_TAKEN_OVER}")),
+    ] {
+        let line = after(act, "held");
+
+        assert!(line.ends_with(&whole), "{line}");
+    }
+    for (act, word) in [(NOTE, "not-holder"), (CLAIM, "not-holder"), (START, "held")] {
+        let line = after(act, word);
+
+        assert!(line.ends_with(NAMED), "{line}");
+    }
+}
+
+#[test]
+fn words_without_the_name_of_the_work() {
+    for word in ["name-not-said", "no-words"] {
+        let line = line_of(&CLAIM.words_with(&["--said", "take over"]), word, "");
+
+        assert_holds_each(
+            &line,
+            &[
+                "Another session holds the work, and the words of --said do not hold its name.",
+                "A person asks for it in this session by the name move-the-button.",
+            ],
+        );
     }
 }
 

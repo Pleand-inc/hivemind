@@ -4,9 +4,11 @@ use http::StatusCode;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
+use crate::field::Field;
 use crate::identifier::Identifier;
 use crate::name_of_a_work::{NameInTheRecord, NameOfAWork, is_written_as_a_name};
 use crate::requests::{self, Server, WholeAnswer};
+use crate::session_of_a_command::Session;
 
 const MOST_CHARACTERS_OF_A_REASON: usize = 50;
 
@@ -67,6 +69,8 @@ pub struct Given {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub what: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<String>,
@@ -88,7 +92,7 @@ pub struct Given {
 pub struct Command {
     pub act: Act,
     pub name: NameOfAWork,
-    pub session: Identifier,
+    pub session: Session,
     pub given: Given,
 }
 
@@ -174,6 +178,8 @@ pub struct Works {
 pub enum Refusal {
     Exists(Option<Holder>),
     HeldByAnotherSession(Option<Holder>),
+    NameNotSaid,
+    NotTheHolder(Option<Holder>),
     HeldByNoSession,
     Done,
     Missing,
@@ -212,37 +218,18 @@ struct AnswerWithAWork {
     _others: IgnoredAny,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(untagged)]
-enum Beside<T> {
-    OfItsForm(T),
-    OfAnotherForm(IgnoredAny),
-    #[default]
-    #[serde(skip)]
-    Missing,
-}
-
 #[derive(Deserialize)]
 #[serde(expecting = "an object")]
 struct AnswerWithARefusal {
     refused: String,
     #[serde(default)]
-    holder: Beside<Holder>,
+    holder: Field<Holder>,
     #[serde(default)]
-    work: Beside<String>,
+    work: Field<String>,
     #[serde(default)]
-    organisations: Beside<Vec<Place>>,
+    organisations: Field<Vec<Place>>,
     #[serde(flatten)]
     _others: IgnoredAny,
-}
-
-impl<T> Beside<T> {
-    fn read(self) -> Option<T> {
-        match self {
-            Self::OfItsForm(value) => Some(value),
-            Self::OfAnotherForm(_) | Self::Missing => None,
-        }
-    }
 }
 
 impl Place {
@@ -327,7 +314,9 @@ impl AnswerWithARefusal {
     fn refusal(self) -> Option<Refusal> {
         match self.refused.as_str() {
             "exists" => Some(Refusal::Exists(self.holder.read())),
-            "held" | "not-holder" => Some(Refusal::HeldByAnotherSession(self.holder.read())),
+            "held" => Some(Refusal::HeldByAnotherSession(self.holder.read())),
+            "no-words" | "name-not-said" => Some(Refusal::NameNotSaid),
+            "not-holder" => Some(Refusal::NotTheHolder(self.holder.read())),
             "not-held" => Some(Refusal::HeldByNoSession),
             "done" => Some(Refusal::Done),
             "missing" => Some(Refusal::Missing),
@@ -364,7 +353,7 @@ impl Command {
         let session = self
             .act
             .leaves_the_session_on_the_work()
-            .then(|| self.session.text());
+            .then(|| self.session.at_the_server.text());
         answered.work.name.text() == self.name.text()
             && answered.state == self.act.state_after_it()
             && answered.session.as_deref() == session
@@ -396,7 +385,7 @@ impl Command {
 
     pub fn send_to(&self, server: &mut Server) -> Result<Answer, Failure> {
         let body = Body {
-            session: self.session.text().to_owned(),
+            session: self.session.at_the_server.text().to_owned(),
             given: self.given.clone(),
         };
         let body = serde_json::to_string(&body).map_err(Failure::NotPutIntoJson)?;

@@ -110,10 +110,13 @@ fn home() -> Result<PathBuf, Failure> {
     folder_that_a_variable_names("HOME").ok_or(Failure::NoHome)
 }
 
-fn settings_of_claude_code() -> Result<SettingsFile, Failure> {
+fn folder_of_claude_code() -> Result<PathBuf, Failure> {
     folder_that_a_variable_names("CLAUDE_CONFIG_DIR")
         .map_or_else(|| home().map(|home| home.join(".claude")), Ok)
-        .map(|folder| SettingsFile::in_the_folder(&folder))
+}
+
+fn settings_of_claude_code() -> Result<SettingsFile, Failure> {
+    folder_of_claude_code().map(|folder| SettingsFile::in_the_folder(&folder))
 }
 
 fn own_path() -> Result<PathBuf, Failure> {
@@ -304,7 +307,10 @@ fn run(command: &Command) -> Result<(), Failure> {
             list.end.map_err(Failure::CommandOnTheRecord)
         }
         Command::WorkOnTheRecord(order) => {
-            let written = command_on_the_record::give(order, &own()?, |name| env::var_os(name))
+            let own = own()?;
+            let command = command_on_the_record::command_for(order, &own, |name| env::var_os(name))
+                .map_err(Failure::CommandOnTheRecord)?;
+            let written = command_on_the_record::give(command, &own, &folder_of_claude_code()?)
                 .map_err(Failure::CommandOnTheRecord)?;
             print(&written).map_err(Failure::NotPrinted)
         }

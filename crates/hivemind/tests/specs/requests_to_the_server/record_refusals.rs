@@ -2,7 +2,7 @@
 
 use crate::session_on_the_record::{
     Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NOTE, OPEN, RELEASE, REQUEST, START,
-    SessionOnTheRecord, TICK, UNTICK, counted_after, line_of_a_refusal, refused_with,
+    SessionOnTheRecord, TAKING_OVER, TICK, UNTICK, counted_after, line_of_a_refusal, refused_with,
 };
 
 const HOLDER: &str = r#","holder":{"session":"0a1b2c3d"}"#;
@@ -21,7 +21,9 @@ fn assert_refused(act: Act, word: &str, beside: &str) {
 fn each_word() {
     for (word, acts, fields) in [
         ("exists", &[START, OPEN][..], &[HOLDER, ""][..]),
-        ("held", &[CLAIM], &[HOLDER, ""]),
+        ("held", &[CLAIM, TAKING_OVER], &[HOLDER, ""]),
+        ("no-words", &[TAKING_OVER], &[HOLDER, ""]),
+        ("name-not-said", &[TAKING_OVER], &[HOLDER, ""]),
         ("not-holder", &OF_THE_HOLDER, &[HOLDER, ""]),
         ("not-held", &OF_THE_HOLDER, &[""]),
         ("done", &ON_A_WORK_THAT_IS_THERE, &[""]),
