@@ -41,6 +41,13 @@ fn another_companion_ends_its_round_right_before_this_one_has_the_lock() {
 }
 
 #[test]
+fn no_run_begins_before_the_end_of_a_round_is_written() {
+    let rounds = TimedRounds::of(Session::that_waits_for_a_work());
+
+    assert!(rounds.holds_the_lock_of_the_run_while_it_writes_the_end_of_a_round_at(0));
+}
+
+#[test]
 fn two_sessions_open_at_the_same_moment() {
     let session = Session::that_waits_for_a_work();
 
