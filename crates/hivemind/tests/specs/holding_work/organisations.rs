@@ -6,7 +6,7 @@ use hivemind::record::State;
 
 use crate::runs::ran_with;
 use crate::session_on_the_record::{
-    CLAIM, EACH_THAT_WRITES, NOTE, S, START, SessionOnTheRecord, assert_done,
+    EACH_THAT_WRITES, NOTE, S, START, SessionOnTheRecord, assert_done,
 };
 use crate::work::W;
 
@@ -17,6 +17,11 @@ fn each_command_with_each_option() {
             vec!["--organisation", "Lifts & Sons"],
             r#","organisation":"Lifts & Sons""#,
             r#""organisation":"Lifts & Sons"}"#,
+        ),
+        (
+            vec!["--organisation", "org-1"],
+            r#","organisation":"org-1""#,
+            r#""organisation":"org-1"}"#,
         ),
         (
             vec!["--without-organisation"],
@@ -39,18 +44,6 @@ fn each_command_with_each_option() {
             assert!(body.ends_with(named), "{body}");
         }
     }
-}
-
-#[test]
-fn an_identifier() {
-    let session = SessionOnTheRecord::with(vec![CLAIM.done_with(r#","organisation":"org-1""#)]);
-
-    assert_done(&session.runs(CLAIM.words_with(&["--organisation", "org-1"])));
-
-    assert_eq!(
-        session.bodies(),
-        [format!(r#"{{"session":"{S}","organisation":"org-1"}}"#)]
-    );
 }
 
 #[test]
