@@ -147,6 +147,21 @@ fn the_other_one_told_the_step() {
 }
 
 #[test]
+fn the_server_does_not_take_the_step_from_the_other_one() {
+    let held_back = HeldBack::new();
+    let session = session_of_two_works(vec![held_back.answer(500), Reply::taken()]);
+    session.computer.keeps_pull_requests_of(WATCHED, 1);
+
+    let mut passed = passed_over_beside(&["take"], &held_back, &session);
+
+    assert_eq!(passed.said_meanwhile, [(60, heartbeat_of(WATCHED))]);
+    assert_eq!(
+        passed.watcher.said_until(120, &session.server),
+        [(69, told_the_pull_request(1)), (120, heartbeat_of(WATCHED))]
+    );
+}
+
+#[test]
 fn a_step_that_the_server_refuses_after_the_other_one_told_those_before_it() {
     let held_back = HeldBack::new();
     let after_the_first = answered_with(&[500, 204]);

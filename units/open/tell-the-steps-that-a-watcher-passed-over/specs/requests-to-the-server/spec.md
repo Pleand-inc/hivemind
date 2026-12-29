@@ -10,7 +10,7 @@ The computer reads the status of the answer to a step and nothing of its body.
 | --- | --- |
 | 200 to 299 | The server has the step. The computer does not send it again unless the server gives the work once more |
 | 404, 409 | The server does not count the work as one of this computer. The computer gives the step up and does not send it again unless the server gives the work once more |
-| Any other, or no answer | The computer sends the same step again: before its next heartbeat for that work, when the session tells a further step or ends, or at its next run, whichever comes first. When another process of `hivemind` is at work at the time of that heartbeat, such as one that tells a step of another work, the heartbeat goes first, and the step follows as soon as that process is done |
+| Any other, or no answer | The computer sends the same step again: before its next heartbeat for that work, when the session tells a further step or ends, or at its next run, whichever comes first. When another process of `hivemind` is at work at the time of that heartbeat, such as one that tells a step of another work, the heartbeat goes first, unless `session-started` waits, and the step follows as soon as that process is done, if it still waits |
 
 #### Scenario: The server has the step
 

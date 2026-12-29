@@ -84,11 +84,11 @@ Cost:
 - While the watcher tells what it passed over, the ends of the questions of its session wait for up to 10 seconds a step, as at a heartbeat.
 - A watcher asks once a second. Runs and commands that follow each other without a pause could keep the turn from it for longer. A run by itself comes at most every 30 seconds, and a command that waits asks 50 times a second, so the watcher takes no turn away from it for long.
 
-### Another watcher is at work when it tells steps, and for the moment in which it writes its record
+### Another watcher is at work when it tells steps, and for three moments without one
 
 The specs named a run and a command as what is at work, and said of the watcher only that a run and a command wait for it. Now they say that the watcher of another work passes over beside it too.
 
-Reason: it is one lock, and a reader who meets a heartbeat before its step finds in the spec why. The moment in which a watcher writes down a replaced process is named with it, because a step can be passed over then as well. The spec allows that moment and does not demand it: nobody can see from outside whether it held anyone back.
+Reason: it is one lock, and a reader who meets a heartbeat before its step finds in the spec why. A watcher has the lock with no step to tell for a moment in three cases: it writes down a replaced process, another process told the last step between its reading of the record and its turn, or the session is gone and it looks whether an end is to be told. They are named with it, because a step of another work can be passed over then as well. The spec allows these moments and does not demand them: nobody can see from outside whether one held anyone back.
 
 ### A watcher of the version before stays as it is
 
@@ -159,7 +159,7 @@ This unit touches the levels code and architecture. It changes no text that a pe
 | Architecture | Who owns the data and the rules? | The record says what waits. The memory of the watcher says only that it is to ask again, and the record is read anew each time | "The other one told the step" |
 | Architecture | What is compatible? | An old watcher and a new one use the same lock and the same record | None: a test would need the program of the version before |
 | Architecture | How far does a failure reach? | A server that does not take a step holds back the later steps of that work alone. A watcher that is killed forgets what it passed over, and the next one tells it at its first heartbeat | "The server does not take the step that was passed over" |
-| Architecture | Does a later step put right in silence what the product itself sent unfinished? | No. Nothing is sent twice for it but the step that a run told and the server refused | "The other one told the step" |
+| Architecture | Does a later step put right in silence what the product itself sent unfinished? | No. Nothing is sent twice for it but the step that a run told and the server refused | "The other one told the step", "The server does not take the step from the other one" |
 
 ## Risks
 
@@ -197,7 +197,7 @@ Added:
 | Each command that tells a step waits for the watcher | | "A command while the watcher tells a step", with `complete` and `fail` |
 | The watcher holds nobody back while it waits | | "A command and a run while the watcher waits for the next look" |
 | The watcher holds nobody back when no step of its work waits | | "The watcher of another work while the watcher tries again" |
-| A watcher that tries again after its step was told by the other one counts as at work, and a step of a second work comes after its heartbeat | "at no time does it hold one back to find that no step of its work waits" | "The watcher of another work while the watcher tries again" |
+| A watcher that tries again after its step was told by the other one counts as at work, and a step of a second work comes after its heartbeat | "while its record holds no step that waits, it holds none of them back" | "The watcher of another work while the watcher tries again" |
 | A step that was passed over is told right before the next heartbeat is due, gets no answer, and is told again before that heartbeat, which comes later | None forbids it: "A heartbeat that is due while it tells such a step goes after it" allows it, as each heartbeat waits for the steps before it. The proposal said that the time between heartbeats stays, and names the delay now | "The next heartbeat is due while the step is told", which bounds it |
 
 Asked:
@@ -214,4 +214,19 @@ Dropped:
 
 Beside the form the run named a conflict: the table of `requests-to-the-server` let the heartbeat go first beside another work only, and "A command is at work" of `watching-a-session` shows it beside a command of the same work. The table now says "another process of `hivemind`".
 
-Not searched: the two scenarios that were added to "The watcher counts as at work while it tells a step", its reworded sentences, "The next heartbeat is due while the step is told" with its sentence, and the reworded row of the table.
+Not searched: the two scenarios that were added to "The watcher counts as at work while it tells a step", and "The next heartbeat is due while the step is told" with its sentence.
+
+After the build two texts were narrowed to what the program does, the paragraph of "The watcher counts as at work while it tells a step" and the last row of the table of `requests-to-the-server`, and were searched again by one run, by reading.
+
+Ended: 2026-12-29T23:39:00Z
+
+Added:
+
+- "The server does not take the step from the other one": every scenario let a watcher through that waits for the next heartbeat after a run told the step of its own work and the server refused it. "in the same order" and "that still wait" of "The watcher tells the steps that it passed over as soon as nobody else is at work" forbid it.
+- The moment after the session is gone, to the paragraph of the first text.
+
+Dropped:
+
+- That a watcher has its turn for a moment when a step waits and the settings or the key cannot be read: a step waits then, so the sentence does not speak of it.
+
+Not searched: the scenario that this added, and the wording that the two texts got from this search.

@@ -33,7 +33,7 @@ When a heartbeat is due, the watcher first tells each step of its work that wait
 
 ### Requirement: The watcher counts as at work while it tells a step
 
-While the watcher tells the steps of its work, a run and each command that tells a step wait for it as they wait for such a command, and the watcher of another work tells no step. While it looks, waits or sends a heartbeat, it holds none of them back, and at no time does it hold one back to find that no step of its work waits. It may hold them back for the moment in which it writes the process that replaced the last one into the record.
+While the watcher tells the steps of its work, a run and each command that tells a step wait for it as they wait for such a command, and the watcher of another work tells no step. While it looks, waits or sends a heartbeat, and while its record holds no step that waits, it holds none of them back, but for a moment: when it writes the process that replaced the last one into the record, when another process told the last step that waited right after it read the record, and when the session is gone.
 
 #### Scenario: A command while the watcher tells a step
 
@@ -100,6 +100,11 @@ When the watcher told no step before a heartbeat because a run, a command or ano
 
 - **WHEN** a pull request of W waits, the server takes each step after 9 seconds, `hivemind work complete` runs for W, and a heartbeat of W is due meanwhile
 - **THEN** the server gets the pull request and `work-completed` once each in the 75 seconds after that heartbeat
+
+#### Scenario: The server does not take the step from the other one
+
+- **WHEN** a pull request of W waits, a run tells it, the server answers that with 500 after 9 seconds and each step after it with 204, and a heartbeat of W is due meanwhile
+- **THEN** the server gets that heartbeat before its answer, the pull request a second time within 2 seconds after the run ended, and no third time
 
 #### Scenario: Several steps were passed over
 
