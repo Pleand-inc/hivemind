@@ -12,12 +12,19 @@ fn output_of(command: &mut Command) -> String {
     String::from_utf8(command.output().unwrap().stdout).unwrap()
 }
 
-pub fn wait_until(what: &str, holds: impl Fn() -> bool) {
+pub fn wait_for<T>(what: &str, find: impl Fn() -> Option<T>) -> T {
     let start = Instant::now();
-    while !holds() {
+    loop {
+        if let Some(found) = find() {
+            return found;
+        }
         assert!(start.elapsed() < LONGEST_WAIT, "{what} did not come");
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+pub fn wait_until(what: &str, holds: impl Fn() -> bool) {
+    wait_for(what, || holds().then_some(()));
 }
 
 pub fn output_before_the_longest_wait(mut started: Child) -> Output {
