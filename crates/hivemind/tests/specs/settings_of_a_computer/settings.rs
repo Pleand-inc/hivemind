@@ -15,7 +15,7 @@ use crate::quick_watcher::said_in;
 use crate::runs::{computer_with, ran_on, ran_with, run_on};
 use crate::server::{Reply, TestServer};
 use crate::session::Session;
-use crate::work::{W, w};
+use crate::work::{KEY, W, w};
 
 const IS_THE_PROGRAM_OF_THE_LIST_TOO: &str = r#"
 case "$1" in
@@ -216,6 +216,14 @@ fn a_file_that_is_no_object() {
 
         assert!(errors.contains("no object in JSON"), "{text}: {errors}");
     }
+}
+
+#[test]
+fn a_file_that_is_a_text_alone_is_told_without_that_text() {
+    let errors = errors_of_a_run_refused_with(|_| format!("{KEY:?}"));
+
+    assert!(errors.contains("see line 1, column "), "{errors}");
+    assert!(!errors.contains(KEY), "{errors}");
 }
 
 #[test]

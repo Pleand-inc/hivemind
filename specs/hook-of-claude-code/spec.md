@@ -2,7 +2,7 @@
 
 ## Purpose
 
-States how a person has the sessions of Claude Code on a computer take work, be told the works that they hold, and have these let go of when their person leaves them: the commands that put the hook of `hivemind` into the settings of Claude Code and take it out, what the hook does when a session begins, and what `hivemind hook show` tells. What the hook tells a session of its works is in the spec `telling-a-session-its-works`, and what it does when a session ends is in the spec `leaving-a-session`. Where a requirement of this spec says that the hook runs and names no event, it runs at a start of a session.
+States how a person has the sessions of Claude Code on a computer take work, be told the works that they hold, and have these let go of when their person leaves them: the commands that put the hook of `hivemind` into the settings of Claude Code and take it out, what the hook does when a session begins, and what `hivemind hook show` tells. What the hook tells a session of its works is in the spec `telling-a-session-its-works`, what it tells the person when the works could not be read is in the spec `telling-a-person-what-to-mend`, and what it does when a session ends is in the spec `leaving-a-session`. Where a requirement of this spec says that the hook runs and names no event, it runs at a start of a session.
 
 A hook is a command that Claude Code runs at an event of a session. Its settings file is the file `settings.json` in the folder that `CLAUDE_CONFIG_DIR` names, and without that variable in `~/.claude`. The event `SessionStart` comes when a session begins, when it is resumed, when it is branched off another one, and after `/clear` and a compaction. The event `SessionEnd` comes when a session ends, and before the start that `/clear` brings. Claude Code writes the input of a hook to its standard input, an object in JSON whose field `hook_event_name` names the event. A companion and a round are those of the spec `asking-while-a-session-is-open`.
 
@@ -219,7 +219,7 @@ When `CLAUDE_CODE_SESSION_ATTENDED` is `0` and the process has no argument `--sd
 #### Scenario: The computer is not ready
 
 - **WHEN** no settings of `hivemind` are there, and in another case `take` is `false`, and the hook runs
-- **THEN** it ends with 0, its standard error is empty, and its standard output holds no `systemMessage`
+- **THEN** it ends with 0, its standard error is empty, and its standard output does not say that this session takes no work
 
 #### Scenario: Both waits are long
 
@@ -230,7 +230,7 @@ When `CLAUDE_CODE_SESSION_ATTENDED` is `0` and the process has no argument `--sd
 
 When `CLAUDE_PID` names no process that is there, and when `CLAUDE_CODE_SESSION_ATTENDED` is neither `0` nor `1`, `hivemind hook run` cannot know whether a person opened the session. It then starts nothing, sends no request, prints nothing to its standard output, ends with 1, and says in one line of its standard error that this session takes no work and is not told its works, and why.
 
-When the companion did not begin, the hook goes on and tells the session its works. It ends with 0, its standard error is empty, and one line in the field `systemMessage` of what it prints says that this session takes no work and why. A companion that did not begin within the 2 seconds is ended, so that the line is true. Claude Code shows either line to the person and goes on with the session.
+When the companion did not begin, the hook goes on and tells the session its works. It ends with 0, its standard error is empty, and the first line in the field `systemMessage` of what it prints says that this session takes no work and why. A second line stands under it only when the spec `telling-a-person-what-to-mend` gives one. A companion that did not begin within the 2 seconds is ended, so that the line is true. Claude Code shows either line to the person and goes on with the session.
 
 #### Scenario: A variable that is missing
 
@@ -240,7 +240,7 @@ When the companion did not begin, the hook goes on and tells the session its wor
 #### Scenario: The companion cannot begin
 
 - **WHEN** `~/.hivemind` is a file, and the hook runs with `CLAUDE_CODE_SESSION_ATTENDED=1`
-- **THEN** it ends with 0, its standard error is empty, `systemMessage` of its output is one line that holds the path `~/.hivemind` in full and says that this session takes no work, and `additionalContext` says that the works were not read
+- **THEN** it ends with 0, its standard error is empty, `systemMessage` of its output is two lines, of which the first holds the path `~/.hivemind` in full and says that this session takes no work, and the second is the notice of the spec `telling-a-person-what-to-mend` on a folder of the records that cannot be read, and `additionalContext` says that the works were not read
 
 #### Scenario: The companion is slow to begin
 

@@ -15,6 +15,7 @@ use crate::runs::{copy_of_hivemind_in, ran_with};
 use crate::server::Reply;
 use crate::session::Session;
 use crate::session_on_the_record::assert_holds_each;
+use crate::telling_a_person_what_to_mend::{Notice, notice_in};
 
 const WAIT_FOR_A_SLOW_COMPANION: Duration = Duration::from_secs(2);
 const LONGEST_HOOK: Duration = Duration::from_secs(3);
@@ -37,11 +38,15 @@ fn assert_that_the_hook_names(variable: &str, change: impl FnOnce(&mut Command))
     assert_eq!(session.server.seen().connections, 0);
 }
 
-fn assert_that_both_lines_name(cause: &str, said: SaidAtAStart) {
+fn assert_that_each_line_names(cause: &str, said: SaidAtAStart) -> Notice {
     let to_the_person = said.to_the_person.unwrap();
-    assert_says_that_the_session_takes_no_work(&to_the_person);
-    assert_holds_each(&to_the_person, &[cause]);
+    let (on_the_companion, notice) = to_the_person.split_once('\n').unwrap();
+    assert_says_that_the_session_takes_no_work(on_the_companion);
+    assert_holds_each(on_the_companion, &[cause]);
     assert_holds_each(&said.to_the_session.unwrap(), &["were not read", cause]);
+    let notice = notice_in(notice);
+    assert_holds_each(&notice.cause, &[cause]);
+    notice
 }
 
 #[test]
@@ -74,7 +79,7 @@ fn no_home() {
 
     let hook = ran_with(hook.env_remove("HOME"));
 
-    assert_that_both_lines_name("HOME", said_at_a_start(&hook));
+    assert_that_each_line_names("HOME names no folder", said_at_a_start(&hook));
 }
 
 #[test]
@@ -86,7 +91,8 @@ fn the_companion_cannot_begin() {
     let hook = ran_with(&mut hook_on(&computer, &open.process));
 
     let folder = computer.folder();
-    assert_that_both_lines_name(folder.to_str().unwrap(), said_at_a_start(&hook));
+    let notice = assert_that_each_line_names(folder.to_str().unwrap(), said_at_a_start(&hook));
+    assert_holds_each(&notice.cause, &["Make it a folder that you can read."]);
 }
 
 #[test]

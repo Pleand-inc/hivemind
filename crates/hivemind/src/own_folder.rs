@@ -14,6 +14,7 @@ const FILE_OF_THE_PERSON_ALONE: u32 = 0o600;
 
 #[derive(Debug)]
 pub enum Failure {
+    NoHome,
     NotMade(PathBuf, io::Error),
     NotWritten(PathBuf, io::Error),
     NotLocked(PathBuf, io::Error),
@@ -24,6 +25,9 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NoHome => {
+                formatter.write_str("HOME names no folder, and hivemind keeps its files in it.")
+            }
             Self::NotMade(folder, cause) => write!(
                 formatter,
                 "The folder {} could not be made for you alone: {cause}",
