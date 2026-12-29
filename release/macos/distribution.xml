@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>hivemind</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <installation-check script="isNewEnough()"/>
+    <script><![CDATA[
+function isNewEnough() {
+    if (system.compareVersions(system.version.ProductVersion, '11.0') >= 0) {
+        return true;
+    }
+    my.result.type = 'Fatal';
+    my.result.title = 'This macOS is too old';
+    my.result.message = 'hivemind needs macOS 11.0 or a newer one.';
+    return false;
+}
+    ]]></script>
+    <choices-outline>
+        <line choice="com.github.pleand-inc.hivemind"/>
+    </choices-outline>
+    <choice id="com.github.pleand-inc.hivemind" title="hivemind" visible="false">
+        <pkg-ref id="com.github.pleand-inc.hivemind"/>
+    </choice>
+    <pkg-ref id="com.github.pleand-inc.hivemind" version="@VERSION@" onConclusion="none">hivemind.pkg</pkg-ref>
+</installer-gui-script>

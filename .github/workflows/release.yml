@@ -1,0 +1,233 @@
+name: release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.named.outputs.version }}
+      rust: ${{ steps.named.outputs.rust }}
+      node: ${{ steps.named.outputs.node }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fail when the version is not new
+        run: |
+          written=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          tags=$(git ls-remote --tags --refs origin)
+          released=$(sed -nE 's#.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' <<< "$tags")
+          highest=$(printf '%s\n' "$released" "$written" | sort -V | tail -n 1)
+          if ! [[ "$written" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            [ "$written" != "$highest" ] || grep -qFx "$written" <<< "$released"; then
+            echo "::error file=Cargo.toml::The version $written is not new. Write three numbers that are higher than each released version, in Cargo.toml and in Cargo.lock"
+            exit 1
+          fi
+      - name: Read the version and the releases of Rust and of Node
+        id: named
+        run: |
+          {
+            echo "version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+            echo "rust=$(sed -n 's/^  RUST_RELEASE: //p' .github/workflows/checks.yml)"
+            echo "node=$(sed -n 's/^  NODE_RELEASE: //p' .github/workflows/checks.yml)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  notices:
+    needs: look
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RUST_RELEASE: ${{ needs.look.outputs.rust }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ needs.look.outputs.node }}
+          package-manager-cache: false
+      - &rust
+        name: Put Rust on the runner
+        run: |
+          rustup toolchain install "$RUST_RELEASE" --profile minimal
+          rustup default "$RUST_RELEASE"
+      - name: Write the notices of the libraries
+        run: node release/notices-of-the-libraries.ts "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: notices
+          path: ${{ runner.temp }}/THIRD-PARTY-NOTICES.txt
+          if-no-files-found: error
+          retention-days: 3
+
+  macos:
+    needs: [look, notices]
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.look.outputs.version }}
+      RUST_RELEASE: ${{ needs.look.outputs.rust }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - *checkout
+      - *rust
+      - name: Let the runner start a program for Intel
+        run: |
+          rustup target add x86_64-apple-darwin
+          softwareupdate --install-rosetta --agree-to-license
+      - name: Build the two halves of the program
+        run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - &take_the_notices
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: notices
+          path: notices
+      - name: Make the package
+        run: >-
+          sh release/macos/build-pkg.sh
+          target/aarch64-apple-darwin/release/hivemind
+          target/x86_64-apple-darwin/release/hivemind
+          notices/THIRD-PARTY-NOTICES.txt
+          "$VERSION"
+          files
+      - name: Try the package over what a Mac can hold
+        run: bash release/macos/try-pkg.sh files/hivemind-macos.pkg notices/THIRD-PARTY-NOTICES.txt "$VERSION"
+      - name: Install the package as a browser would have left it
+        run: |
+          xattr -w com.apple.quarantine '0083;00000000;Safari;' files/hivemind-macos.pkg
+          sudo installer -pkg files/hivemind-macos.pkg -target /
+          xattr -d com.apple.quarantine files/hivemind-macos.pkg
+          if xattr -p com.apple.quarantine /usr/local/bin/hivemind; then exit 1; fi
+      - name: Fail when a half of the installed program needs another macOS than 11.0
+        run: |
+          for half in arm64 x86_64; do
+            vtool -arch "$half" -show-build /usr/local/bin/hivemind | tee "$RUNNER_TEMP/said"
+            grep -qE '^ *minos 11\.0$' "$RUNNER_TEMP/said"
+          done
+      - name: Start the installed program as one of each processor
+        run: |
+          for half in arm64 x86_64; do
+            said=$(arch "-$half" /usr/local/bin/hivemind --version)
+            echo "$half: $said"
+            [ "$said" = "hivemind $VERSION" ]
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos
+          path: files/hivemind-macos.pkg
+          if-no-files-found: error
+          retention-days: 3
+
+  linux-arm64:
+    needs: [look, notices]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.look.outputs.version }}
+      RUST_RELEASE: ${{ needs.look.outputs.rust }}
+      ARCHIVE: hivemind-linux-arm64.tar.gz
+    steps: &linux
+      - *checkout
+      - *rust
+      - name: Build the program
+        run: cargo build --release --locked
+      - *take_the_notices
+      - name: Pack the program with the notices
+        run: |
+          mkdir packed files
+          install -m 755 target/release/hivemind packed/hivemind
+          install -m 644 notices/THIRD-PARTY-NOTICES.txt packed/THIRD-PARTY-NOTICES.txt
+          tar -czf "files/$ARCHIVE" --owner 0 --group 0 --numeric-owner -C packed hivemind THIRD-PARTY-NOTICES.txt
+      - name: Start the program of the archive
+        run: |
+          mkdir unpacked
+          tar -xzf "files/$ARCHIVE" -C unpacked
+          ls -l unpacked
+          [ "$(LC_ALL=C ls -A unpacked)" = $'THIRD-PARTY-NOTICES.txt\nhivemind' ]
+          cmp notices/THIRD-PARTY-NOTICES.txt unpacked/THIRD-PARTY-NOTICES.txt
+          said=$(unpacked/hivemind --version)
+          echo "$(uname -m): $said"
+          [ "$said" = "hivemind $VERSION" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ github.job }}
+          path: files/${{ env.ARCHIVE }}
+          if-no-files-found: error
+          retention-days: 3
+
+  linux-amd64:
+    needs: [look, notices]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.look.outputs.version }}
+      RUST_RELEASE: ${{ needs.look.outputs.rust }}
+      ARCHIVE: hivemind-linux-amd64.tar.gz
+    steps: *linux
+
+  publish:
+    needs: [look, notices, macos, linux-arm64, linux-amd64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.look.outputs.version }}
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: files
+          merge-multiple: true
+      - name: Write the install script of this version
+        run: sed "s/@VERSION@/$VERSION/" release/install.sh > files/install.sh
+      - name: Give the package and the archives their second names
+        working-directory: files
+        run: |
+          cp hivemind-macos.pkg "hivemind-$VERSION-macos.pkg"
+          cp hivemind-linux-amd64.tar.gz "hivemind-$VERSION-linux-amd64.tar.gz"
+          cp hivemind-linux-arm64.tar.gz "hivemind-$VERSION-linux-arm64.tar.gz"
+      - name: Write the checksums
+        working-directory: files
+        run: |
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+          [ "$(wc -l < SHA256SUMS)" -eq 8 ]
+      - name: Publish the release with its files
+        working-directory: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "v$VERSION"
+          --repo "$GITHUB_REPOSITORY"
+          --target "$GITHUB_SHA"
+          --title "hivemind $VERSION"
+          --generate-notes
+          --latest
+          "hivemind-$VERSION-macos.pkg"
+          hivemind-macos.pkg
+          "hivemind-$VERSION-linux-amd64.tar.gz"
+          hivemind-linux-amd64.tar.gz
+          "hivemind-$VERSION-linux-arm64.tar.gz"
+          hivemind-linux-arm64.tar.gz
+          install.sh
+          THIRD-PARTY-NOTICES.txt
+          SHA256SUMS
