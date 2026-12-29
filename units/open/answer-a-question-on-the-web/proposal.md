@@ -12,7 +12,7 @@ A session that was started for a work stops when Claude Code asks for a permissi
 - The question stands at the terminal of the session all the while. Whoever answers first decides, there or on the web.
 - Without an answer that `hivemind` can read, it decides nothing: when nobody answers, when the server cannot be reached, when the answer has another form, and when somebody allows an input of which the server got a part alone.
 - `hivemind` gives Claude Code the hooks for this when it starts the session, with the option `--settings`. It changes no settings file of a person.
-- A session gets no hooks when `agent` is another program than `claude` or holds `--settings` already, because Claude Code takes one `--settings` alone. It starts as before. `hivemind hook show` says whether the settings of `hivemind` let the sessions of works tell their questions, and why not.
+- A session gets no hooks when `agent` is another program than `claude` or holds `--settings` already, because Claude Code takes one `--settings` alone, or when the path of `hivemind` is no text in UTF-8. It starts as before. `hivemind hook show` says whether the settings of `hivemind` let the sessions of works tell their questions, and why not.
 
 ## What it costs
 

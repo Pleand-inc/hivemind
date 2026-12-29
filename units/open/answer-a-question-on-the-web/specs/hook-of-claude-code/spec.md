@@ -40,10 +40,15 @@ The line `questions` says what the settings of `hivemind` give for the session o
 | --- | --- |
 | `answered on the web` | The session gets the hooks of the spec `questions-of-a-session`, and `answers` is `true` |
 | `told` | The session gets these hooks, and `answers` is not `true` |
-| `not told` | The session gets no hooks. The reason names `agent`, and `--settings` when that word is why |
+| `not told` | The session gets no hooks. The reason names `agent`, and `--settings` when that word is why, or the path of `hivemind` when that is why |
 | `unknown` | The settings cannot be used. The reason names the file and, where one is at fault, the key |
 
 #### Scenario: What the settings give
 
 - **WHEN** `answers` is `true`, in other cases is missing, `agent` is `["claude", "--bg", "--settings", "/srv/s.json"]`, `agent` is `["/opt/agent"]`, both the last two with `answers` as `true`, and the settings hold the key `answer`, and `hivemind hook show` runs
 - **THEN** the line `questions` holds `answered on the web`, `told`, `not told` with `agent` and `--settings`, `not told` with `agent` and `claude`, and `unknown` with the path of the settings of `hivemind` and `answer`, and the command ends with 0 each time
+
+#### Scenario: A path that is no text
+
+- **WHEN** `answers` is `true`, `agent` is missing, the path of `hivemind` holds the byte `0xFF`, on a system whose files can have such a name, and `hivemind hook show` runs
+- **THEN** the line `questions` holds `not told` and a reason that says that the path is no text in UTF-8, and the command ends with 0

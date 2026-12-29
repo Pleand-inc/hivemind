@@ -42,12 +42,17 @@ When the program of `agent` has the file name `claude`, a run gives it two argum
 
 ### Requirement: An agent that cannot be given the hooks is started as before
 
-When the program of `agent` has another file name than `claude`, and when one of its other words is `--settings` or begins with `--settings=`, a run adds the text of the start alone. The session starts, and the server hears of no question of it.
+When the program of `agent` has another file name than `claude`, when one of its other words is `--settings` or begins with `--settings=`, and when the path that the hooks would name is no text in UTF-8, which JSON cannot hold, a run adds the text of the start alone. The session starts, and the server hears of no question of it.
 
 #### Scenario: Settings of the person, and another program
 
 - **WHEN** `agent` is `["claude", "--bg", "--settings", "/srv/s.json"]`, `["claude", "--settings={}", "--bg"]`, `["/opt/agent", "--in"]` and `["/opt/claude-work", "--bg"]`, each in a case of its own, and a run starts the session of W
 - **THEN** the agent gets the words of `agent` and the text of the start alone, the server gets `session-started` and no question, and the run ends with 0
+
+#### Scenario: A path that is no text
+
+- **WHEN** `agent` is `["claude", "--bg"]`, and the path of `hivemind` holds the byte `0xFF`, on a system whose files can have such a name
+- **THEN** the agent gets `--bg` and the text of the start alone, and the run ends with 0
 
 ### Requirement: The server hears of each question of a session
 

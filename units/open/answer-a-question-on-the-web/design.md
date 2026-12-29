@@ -42,7 +42,7 @@ The documentation ([hooks](https://code.claude.com/docs/en/hooks), read on 2026-
 
 ### The hooks are given at the start of the session, with `--settings`
 
-The two arguments stand right after the name of the program. `hivemind` looks at two things to know whether it may add them: the file name of the program is `claude`, and no other word of `agent` is `--settings` or begins with `--settings=`.
+The two arguments stand right after the name of the program. `hivemind` looks at three things to know whether it may add them: the file name of the program is `claude`, no other word of `agent` is `--settings` or begins with `--settings=`, and its own path is a text in UTF-8. JSON holds no other path, and a session without the hooks is worth more than none.
 
 Reason: the hooks belong to the sessions that `hivemind` starts and to no other one, and they carry the identifier of the work. A process that replaces that of the session has them too. The place before the words of the person holds whatever these are: an option that takes several values, or `--`, would swallow an argument that came after it. The path in the hooks is the one that `hivemind hook add` would write, with a link left as the link, because a session can live through an update.
 
@@ -50,7 +50,7 @@ Rejected:
 
 - The settings file of the person, as for the companion. The hook would run in each session of the person and would have to find out whether it is one of a work.
 - To read the `--settings` of the person and join the two. `hivemind` would have to know how Claude Code joins settings, and read a file that may hold secrets.
-- A setting that says whether the hooks are given. The two things that decide it can be read from `agent`.
+- A setting that says whether the hooks are given. The three things that decide it can be read from `agent` and from the path.
 - A line on the standard error of a run. A companion starts most sessions, and nobody reads it there. `hivemind hook show` says what holds, before a session is started and after.
 
 Cost: a program with another name that starts Claude Code gets no hooks. A setting of Claude Code that turns hooks off is not seen by `hivemind`, which then says that the questions are told.
@@ -334,3 +334,7 @@ Dropped:
 - `null` after a denial that held, when an equal call ran later without a question: the counting allows it, and its second end now names that counting and not a yes at the terminal alone.
 
 Not searched: the 16 scenarios and the sentences that this review added.
+
+Ended: 2026-12-29T06:46:11Z
+
+After the hooks were built, a third reason for a session without them came to "An agent that cannot be given the hooks is started as before" and to the line `questions` of `hivemind hook show`: a path of `hivemind` that is no text in UTF-8. The two requirements were read again, with no run beside it. Each got the scenario "A path that is no text", and no other clause of them was without one. The deltas hold 33 requirements and 95 scenarios now.
