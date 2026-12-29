@@ -1,14 +1,15 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::identifier::Identifier;
 use crate::list_of_sessions::Session;
 use crate::own_folder::{self, OwnFolder};
+use crate::process::Process;
 use crate::requests::{Reason, Step};
 use crate::steps::Steps;
 
@@ -17,6 +18,7 @@ const END_OF_A_NAME: &str = ".json";
 
 #[derive(Debug)]
 pub enum Failure {
+    NotListed(own_folder::Failure),
     NotHere(String),
     NotRead(PathBuf, io::Error),
     AnotherForm(PathBuf, serde_json::Error),
@@ -28,6 +30,7 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NotListed(cause) => cause.fmt(formatter),
             Self::NotHere(word) => {
                 write!(formatter, "This computer holds no such work: {word:?}")
             }
@@ -95,6 +98,25 @@ struct Written {
     steps: Steps,
 }
 
+impl AllRecords {
+    #[must_use]
+    pub fn name_as_a_session(&self, process: &Process) -> bool {
+        self.read
+            .iter()
+            .filter_map(|record| record.session.as_ref())
+            .any(|session| session.process == *process)
+    }
+
+    #[must_use]
+    pub fn works_whose_sessions_are_at_work(&self) -> Vec<Identifier> {
+        self.read
+            .iter()
+            .filter(|record| record.has_a_session_at_work())
+            .map(|record| record.id.clone())
+            .collect()
+    }
+}
+
 fn file_name(id: &Identifier) -> String {
     format!("{}{END_OF_A_NAME}", id.text())
 }
@@ -124,7 +146,7 @@ impl Record {
     }
 
     #[must_use]
-    pub fn has_a_session_to_watch(&self) -> bool {
+    pub fn has_a_session_at_work(&self) -> bool {
         self.session.is_some() && !self.steps.hold_an_end_of_the_session()
     }
 
@@ -207,20 +229,8 @@ pub fn called(own: &OwnFolder, word: &OsStr) -> Result<Record, Failure> {
         .ok_or_else(|| Failure::NotHere(word.to_string_lossy().into_owned()))
 }
 
-fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {
-    match fs::read_dir(folder) {
-        Ok(entries) => entries
-            .map(|entry| entry.map(|entry| entry.file_name()))
-            .collect(),
-        Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-        Err(cause) => Err(cause),
-    }
-}
-
 pub fn all(own: &OwnFolder) -> Result<AllRecords, Failure> {
-    let works = own.folder(FOLDER);
-    let mut names =
-        names_in(works.path()).map_err(|cause| Failure::NotRead(works.path().to_owned(), cause))?;
+    let mut names = own.folder(FOLDER).names().map_err(Failure::NotListed)?;
     names.sort_unstable();
     let mut all = AllRecords::default();
     for id in names

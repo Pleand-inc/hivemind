@@ -1,7 +1,8 @@
 use std::fmt;
 use std::time::Duration;
 
-use http::{Response, StatusCode};
+use http::header::RETRY_AFTER;
+use http::{HeaderValue, Response, StatusCode};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig};
@@ -249,10 +250,19 @@ fn agent() -> Agent {
         .new_agent()
 }
 
+fn seconds_in(retry_after: &HeaderValue) -> Option<u64> {
+    let Ok(text) = retry_after.to_str() else {
+        return None;
+    };
+    let is_a_number = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    is_a_number.then(|| text.parse().unwrap_or(u64::MAX))
+}
+
 pub struct Server {
     agent: Agent,
     address: Address,
     key: Key,
+    pause_named_last: Option<u64>,
 }
 
 impl Server {
@@ -262,19 +272,28 @@ impl Server {
             agent: agent(),
             address,
             key,
+            pause_named_last: None,
         }
     }
 
-    fn answer_to(&self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
-        self.agent
+    #[must_use]
+    pub const fn seconds_of_the_pause_named_last(&self) -> Option<u64> {
+        self.pause_named_last
+    }
+
+    fn answer_to(&mut self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
+        let answer = self
+            .agent
             .post(self.address.followed_by(path))
             .header("Authorization", format!("Bearer {}", self.key.text()))
             .content_type("application/json")
             .send(body)
-            .map_err(Failure::NoAnswer)
+            .map_err(Failure::NoAnswer)?;
+        self.pause_named_last = answer.headers().get(RETRY_AFTER).and_then(seconds_in);
+        Ok(answer)
     }
 
-    pub fn next_work(&self) -> Result<Option<Work>, Failure> {
+    pub fn next_work(&mut self) -> Result<Option<Work>, Failure> {
         let answer = self.answer_to("/holds", QUESTION)?;
         if answer.status() != StatusCode::OK {
             return Err(Failure::AnotherStatus(answer.status()));
@@ -284,7 +303,7 @@ impl Server {
         answer.work.map(work_in).transpose()
     }
 
-    pub fn tell(&self, step: &Step, id: &Identifier) -> Result<Reception, Failure> {
+    pub fn tell(&mut self, step: &Step, id: &Identifier) -> Result<Reception, Failure> {
         let status = self
             .answer_to(&format!("/works/{}/steps", id.text()), &step.body())?
             .status();
@@ -297,7 +316,7 @@ impl Server {
         }
     }
 
-    pub fn send_a_heartbeat_of(&self, id: &Identifier) -> Result<(), Failure> {
+    pub fn send_a_heartbeat_of(&mut self, id: &Identifier) -> Result<(), Failure> {
         self.answer_to(&format!("/works/{}/heartbeats", id.text()), "{}")
             .map(drop)
     }

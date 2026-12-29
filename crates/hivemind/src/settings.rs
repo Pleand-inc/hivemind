@@ -28,6 +28,10 @@ const TAKE: Entry = Entry {
     key: "take",
     form: "true or false",
 };
+const CONCURRENT: Entry = Entry {
+    key: "concurrent",
+    form: "a whole number from 1 to 100",
+};
 const AGENT: Entry = Entry {
     key: "agent",
     form: "a list of texts with at least one, such as [\"claude\", \"--bg\"]",
@@ -59,7 +63,7 @@ impl fmt::Display for Failure {
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
-                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"agent\" and \"sessions\".",
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"agent\" and \"sessions\".",
                 file.display()
             ),
             Self::MissingKey(file, entry) => write!(
@@ -91,6 +95,7 @@ pub struct Settings {
     pub server: Address,
     pub folder: PathBuf,
     pub take: bool,
+    pub concurrent: u64,
     pub agent: Program,
     pub sessions: Program,
 }
@@ -114,6 +119,8 @@ struct Written {
     folder: Value<String>,
     #[serde(default)]
     take: Value<bool>,
+    #[serde(default)]
+    concurrent: Value<u64>,
     #[serde(default)]
     agent: Value<Vec<String>>,
     #[serde(default)]
@@ -152,6 +159,10 @@ fn full_path_in(text: &str) -> Option<PathBuf> {
     path.is_absolute().then(|| path.to_owned())
 }
 
+fn number_of_sessions_in(number: u64) -> Option<u64> {
+    (1..=100).contains(&number).then_some(number)
+}
+
 fn program_in(words: Vec<String>) -> Option<Program> {
     let mut words = words.into_iter();
     words.next().map(|name| Program {
@@ -181,6 +192,11 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
             .narrowed(|text| full_path_in(&text))
             .needed(FOLDER, file)?,
         take: written.take.given(TAKE, file)?.unwrap_or(false),
+        concurrent: written
+            .concurrent
+            .narrowed(number_of_sessions_in)
+            .given(CONCURRENT, file)?
+            .unwrap_or(1),
         agent: written
             .agent
             .narrowed(program_in)

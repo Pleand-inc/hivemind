@@ -6,7 +6,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use hivemind::requests::SessionStep;
-use hivemind::start_of_a_watcher::holds_the_lock;
+use hivemind::watcher;
 
 use crate::agent::TestAgent;
 use crate::computer::{Computer, give};
@@ -16,7 +16,7 @@ use crate::runs::{
 };
 use crate::server::{Replies, Reply, TestServer, heartbeat_of};
 use crate::session::{P, Session, assert_taken};
-use crate::work::{ANOTHER_WORK, FOURTH_WORK, OF_AN_EARLIER_PROGRAM, THIRD_WORK, W};
+use crate::work::{ANOTHER_WORK, FOURTH_WORK, OF_AN_EARLIER_PROGRAM, THIRD_WORK, W, id_of, w};
 
 const WITHOUT_A_SESSION: &str = "No session that hivemind started lives.\n";
 const SEVEN_DAYS: Duration = Duration::from_hours(168);
@@ -24,7 +24,7 @@ const SEVEN_DAYS: Duration = Duration::from_hours(168);
 fn watcher_that_begins_on(computer: &Computer, work: &str) -> Started {
     let watcher = start(watcher_on(computer, work).process_group(0));
     wait_until("the watcher", || {
-        holds_the_lock(&computer.own(), work).unwrap()
+        watcher::is_there(&computer.own(), &id_of(work)).unwrap()
     });
     watcher
 }
@@ -183,7 +183,7 @@ fn one_that_looks_whether_a_session_is_watched_is_not_taken_for_its_watcher() {
     let looks = File::open(session.computer.lock_of_the_watcher_of(W)).unwrap();
     looks.lock_shared().unwrap();
 
-    assert!(!holds_the_lock(&session.computer.own(), W).unwrap());
+    assert!(!watcher::is_there(&session.computer.own(), &w()).unwrap());
 }
 
 #[test]

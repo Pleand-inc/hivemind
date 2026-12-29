@@ -1,17 +1,25 @@
 use std::env;
 use std::fmt;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
+use std::time::Duration;
 
+use hivemind::asking;
 use hivemind::command_line::{self, Command};
+use hivemind::companion;
+use hivemind::detached;
+use hivemind::hook;
 use hivemind::key;
 use hivemind::living_sessions;
 use hivemind::moment::Moment;
 use hivemind::open_files;
-use hivemind::own_folder::OwnFolder;
+use hivemind::own_folder::{self, OwnFolder};
+use hivemind::own_path;
 use hivemind::record;
+use hivemind::round::Rounds;
+use hivemind::settings_of_claude_code::{self, SettingsFile};
 use hivemind::show;
 use hivemind::take;
 use hivemind::tell;
@@ -20,10 +28,18 @@ use hivemind::watcher;
 
 enum Failure {
     NoHome,
+    OwnPathNotKnown(io::Error),
+    Accompany(companion::Failure),
+    CompanionNotStarted(detached::Failure),
+    CompanionsNotCounted(own_folder::Failure),
+    CompanionsNotEnded(own_folder::Failure),
+    Hook(hook::Failure),
+    SessionTakesNoWork(Box<Self>),
     Key(key::Failure),
     List(living_sessions::Failure),
     Show(record::Failure),
     OpenFiles(open_files::Failure),
+    SettingsOfClaudeCode(settings_of_claude_code::Failure),
     Take(take::Failure),
     Tell(tell::Failure),
     Watch(watcher::Failure),
@@ -36,10 +52,25 @@ impl fmt::Display for Failure {
             Self::NoHome => {
                 formatter.write_str("HOME names no folder, and hivemind keeps its files in it.")
             }
+            Self::OwnPathNotKnown(cause) => write!(
+                formatter,
+                "The path of hivemind itself could not be read: {cause}"
+            ),
+            Self::Accompany(cause) => cause.fmt(formatter),
+            Self::CompanionNotStarted(cause) => cause.fmt(formatter),
+            Self::CompanionsNotCounted(cause) => cause.fmt(formatter),
+            Self::Hook(cause) => cause.fmt(formatter),
+            Self::SessionTakesNoWork(cause) => {
+                write!(formatter, "This session takes no work. {cause}")
+            }
+            Self::CompanionsNotEnded(cause) => {
+                write!(formatter, "The open sessions go on taking work. {cause}")
+            }
             Self::Key(cause) => cause.fmt(formatter),
             Self::List(cause) => cause.fmt(formatter),
             Self::Show(cause) => cause.fmt(formatter),
             Self::OpenFiles(cause) => cause.fmt(formatter),
+            Self::SettingsOfClaudeCode(cause) => cause.fmt(formatter),
             Self::Take(cause) => cause.fmt(formatter),
             Self::Tell(cause) => cause.fmt(formatter),
             Self::Watch(cause) => cause.fmt(formatter),
@@ -50,11 +81,31 @@ impl fmt::Display for Failure {
     }
 }
 
-fn own_folder() -> Result<OwnFolder, Failure> {
-    env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(|home| OwnFolder::of(Path::new(&home)))
-        .ok_or(Failure::NoHome)
+fn folder_that_a_variable_names(variable: &str) -> Option<PathBuf> {
+    env::var_os(variable)
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+}
+
+fn home() -> Result<PathBuf, Failure> {
+    folder_that_a_variable_names("HOME").ok_or(Failure::NoHome)
+}
+
+fn settings_of_claude_code() -> Result<SettingsFile, Failure> {
+    folder_that_a_variable_names("CLAUDE_CONFIG_DIR")
+        .map_or_else(|| home().map(|home| home.join(".claude")), Ok)
+        .map(|folder| SettingsFile::in_the_folder(&folder))
+}
+
+fn own_path() -> Result<PathBuf, Failure> {
+    own_path::as_it_was_called().map_err(Failure::OwnPathNotKnown)
+}
+
+fn clock_of_the_computer() -> Clock<impl Fn() -> Moment, impl Fn(Duration)> {
+    Clock {
+        now: Moment::now,
+        pause: thread::sleep,
+    }
 }
 
 fn print(text: &str) -> io::Result<()> {
@@ -63,9 +114,63 @@ fn print(text: &str) -> io::Result<()> {
     output.flush()
 }
 
+fn add_the_hook() -> Result<(), Failure> {
+    let settings = settings_of_claude_code()?;
+    settings
+        .put_the_hook_in(&own_path()?)
+        .map_err(Failure::SettingsOfClaudeCode)?;
+    print(&format!(
+        "The hook stands in {}. The sessions of Claude Code that begin from now on take work.\n",
+        settings.path().display()
+    ))
+    .map_err(Failure::NotPrinted)
+}
+
+fn take_the_hook_out_of_the_settings() -> Result<(), Failure> {
+    settings_of_claude_code()?
+        .take_the_hook_out(&own_path()?)
+        .map_err(Failure::SettingsOfClaudeCode)
+}
+
+fn remove_the_hook(own: &OwnFolder) -> Result<(), Failure> {
+    let taken_out = take_the_hook_out_of_the_settings();
+    let ended = companion::end_each(own).map_err(Failure::CompanionsNotEnded);
+    match (taken_out, ended) {
+        (Err(cause), Err(another)) => {
+            eprintln!("{cause}");
+            Err(another)
+        }
+        (taken_out, ended) => taken_out.and(ended),
+    }
+}
+
+fn show_the_hook(own: &OwnFolder) -> Result<(), Failure> {
+    let program = settings_of_claude_code()?
+        .program_of_the_hook(&own_path()?)
+        .map_err(Failure::SettingsOfClaudeCode);
+    let of_the_hook = program.as_ref().map_or_else(
+        |_| String::new(),
+        |program| asking::line_of_the_hook(program.as_deref()),
+    );
+    let others = asking::lines_of_the_companions_and_the_last_round(own)
+        .map_err(Failure::CompanionsNotCounted)?;
+    print(&format!("{of_the_hook}{others}")).map_err(Failure::NotPrinted)?;
+    program.map(drop)
+}
+
+fn start_the_companion_of_the_session_that_begins(
+    own: impl FnOnce() -> Result<OwnFolder, Failure>,
+) -> Result<(), Failure> {
+    let opened = hook::process_of_a_session_that_a_person_opened(|name| env::var_os(name))
+        .map_err(Failure::Hook)?;
+    opened.map_or(Ok(()), |process| {
+        companion::start(&own()?, &process, &own_path()?).map_err(Failure::CompanionNotStarted)
+    })
+}
+
 fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
-    let run = take::run(own);
+    let run = take::run(own, own_path()?);
     for notice in run.notices {
         eprintln!("{notice}");
     }
@@ -74,6 +179,23 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
         .map_or(Ok(()), |id| print(&format!("{}\n", id.text())));
     run.end.map_err(Failure::Take)?;
     printed.map_err(Failure::NotPrinted)
+}
+
+fn accompany_the_process_with(number: u32, own: OwnFolder) -> Result<(), Failure> {
+    open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
+    let hivemind = own_path()?;
+    let begun = companion::process_with(number)
+        .and_then(|process| companion::begin_while_the_hook_wants_it(&own, process))
+        .map_err(Failure::Accompany)?;
+    let Some(session) = begun else {
+        return Ok(());
+    };
+    let rounds = Rounds {
+        own,
+        session,
+        hivemind,
+    };
+    companion::accompany(&rounds, &clock_of_the_computer()).map_err(Failure::Accompany)
 }
 
 fn list_the_living_sessions(own: &OwnFolder) -> Result<(), Failure> {
@@ -100,29 +222,31 @@ fn say_what_was_told(end: Result<Option<tell::Notice>, tell::Failure>) -> Result
 }
 
 fn run(command: &Command) -> Result<(), Failure> {
-    let own = own_folder()?;
+    let own = || home().map(|home| OwnFolder::of(&home));
     match command {
-        Command::KeySet => key::set(&own, io::stdin().lock()).map_err(Failure::Key),
-        Command::SessionList => list_the_living_sessions(&own),
+        Command::HookAdd => add_the_hook(),
+        Command::HookRemove => remove_the_hook(&own()?),
+        Command::HookRun => start_the_companion_of_the_session_that_begins(own)
+            .map_err(|cause| Failure::SessionTakesNoWork(Box::new(cause))),
+        Command::HookShow => show_the_hook(&own()?),
+        Command::KeySet => key::set(&own()?, io::stdin().lock()).map_err(Failure::Key),
+        Command::SessionAccompany(number) => accompany_the_process_with(*number, own()?),
+        Command::SessionList => list_the_living_sessions(&own()?),
         Command::SessionWatch(work) => {
-            let of_the_computer = Clock {
-                now: Moment::now,
-                pause: thread::sleep,
-            };
-            watcher::watch(own, work, &of_the_computer).map_err(Failure::Watch)
+            watcher::watch(own()?, work, &clock_of_the_computer()).map_err(Failure::Watch)
         }
         Command::WorkComplete(work) => {
-            say_what_was_told(tell::that_a_work_is_completed(&own, work))
+            say_what_was_told(tell::that_a_work_is_completed(&own()?, work))
         }
-        Command::WorkFail(work) => say_what_was_told(tell::that_a_work_failed(&own, work)),
+        Command::WorkFail(work) => say_what_was_told(tell::that_a_work_failed(&own()?, work)),
         Command::WorkLink { work, address } => {
-            say_what_was_told(tell::a_pull_request(&own, work, address))
+            say_what_was_told(tell::a_pull_request(&own()?, work, address))
         }
         Command::WorkShow(word) => {
-            let text = show::what_a_work_asks(&own, word).map_err(Failure::Show)?;
+            let text = show::what_a_work_asks(&own()?, word).map_err(Failure::Show)?;
             print(&text).map_err(Failure::NotPrinted)
         }
-        Command::WorkTake => take_one_work(own),
+        Command::WorkTake => take_one_work(own()?),
     }
 }
 

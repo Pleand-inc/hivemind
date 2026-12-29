@@ -7,23 +7,28 @@ What is built is these commands. No server comes with them.
 | Command | Who runs it | What it does |
 | --- | --- | --- |
 | `hivemind key set` | The person | Keeps the key by which the computer speaks to its server |
+| `hivemind hook add` | The person | Has the sessions of Claude Code that begin from then on take work while they are open |
+| `hivemind hook show` | The person | Prints whether the computer asks for work, and what it met last |
+| `hivemind hook remove` | The person | Ends that, for the open sessions too |
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
 | `hivemind session list` | The person | Prints the sessions that live |
+| `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened |
+| `hivemind session accompany <number>` | `hivemind` itself | Is that companion: takes work while the process with this number lives |
 | `hivemind session watch <identifier>` | `hivemind` itself | Watches the session of a work until it ends |
 | `hivemind work show <identifier>` | The session | Prints what the work asks |
 | `hivemind work link <identifier> <address>` | The session | Tells the server that the session opened the pull request at this address |
 | `hivemind work complete <identifier>` | The session | Tells the server that the session did what the work asks |
 | `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
 
-The text that starts a session names the commands of the session to it. What the last three tell is a step of the work. A step that the server did not take waits on the computer. The watcher of the session tells it within about a minute. Without a watcher the next of these three commands for the same work tells it, or the next `hivemind work take` while the taking is on.
+The text that starts a session names the commands of the session to it. What the last three tell is a step of the work. A step that the server did not take waits on the computer. The watcher of the session tells it within about a minute. Without a watcher the next of these three commands for the same work tells it, or the next `hivemind work take` or round of a companion while the taking is on.
 
-It is written in Rust. The taking of a work, the telling of its steps and the watching of its session each have a model in Quint. Four functions are proven with `cargo-anneal`: they decide whether time is left for a start, whether a process is that of the session, and what a watcher does next while that process is there and when it is not.
+It is written in Rust. The taking of a work, the telling of its steps, the watching of its session and the companions of open sessions each have a model in Quint. Eight functions are proven with `cargo-anneal`: they decide whether time is left for a start, whether a process is that of the session, what a watcher does next while that process is there and when it is not, whether a round is due, how long the pause is after failures and with what the server said, and whether there is room for another session.
 
 The specs are in `specs/`, one folder a part, and a change to them is a unit in `units/`, kept with `spec-units`.
 
 ## Setting a computer up
 
-Build the program with `cargo build --release --locked`, which writes `target/release/hivemind`. Then write `~/.hivemind/settings.json`:
+Build the program with `cargo build --release --locked`, which writes `target/release/hivemind`, and put it into a folder of your `PATH` where it can stay. Then write `~/.hivemind/settings.json`:
 
 ```json
 {
@@ -37,24 +42,51 @@ Build the program with `cargo build --release --locked`, which writes `target/re
 
 A session is started with `claude --bg`, and its process is found with `claude agents --json`. An agent other than Claude Code needs two more settings, each a list of texts with a program and its arguments. `agent` starts a session, prints the id of that session and ends. `sessions` prints the sessions as an array in JSON, each with its `id` and with the number of its process as `pid`. When the process is not found within 30 seconds after the start, the server hears that the start failed and that a session may run.
 
-Keep the key that the server gave the computer, and take a work:
+Keep the key that the server gave the computer, take one work to see that all of it fits together, and have the open sessions take the next ones:
 
 ```sh
 <a command that prints the key> | hivemind key set
 hivemind work take
+hivemind hook add
 ```
 
 Whoever can hand over work on the web, and whoever controls the server, can then have an agent work on the computer, with the rights that the settings of the agent give.
 
 A person who writes a server reads the spec `requests-to-the-server`.
 
-## While a session lives
+## While Claude Code is open
 
-`hivemind work take` starts a watcher for the session and ends. The watcher is a process of `hivemind` that lives as long as the process of the session, also after the terminal was closed. No process of `hivemind` stays when no session lives, and nothing is installed that the operating system keeps up.
+`hivemind hook add` puts one hook into `~/.claude/settings.json`, or into `settings.json` of the folder that `CLAUDE_CONFIG_DIR` names. Every other setting stays, and the file is written with an indent of two spaces. The hook names the program at the path by which you called it, so give the command again after you moved the program.
+
+Claude Code runs the hook when a session begins. For a session that you opened at a terminal, or that you reach from another device, the hook starts a companion: a process of `hivemind` that ends within about 10 seconds after the session. A run of `claude -p`, a session in the background and a cloud session get none. A session that was open before gets one when Claude Code begins it anew, such as after `/clear`.
+
+- The companions of all open sessions take turns. One of them does what `hivemind work take` does, and 30 seconds later the next round begins. After rounds that failed the pause grows to 5 minutes. The server can name another pause.
+- While one session of a work is at work, no further work is asked for. The key `concurrent` in the settings, a whole number from 1 to 100, allows more at a time: `"concurrent": 2`.
+- A work starts also while you are in the middle of something else. Its session stands in `claude agents` and in `hivemind session list`.
+
+`hivemind hook show` prints three lines, with a tab between their parts:
+
+| Line | What it says |
+| --- | --- |
+| `hook` | The program that the hook names, or `none` |
+| `companions` | How many open sessions have a companion |
+| `round` | When the last round ended, in UTC, and what it met, such as a session that it started or a key that is missing. `none` before the first one |
+
+To stop:
+
+- `"take": false` in the settings: the next round asks for nothing, and `true` turns it on again.
+- `hivemind hook remove`: the hook is taken out, and the companions end within about 10 seconds. Give this command before you delete the program. Otherwise Claude Code shows a hook that failed at the start of each session.
+- Close the sessions.
+
+A session that was started for a work goes on in each of these cases.
+
+## While the session of a work lives
+
+`hivemind work take` and a companion start a watcher for each session that they start. The watcher is a process of `hivemind` that lives as long as the process of the session, also after the terminal was closed. No process of `hivemind` stays when neither a session of a work nor one that you opened lives, and nothing is installed that the operating system keeps up.
 
 - Once a minute the watcher tells the server that the session lives. That says that its process is there, and not that the session gets on.
 - When the process is gone, the watcher tells the server that the session ended, within 40 seconds, unless the session told an end of its work before. Then the watcher ends.
-- A watcher that is missing, such as after a start of the computer, is started by the next `hivemind work take` while the taking is on. Until then the server hears nothing of that session.
+- A watcher that is missing, such as after a start of the computer, is started by the next `hivemind work take` or round of a companion while the taking is on. Until then the server hears nothing of that session.
 
 `hivemind session list` prints a line for each session that lives, with a tab between its four parts:
 
@@ -75,7 +107,7 @@ pnpm run lint:rust
 pnpm run format:check
 pnpm run specs:check
 pnpm run comments:check
-for model in models/taking.qnt models/telling.qnt models/watching.qnt; do
+for model in models/taking.qnt models/telling.qnt models/watching.qnt models/accompanying.qnt; do
   code-checks/node_modules/.bin/quint test "$model" --main asBuilt --backend typescript
   code-checks/node_modules/.bin/quint verify "$model" --main asBuilt --backend tlc --invariant safe
 done
@@ -87,7 +119,7 @@ done
 cargo anneal verify --request crates/hivemind-rules/proof/request.json
 ```
 
-A pull request runs all of it in the workflows `checks.yml` and `proofs.yml`, the proof when its crate or its workflow changed.
+A pull request runs all of it in the workflows `checks.yml` and `proofs.yml`, the proof when its crate or its workflow changed. The tests run there in parts at the same time, `TESTS_1` to `TESTS_3` of `checks.yml`, and a test that is in none of them fails the check.
 
 ## Licence
 

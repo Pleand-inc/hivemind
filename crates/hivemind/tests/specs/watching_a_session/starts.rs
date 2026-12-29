@@ -5,7 +5,7 @@ use std::fs::File;
 use std::thread;
 use std::time::Duration;
 
-use hivemind::start_of_a_watcher::{self, Failure};
+use hivemind::detached::{Detached, Failure};
 use tempfile::TempDir;
 
 use crate::agent::TestAgent;
@@ -75,14 +75,18 @@ fn a_watcher_that_takes_no_lock_and_opens_the_file_that_its_last_word_names() {
     thread::sleep(Duration::from_secs(60));
 }
 
+fn start_of_a_watcher_on(computer: &Computer, words: &[&str]) -> Result<(), Failure> {
+    Detached::known_by_its_lock(computer.own().folder("sessions"), W)
+        .start(&env::current_exe().unwrap(), words)
+}
+
 #[test]
 fn a_watcher_that_takes_no_lock_is_ended_and_not_counted_as_started() {
     let computer = Computer::new();
     let file = computer.home().join("opened");
 
-    let started = start_of_a_watcher::start(
-        &computer.own(),
-        W,
+    let started = start_of_a_watcher_on(
+        &computer,
         &[
             "--ignored",
             "watching_a_session::starts::a_watcher_that_takes_no_lock_and_opens",
@@ -98,11 +102,7 @@ fn a_watcher_that_takes_no_lock_is_ended_and_not_counted_as_started() {
 
 #[test]
 fn a_watcher_that_ends_before_it_takes_its_lock_is_not_counted_as_started() {
-    let started = start_of_a_watcher::start(
-        &Computer::new().own(),
-        W,
-        &["--exact", "the name of no test"],
-    );
+    let started = start_of_a_watcher_on(&Computer::new(), &["--exact", "the name of no test"]);
 
     assert!(matches!(started, Err(Failure::Ended(_))));
 }

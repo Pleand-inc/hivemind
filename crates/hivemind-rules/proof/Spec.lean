@@ -75,6 +75,34 @@ def processIsRight : List Nat → Nat → Prop
   | [runs, beganThen, beganNow], answer => answer = 1 ↔ (runs = 1 ∧ beganThen = beganNow)
   | _, _ => False
 
+def roundIsRight : List Nat → Nat → Prop
+  | [ended, pause, now], answer => answer = 1 ↔ (now < ended ∨ ended + pause ≤ now)
+  | _, _ => False
+
+def failuresIsRight : List Nat → Nat → Prop
+  | [failedInARow], pause =>
+    (failedInARow = 0 → pause = 30) ∧
+      (failedInARow = 1 → pause = 60) ∧
+      (failedInARow = 2 → pause = 120) ∧
+      (failedInARow = 3 → pause = 240) ∧
+      (3 < failedInARow → pause = 300)
+  | _, _ => False
+
+def HeldBetweenItsBounds (said held : Nat) : Prop :=
+  (said < 1 → held = 1) ∧ (3600 < said → held = 3600) ∧ (1 ≤ said → said ≤ 3600 → held = said)
+
+def serverIsRight : List Nat → Nat → Prop
+  | [own, said, startFailed], pause =>
+    ∃ held, HeldBetweenItsBounds said held ∧
+      (startFailed = 0 → pause = held) ∧
+      (startFailed = 1 → own ≤ held → pause = held) ∧
+      (startFailed = 1 → held < own → pause = own)
+  | _, _ => False
+
+def roomIsRight : List Nat → Nat → Prop
+  | [atWork, concurrent], answer => answer = 1 ↔ atWork < concurrent
+  | _, _ => False
+
 def isTimeForAStart : Rule where
   path := "rust-path-v1::is_time_for_a_start"
   takes := [.int .i64 false, .int .i64 false, .int .i64 false]
@@ -99,12 +127,40 @@ def isTheProcess : Rule where
   gives := .bool
   isRight := processIsRight
 
+def isTimeForARound : Rule where
+  path := "rust-path-v1::is_time_for_a_round"
+  takes := [.int .i64 false, .int .i64 false, .int .i64 false]
+  gives := .bool
+  isRight := roundIsRight
+
+def pauseAfterFailures : Rule where
+  path := "rust-path-v1::pause_after_failures"
+  takes := [.int .i64 false]
+  gives := .int .i64 false
+  isRight := failuresIsRight
+
+def pauseWithTheServer : Rule where
+  path := "rust-path-v1::pause_with_the_server"
+  takes := [.int .i64 false, .int .i64 false, .bool]
+  gives := .int .i64 false
+  isRight := serverIsRight
+
+def hasRoom : Rule where
+  path := "rust-path-v1::has_room"
+  takes := [.int .i64 false, .int .i64 false]
+  gives := .bool
+  isRight := roomIsRight
+
 noncomputable def specs : Specs :=
   ⟨fun _ _ => True, fun program =>
     Keeps program isTimeForAStart ∧
       Keeps program actBesideTheProcess ∧
       Keeps program actWithoutTheProcess ∧
-      Keeps program isTheProcess⟩
+      Keeps program isTheProcess ∧
+      Keeps program isTimeForARound ∧
+      Keeps program pauseAfterFailures ∧
+      Keeps program pauseWithTheServer ∧
+      Keeps program hasRoom⟩
 
 end Spec
 

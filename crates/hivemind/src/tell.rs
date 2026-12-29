@@ -115,9 +115,9 @@ pub fn server_of_this_computer(own: &OwnFolder) -> Result<Server, Unsent> {
 }
 
 fn tell_the_step(own: &OwnFolder, mut record: Record, step: SessionStep) -> Result<(), Failure> {
-    let server =
+    let mut server =
         server_of_this_computer(own).map_err(|cause| Failure::Waits(record.id.clone(), cause))?;
-    let telling = waiting_steps::tell(&server, own, &mut record);
+    let telling = waiting_steps::tell(&mut server, own, &mut record);
     if !record.steps.have_told(&step) {
         return telling
             .end
@@ -131,9 +131,9 @@ fn tell_the_step(own: &OwnFolder, mut record: Record, step: SessionStep) -> Resu
 
 fn tell_the_other_steps(own: &OwnFolder, mut record: Record) -> Result<Notice, Failure> {
     if record.first_step_that_waits().is_some() {
-        let server = server_of_this_computer(own)
+        let mut server = server_of_this_computer(own)
             .map_err(|cause| Failure::AnotherStepWaits(record.id.clone(), cause))?;
-        waiting_steps::tell(&server, own, &mut record)
+        waiting_steps::tell(&mut server, own, &mut record)
             .end
             .map_err(|cause| {
                 Failure::AnotherStepWaits(record.id.clone(), Unsent::NotTold(cause))

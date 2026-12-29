@@ -63,6 +63,7 @@ pub struct TestServer {
     address: SocketAddr,
     thread: JoinHandle<Seen>,
     arrivals: Receiver<Arrival>,
+    works: Sender<Reply>,
 }
 
 pub const ASKED_FOR_A_WORK: &str = r#"POST /holds {"kinds":["session"]}"#;
@@ -131,6 +132,14 @@ impl Reply {
 
     pub fn of(status: u16, body: &str) -> Self {
         Self::whole(answer(status, body))
+    }
+
+    pub fn with_retry_after(value: &str, status: u16, body: &str) -> Self {
+        Self::whole(answer_with(
+            &format!("Retry-After: {value}\r\n"),
+            status,
+            body,
+        ))
     }
 
     pub fn with_w() -> Self {
@@ -272,13 +281,45 @@ fn listener_at(address: &str) -> TcpListener {
     TcpListener::bind(address).unwrap()
 }
 
+enum Afterwards {
+    Closes,
+    GivesTheWorksThatItGets,
+}
+
+struct Manner {
+    replies: Replies,
+    afterwards: Afterwards,
+}
+
+impl From<Replies> for Manner {
+    fn from(replies: Replies) -> Self {
+        Self {
+            replies,
+            afterwards: Afterwards::Closes,
+        }
+    }
+}
+
 struct Desk {
     to_heartbeats: IntoIter<Reply>,
     to_others: IntoIter<Reply>,
     arrived: Sender<Arrival>,
+    works: Receiver<Reply>,
+    afterwards: Afterwards,
 }
 
 impl Desk {
+    fn reply_afterwards_to(&self, arrival: &Arrival) -> Reply {
+        match self.afterwards {
+            Afterwards::Closes => Reply::closed(),
+            Afterwards::GivesTheWorksThatItGets if arrival.said == ASKED_FOR_A_WORK => self
+                .works
+                .try_recv()
+                .unwrap_or_else(|_| Reply::without_a_work()),
+            Afterwards::GivesTheWorksThatItGets => Reply::taken(),
+        }
+    }
+
     fn request_and_reply_on(&mut self, stream: &mut impl Read) -> Option<(Request, Reply)> {
         let request = Request::from(stream)?;
         let arrival = Arrival {
@@ -288,7 +329,9 @@ impl Desk {
         let reply = if arrival.is_a_heartbeat() {
             self.to_heartbeats.next().unwrap_or_else(Reply::taken)
         } else {
-            self.to_others.next().unwrap_or_else(Reply::closed)
+            self.to_others
+                .next()
+                .unwrap_or_else(|| self.reply_afterwards_to(&arrival))
         };
         self.arrived.send(arrival).unwrap();
         Some((request, reply))
@@ -327,18 +370,41 @@ impl Arrival {
 }
 
 impl TestServer {
-    fn start(listener: TcpListener, replies: Replies, tls: Option<ServerConfig>) -> Self {
+    fn start(listener: TcpListener, manner: impl Into<Manner>, tls: Option<ServerConfig>) -> Self {
+        let Manner {
+            replies,
+            afterwards,
+        } = manner.into();
         let (arrived, arrivals) = channel();
+        let (works, works_that_it_gets) = channel();
         let desk = Desk {
             to_heartbeats: replies.to_heartbeats.into_iter(),
             to_others: replies.to_others.into_iter(),
             arrived,
+            works: works_that_it_gets,
+            afterwards,
         };
         Self {
             address: listener.local_addr().unwrap(),
             thread: thread::spawn(move || serve(&listener, desk, tls.as_ref())),
             arrivals,
+            works,
         }
+    }
+
+    pub fn that_goes_on_after(replies: Vec<Reply>) -> Self {
+        let manner = Manner {
+            replies: Replies {
+                to_heartbeats: Vec::new(),
+                to_others: replies,
+            },
+            afterwards: Afterwards::GivesTheWorksThatItGets,
+        };
+        Self::start(listener_at("127.0.0.1:0"), manner, None)
+    }
+
+    pub fn gets(&self, work: Reply) {
+        self.works.send(work).unwrap();
     }
 
     pub fn next_arrival(&self) -> String {

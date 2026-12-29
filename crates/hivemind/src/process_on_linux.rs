@@ -1,9 +1,12 @@
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use crate::process::Process;
 
 const FOLDER_OF_THE_PROCESSES: &str = "/proc";
+const END_OF_AN_ARGUMENT: u8 = 0;
 const STATES_OF_AN_ENDED_PROCESS: [&str; 2] = ["Z", "X"];
 const FIELDS_BETWEEN_THE_STATE_AND_THE_BEGINNING: usize = 18;
 
@@ -29,4 +32,21 @@ pub fn process_in(processes: &Path, number: u32) -> Option<Process> {
 #[must_use]
 pub fn process_with(number: u32) -> Option<Process> {
     process_in(Path::new(FOLDER_OF_THE_PROCESSES), number)
+}
+
+#[must_use]
+pub fn arguments_in(processes: &Path, number: u32) -> Option<Vec<OsString>> {
+    let bytes = fs::read(processes.join(number.to_string()).join("cmdline")).ok()?;
+    let arguments = bytes.strip_suffix(&[END_OF_AN_ARGUMENT])?;
+    Some(
+        arguments
+            .split(|byte| *byte == END_OF_AN_ARGUMENT)
+            .map(|argument| OsStr::from_bytes(argument).to_owned())
+            .collect(),
+    )
+}
+
+#[must_use]
+pub fn arguments_of(number: u32) -> Option<Vec<OsString>> {
+    arguments_in(Path::new(FOLDER_OF_THE_PROCESSES), number)
 }

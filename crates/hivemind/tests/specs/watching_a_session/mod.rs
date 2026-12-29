@@ -7,7 +7,7 @@ mod listed;
 mod looks;
 mod missing;
 mod one;
-mod outlives;
+pub mod outlives;
 mod replaced;
 mod settings_of_the_time;
 mod starts;

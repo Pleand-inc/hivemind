@@ -17,7 +17,7 @@ use crate::work::{KEY, W};
 
 const TIME_OF_A_HEARTBEAT: Duration = Duration::from_secs(75);
 
-fn a_terminal_that_runs(script: &str, computer: &Computer) -> Child {
+pub fn a_terminal_that_runs(script: &str, computer: &Computer) -> Child {
     let script_of_the_terminal = if cfg!(target_os = "macos") {
         r#"exec script -q /dev/null /bin/sh -c "$SCRIPT""#
     } else {

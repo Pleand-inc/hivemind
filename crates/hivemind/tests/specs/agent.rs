@@ -14,9 +14,9 @@ const TELL: &str = r#"tell() { cat > "$here/$1.new" && mv "$here/$1.new" "$here/
 const PROLOGUE: &str = r#"
 leave_a_session() {
   umask 022
-  count=$(wc -l < "$here/starts")
+  count=$(wc -l < "$here/sessions")
   id=7c5dcf5d
-  [ "$count" -gt 1 ] && id="7c5dcf5$((count))"
+  [ "$count" -gt 0 ] && id="7c5dcf5$((count + 1))"
   sleep 300 < /dev/null > /dev/null 2>&1 &
   echo "$id $!" >> "$here/sessions"
   echo "session $id"

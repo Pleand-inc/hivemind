@@ -15,7 +15,11 @@
       "is_time_for_a_start",
       "act_beside_the_process",
       "act_without_the_process",
-      "is_the_process"
+      "is_the_process",
+      "is_time_for_a_round",
+      "pause_after_failures",
+      "pause_with_the_server",
+      "has_room"
     ]
   },
   "proof": {

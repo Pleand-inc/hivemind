@@ -123,20 +123,150 @@ theorem right_process : Answers Captured.program 3 Captured.body_3 Spec.processI
       (fun another => says_no (fun both => another both.2))
       (fun same => says_yes (And.intro raised same))
 
+theorem walked_round :
+    symProgExecTree (entryProgForBody Captured.program 4) [] 100
+      (symProgEntry 4 Captured.body_4
+        [symbol .i64 0, symbol .i64 1, symbol .i64 2]) = some
+      (.splitBool (.cmp .lt (taken .i64 2) (taken .i64 0))
+        (givesTest (.cmp .ge (.binOp .sub (taken .i64 2) (taken .i64 0)) (taken .i64 1)))
+        (givesTruth true)) := by
+  first | exact rfl | (conv => lhs; reduce)
+
+theorem right_round : Answers Captured.program 4 Captured.body_4 Spec.roundIsRight := by
+  refine three rfl rfl rfl walked_round
+    fun env ended pause now readsEnded readsPause readsNow => ?_
+  refine parts (is_below readsNow readsEnded) (fun later => ?_) (fun setBack => ?_)
+  · have within : ended ≤ now := Nat.le_of_not_lt later
+    exact ends_with_test (is_at_least (reads_difference readsNow readsEnded within) readsPause)
+      (fun early => says_no (fun either => either.elim later
+        (Nat.not_le_of_gt (sum_past within (Nat.lt_of_not_le early)))))
+      (fun due => says_yes (Or.inr (sum_within within due)))
+  · exact ends_with_true (says_yes (Or.inl setBack))
+
+theorem walked_failures :
+    symProgExecTree (entryProgForBody Captured.program 5) [] 100
+      (symProgEntry 5 Captured.body_5 [symbol .i64 0]) = some
+      (.splitBool (.cmp .eq (taken .i64 0) (literal .i64 0))
+        (.splitBool (.cmp .eq (taken .i64 0) (literal .i64 1))
+          (.splitBool (.cmp .eq (taken .i64 0) (literal .i64 2))
+            (.splitBool (.cmp .eq (taken .i64 0) (literal .i64 3))
+              (givesNumber .i64 300)
+              (givesNumber .i64 240))
+            (givesNumber .i64 120))
+          (givesNumber .i64 60))
+        (givesNumber .i64 30)) := by
+  first | exact rfl | (conv => lhs; reduce)
+
+theorem right_failures : Answers Captured.program 5 Captured.body_5 Spec.failuresIsRight := by
+  refine one rfl rfl rfl walked_failures fun env failed readsFailed => ?_
+  refine parts (is_equal readsFailed (reads_literal (by decide))) (fun some => ?_) (fun none => ?_)
+  · refine parts (is_equal readsFailed (reads_literal (by decide))) (fun notOne => ?_)
+      (fun one => ?_)
+    · refine parts (is_equal readsFailed (reads_literal (by decide))) (fun notTwo => ?_)
+        (fun two => ?_)
+      · refine parts (is_equal readsFailed (reads_literal (by decide))) (fun notThree => ?_)
+          (fun three => ?_)
+        · exact ends_with_number (by decide)
+            ⟨fun none => absurd none some, fun one => absurd one notOne,
+              fun two => absurd two notTwo, fun three => absurd three notThree, fun _ => rfl⟩
+        · subst three
+          exact ends_with_number (by decide) ⟨by decide, by decide, by decide, by decide, by decide⟩
+      · subst two
+        exact ends_with_number (by decide) ⟨by decide, by decide, by decide, by decide, by decide⟩
+    · subst one
+      exact ends_with_number (by decide) ⟨by decide, by decide, by decide, by decide, by decide⟩
+  · subst none
+    exact ends_with_number (by decide) ⟨by decide, by decide, by decide, by decide, by decide⟩
+
+def givesAtLeastItsOwn (compared : SymScalar) (pause : SymVal) : SymPathTree :=
+  .splitBool (.var 2) (.ret pause [])
+    (.splitBool (.cmp .lt compared (taken .i64 0)) (.ret pause []) (.ret (symbol .i64 0) []))
+
+theorem walked_server :
+    symProgExecTree (entryProgForBody Captured.program 6) [] 100
+      (symProgEntry 6 Captured.body_6 [symbol .i64 0, symbol .i64 1, flagAt 2]) = some
+      (.splitBool (.cmp .lt (taken .i64 1) (literal .i64 1))
+        (.splitBool (.cmp .gt (taken .i64 1) (literal .i64 3600))
+          (givesAtLeastItsOwn (taken .i64 1) (symbol .i64 1))
+          (givesAtLeastItsOwn (literal .i64 3600) (.conc (number .i64 3600))))
+        (.splitBool (.cmp .gt (taken .i64 1) (literal .i64 3600))
+          (givesAtLeastItsOwn (literal .i64 1) (.conc (number .i64 1)))
+          (givesAtLeastItsOwn (literal .i64 3600) (.conc (number .i64 3600))))) := by
+  first | exact rfl | (conv => lhs; reduce)
+
+theorem keeps_its_own {program : Program} {env : SymEnv} {own said held : Nat} {failed : Bool}
+    {compared : SymScalar} {pause : SymVal} (readsOwn : Reads env (taken .i64 0) .i64 own)
+    (told : SymBool.eval env (.var 2) = failed) (readsHeld : Reads env compared .i64 held)
+    (known : pause.eval env = number .i64 held) (within : HeldBetweenItsBounds said held) :
+    Holds program env Spec.serverIsRight [own, said, bit failed]
+      (givesAtLeastItsOwn compared pause) := by
+  refine parts_at_a_flag told (fun nothing => ?_) (fun something => ?_)
+  · have lowered : bit failed = 0 := congrArg bit nothing
+    exact ends_with_what_reads readsHeld.1 known
+      ⟨held, within, fun _ => rfl, fun _ _ => rfl,
+        fun raised => absurd (lowered.symm.trans raised) (by decide)⟩
+  · have raised : bit failed = 1 := congrArg bit something
+    have notLowered : ¬ bit failed = 0 :=
+      fun lowered => absurd (raised.symm.trans lowered) (by decide)
+    refine parts (is_below readsHeld readsOwn) (fun enough => ?_) (fun short => ?_)
+    · exact ends_with_what_reads readsHeld.1 known
+        ⟨held, within, fun _ => rfl, fun _ _ => rfl, fun _ short => absurd short enough⟩
+    · exact ends_with_what_reads readsOwn.1 (symbol_of readsOwn)
+        ⟨held, within, fun lowered => absurd lowered notLowered,
+          fun _ enough => absurd short (Nat.not_lt_of_ge enough), fun _ _ => rfl⟩
+
+theorem right_server : Answers Captured.program 6 Captured.body_6 Spec.serverIsRight := by
+  refine two_before_a_flag rfl rfl rfl walked_server
+    fun env own said failed readsOwn readsSaid told => ?_
+  have readsShortest : Reads env (literal .i64 1) .i64 1 := reads_literal (by decide)
+  have readsLongest : Reads env (literal .i64 3600) .i64 3600 := reads_literal (by decide)
+  refine parts (is_below readsSaid readsShortest) (fun notBelow => ?_) (fun below => ?_)
+  · refine parts (is_above readsSaid readsLongest) (fun notAbove => ?_) (fun above => ?_)
+    · exact keeps_its_own readsOwn told readsSaid (symbol_of readsSaid)
+        ⟨fun below => absurd below notBelow, fun above => absurd above notAbove, fun _ _ => rfl⟩
+    · exact keeps_its_own readsOwn told readsLongest rfl
+        ⟨fun below => absurd below notBelow, fun _ => rfl,
+          fun _ within => absurd above (Nat.not_lt_of_ge within)⟩
+  · refine parts (is_above readsSaid readsLongest) (fun notAbove => ?_) (fun above => ?_)
+    · exact keeps_its_own readsOwn told readsShortest rfl
+        ⟨fun _ => rfl, fun above => absurd above notAbove,
+          fun within => absurd below (Nat.not_lt_of_ge within)⟩
+    · exact absurd (Nat.lt_trans above below) (by decide)
+
+theorem walked_room :
+    symProgExecTree (entryProgForBody Captured.program 7) [] 100
+      (symProgEntry 7 Captured.body_7 [symbol .i64 0, symbol .i64 1]) = some
+      (givesTest (.cmp .lt (taken .i64 0) (taken .i64 1))) := by
+  first | exact rfl | (conv => lhs; reduce)
+
+theorem right_room : Answers Captured.program 7 Captured.body_7 Spec.roomIsRight := by
+  refine two rfl rfl rfl walked_room fun env atWork concurrent readsAtWork readsConcurrent => ?_
+  exact ends_with_test (is_below readsAtWork readsConcurrent) says_no says_yes
+
 theorem all_kept :
     Keeps Captured.program Spec.isTimeForAStart ∧
       Keeps Captured.program Spec.actBesideTheProcess ∧
       Keeps Captured.program Spec.actWithoutTheProcess ∧
-      Keeps Captured.program Spec.isTheProcess :=
+      Keeps Captured.program Spec.isTheProcess ∧
+      Keeps Captured.program Spec.isTimeForARound ∧
+      Keeps Captured.program Spec.pauseAfterFailures ∧
+      Keeps Captured.program Spec.pauseWithTheServer ∧
+      Keeps Captured.program Spec.hasRoom :=
   ⟨⟨0, Captured.body_0, rfl, rfl, rfl, rfl, right_time⟩,
     ⟨1, Captured.body_1, rfl, rfl, rfl, rfl, right_beside⟩,
     ⟨2, Captured.body_2, rfl, rfl, rfl, rfl, right_without⟩,
-    ⟨3, Captured.body_3, rfl, rfl, rfl, rfl, right_process⟩⟩
+    ⟨3, Captured.body_3, rfl, rfl, rfl, rfl, right_process⟩,
+    ⟨4, Captured.body_4, rfl, rfl, rfl, rfl, right_round⟩,
+    ⟨5, Captured.body_5, rfl, rfl, rfl, rfl, right_failures⟩,
+    ⟨6, Captured.body_6, rfl, rfl, rfl, rfl, right_server⟩,
+    ⟨7, Captured.body_7, rfl, rfl, rfl, rfl, right_room⟩⟩
 
 public theorem verify : Expected.claim :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl,
     each_verified ⟨sound_of rfl right_time, sound_of rfl right_beside,
-      sound_of rfl right_without, sound_of rfl right_process, True.intro⟩,
+      sound_of rfl right_without, sound_of rfl right_process,
+      sound_of rfl right_round, sound_of rfl right_failures,
+      sound_of rfl right_server, sound_of rfl right_room, True.intro⟩,
     all_kept⟩
 
 end Proof

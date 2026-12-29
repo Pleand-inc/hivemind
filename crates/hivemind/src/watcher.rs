@@ -1,16 +1,19 @@
 use std::ffi::OsStr;
 use std::fmt;
+use std::path::Path;
 use std::time::Duration;
 
 use nix::errno::Errno;
 
+use crate::detached::{self, Detached, detach};
 use crate::identifier::Identifier;
 use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
 use crate::record;
-use crate::start_of_a_watcher::{self, detach, lock};
 use crate::watch::{Act, Clock, TIME_BETWEEN_LOOKS, Watch};
 use crate::watched_work::WatchedWork;
+
+const FOLDER_OF_THE_LOCKS: &str = "sessions";
 
 #[derive(Debug)]
 pub enum Failure {
@@ -44,8 +47,16 @@ impl fmt::Display for Failure {
     }
 }
 
-pub fn start(own: &OwnFolder, id: &Identifier) -> Result<(), start_of_a_watcher::Failure> {
-    start_of_a_watcher::start(own, id.text(), &["session", "watch", id.text()])
+fn watcher_of(own: &OwnFolder, id: &Identifier) -> Detached {
+    Detached::known_by_its_lock(own.folder(FOLDER_OF_THE_LOCKS), id.text())
+}
+
+pub fn is_there(own: &OwnFolder, id: &Identifier) -> Result<bool, own_folder::Failure> {
+    watcher_of(own, id).holds_its_lock()
+}
+
+pub fn start(own: &OwnFolder, id: &Identifier, hivemind: &Path) -> Result<(), detached::Failure> {
+    watcher_of(own, id).start(hivemind, &["session", "watch", id.text()])
 }
 
 pub fn watch(
@@ -58,7 +69,8 @@ pub fn watch(
     let Some(session) = record.session else {
         return Err(Failure::NoSession(record.id));
     };
-    let _held_until_the_end = lock(&own, record.id.text())
+    let _held_until_the_end = watcher_of(&own, &record.id)
+        .lock()
         .map_err(Failure::NotLocked)?
         .ok_or_else(|| Failure::WatchedAlready(record.id.clone()))?;
     let mut watch = Watch::begun_at((clock.now)(), session.process.clone());

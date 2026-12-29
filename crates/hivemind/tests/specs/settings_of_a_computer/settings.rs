@@ -28,7 +28,7 @@ fn every_key() {
     ));
     let projects = TempDir::new().unwrap();
     let text = format!(
-        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
         server.address(),
         projects.path(),
         agent.program(),
@@ -73,9 +73,35 @@ fn no_agent_is_named() {
 
 #[test]
 fn a_key_that_does_not_exist() {
-    assert_refused_for("takes", |server| {
+    let errors = errors_of_a_run_refused_with(|server| {
         format!(r#"{{"server":"{server}","folder":"/","take":true,"takes":true}}"#)
     });
+
+    for key in [
+        "takes",
+        "server",
+        "folder",
+        "take",
+        "concurrent",
+        "agent",
+        "sessions",
+    ] {
+        assert!(errors.contains(&format!("\"{key}\"")), "{key}: {errors}");
+    }
+}
+
+#[test]
+fn a_number_of_another_form() {
+    for number in ["0", "101", "-1", "1.5", r#""2""#] {
+        let errors = errors_of_a_run_refused_with(|server| {
+            format!(r#"{{"server":"{server}","folder":"/","take":true,"concurrent":{number}}}"#)
+        });
+
+        assert!(
+            errors.contains("the value of \"concurrent\" cannot be used"),
+            "{number}: {errors}"
+        );
+    }
 }
 
 #[test]

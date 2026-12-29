@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::own_folder::{self, OwnFolder};
 use crate::record::{self, AllRecords, Record};
-use crate::start_of_a_watcher::holds_the_lock;
+use crate::watcher;
 
 #[derive(Debug)]
 pub enum Failure {
@@ -37,19 +37,19 @@ fn line_of(own: &OwnFolder, record: &Record) -> Result<Option<String>, Failure> 
     else {
         return Ok(None);
     };
-    let id = record.id.text();
     let work = if record.steps.hold_an_end_of_the_work() {
         "ended"
     } else {
         "working"
     };
-    let watcher = if holds_the_lock(own, id).map_err(Failure::WatcherNotKnown)? {
+    let watcher = if watcher::is_there(own, &record.id).map_err(Failure::WatcherNotKnown)? {
         "watched"
     } else {
         "unwatched"
     };
     Ok(Some(format!(
-        "{id}\t{}\t{work}\t{watcher}\n",
+        "{}\t{}\t{work}\t{watcher}\n",
+        record.id.text(),
         session.process.number
     )))
 }

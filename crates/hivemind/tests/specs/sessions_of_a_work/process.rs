@@ -4,9 +4,10 @@ use std::fs;
 use std::process::{self, Command};
 
 use hivemind::process::Process;
-use hivemind::process_on_linux::process_in;
+use hivemind::process_on_linux::{arguments_in, process_in};
 use tempfile::TempDir;
 
+use crate::companions::OpenSession;
 use crate::processes::wait_until;
 
 const AFTER_THE_STATE: &str =
@@ -64,6 +65,36 @@ fn a_process_that_began_at_another_moment_is_another_one() {
 
     assert!(!of_another_moment.is_there());
     assert!(!of_an_earlier_start_of_the_computer.is_there());
+}
+
+#[test]
+fn the_arguments_of_a_process_are_read() {
+    let words = ["--print", "Say what --sdk-url does", "--sdk-url=x"];
+    let mut open = OpenSession::with_the_arguments(&words);
+
+    let arguments = open.process.arguments().unwrap();
+
+    assert!(arguments.ends_with(&words.map(Into::into)));
+    open.ends();
+    assert_eq!(open.process.arguments(), None);
+}
+
+#[test]
+fn the_arguments_of_a_process_are_read_from_the_files_of_linux() {
+    let processes = TempDir::new().unwrap();
+    let folder = processes.path().join("4711");
+    fs::create_dir(&folder).unwrap();
+    let with_the_line = |line: &str| {
+        fs::write(folder.join("cmdline"), line).unwrap();
+        arguments_in(processes.path(), 4711)
+    };
+
+    assert_eq!(
+        with_the_line("claude\0\0Say it\0--sdk-url\0"),
+        Some(["claude", "", "Say it", "--sdk-url"].map(Into::into).into())
+    );
+    assert_eq!(with_the_line(""), None);
+    assert_eq!(arguments_in(processes.path(), 4712), None);
 }
 
 #[test]

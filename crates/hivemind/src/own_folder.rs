@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, ErrorKind, Write};
@@ -16,6 +17,8 @@ pub enum Failure {
     NotMade(PathBuf, io::Error),
     NotWritten(PathBuf, io::Error),
     NotLocked(PathBuf, io::Error),
+    NotRemoved(PathBuf, io::Error),
+    NotRead(PathBuf, io::Error),
 }
 
 impl fmt::Display for Failure {
@@ -36,10 +39,27 @@ impl fmt::Display for Failure {
             Self::NotLocked(file, cause) => {
                 write!(formatter, "{} could not be locked: {cause}", file.display())
             }
+            Self::NotRemoved(file, cause) => {
+                write!(
+                    formatter,
+                    "{} could not be removed: {cause}",
+                    file.display()
+                )
+            }
+            Self::NotRead(folder, cause) => {
+                write!(formatter, "{} could not be read: {cause}", folder.display())
+            }
         }
     }
 }
 
+pub enum LockThatWasMade {
+    Taken(File),
+    IsHeld,
+    IsGone,
+}
+
+#[derive(Clone)]
 pub struct OwnFolder {
     around: Vec<PathBuf>,
     path: PathBuf,
@@ -61,15 +81,26 @@ fn make_for_the_person_alone(folder: &Path) -> io::Result<()> {
     fs::set_permissions(folder, Permissions::from_mode(FOLDER_OF_THE_PERSON_ALONE))
 }
 
-fn remove_what_a_stopped_run_left(file: &Path) -> io::Result<()> {
+fn remove_unless_it_is_gone(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
         Err(cause) if cause.kind() != ErrorKind::NotFound => Err(cause),
         Ok(()) | Err(_) => Ok(()),
     }
 }
 
+fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {
+    match fs::read_dir(folder) {
+        Ok(entries) => entries
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect(),
+        Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        Err(cause) => Err(cause),
+    }
+}
+
 fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    remove_what_a_stopped_run_left(file)?;
+    let left_by_a_stopped_run = file;
+    remove_unless_it_is_gone(left_by_a_stopped_run)?;
     let mut opened = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -104,9 +135,8 @@ fn is_locked(file: &Path) -> io::Result<bool> {
     }
 }
 
-fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>> {
+fn locked_within(longest_wait: Duration, opened: File) -> io::Result<Option<File>> {
     let start = Instant::now();
-    let opened = opened_for_a_lock(file)?;
     loop {
         let is_late = start.elapsed() >= longest_wait;
         match opened.try_lock() {
@@ -116,6 +146,16 @@ fn locked_within(longest_wait: Duration, file: &Path) -> io::Result<Option<File>
             Err(TryLockError::Error(cause)) => return Err(cause),
         }
     }
+}
+
+fn locked_where_it_was_made(longest_wait: Duration, file: &Path) -> io::Result<LockThatWasMade> {
+    let opened = match OpenOptions::new().write(true).open(file) {
+        Ok(opened) => opened,
+        Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(LockThatWasMade::IsGone),
+        Err(cause) => return Err(cause),
+    };
+    let taken = locked_within(longest_wait, opened)?;
+    Ok(taken.map_or(LockThatWasMade::IsHeld, LockThatWasMade::Taken))
 }
 
 impl OwnFolder {
@@ -173,7 +213,19 @@ impl OwnFolder {
     pub fn lock_within(&self, longest_wait: Duration, name: &str) -> Result<Option<File>, Failure> {
         self.make()?;
         let file = self.file(name);
-        locked_within(longest_wait, &file).map_err(|cause| Failure::NotLocked(file, cause))
+        opened_for_a_lock(&file)
+            .and_then(|opened| locked_within(longest_wait, opened))
+            .map_err(|cause| Failure::NotLocked(file, cause))
+    }
+
+    pub fn lock_that_was_made(
+        &self,
+        longest_wait: Duration,
+        name: &str,
+    ) -> Result<LockThatWasMade, Failure> {
+        let file = self.file(name);
+        locked_where_it_was_made(longest_wait, &file)
+            .map_err(|cause| Failure::NotLocked(file, cause))
     }
 
     pub fn lock_unless_held(&self, name: &str) -> Result<Option<File>, Failure> {
@@ -186,6 +238,15 @@ impl OwnFolder {
         opened_for_a_lock(&file)
             .map(drop)
             .map_err(|cause| Failure::NotLocked(file, cause))
+    }
+
+    pub fn remove(&self, name: &str) -> Result<(), Failure> {
+        let file = self.file(name);
+        remove_unless_it_is_gone(&file).map_err(|cause| Failure::NotRemoved(file, cause))
+    }
+
+    pub fn names(&self) -> Result<Vec<OsString>, Failure> {
+        names_in(&self.path).map_err(|cause| Failure::NotRead(self.path.clone(), cause))
     }
 
     pub fn holds_a_lock(&self, name: &str) -> Result<bool, Failure> {
