@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use super::{HOLDS_MOVE_THE_BUTTON, Start, list_of};
+use super::{HOLDS_MOVE_THE_BUTTON, LET_GO_OF, Start, list_of};
 use crate::session_on_the_record::assert_holds_each;
 
 const LIMIT: usize = 10_000;
@@ -213,6 +213,107 @@ fn more_names_than_fit() {
         &[&format!(
             "\nHeld by this session:\n{lines}The works are shortened here, {left} more names are left out, and `hivemind work list` prints them as the server gives them.\nHeld by other sessions: 0."
         )],
+    );
+}
+
+fn names_of_200_characters(letter: &str) -> Vec<String> {
+    (1..=200)
+        .map(|number| format!("{letter}{number:0>199}"))
+        .collect()
+}
+
+fn reminder_with_let_go_of(yours: &[String], names: &[String]) -> String {
+    let free: Vec<_> = names
+        .iter()
+        .map(|name| format!(r#"{{"name":"{name}","wasYours":true}}"#))
+        .collect();
+    Start::answered_with(&format!(
+        r#"{{"yours":[{}],"others":[],"free":[{}]}}"#,
+        yours.join(","),
+        free.join(",")
+    ))
+    .reminder()
+}
+
+fn count_of_those_in(reminder: &str, names: &[String]) -> usize {
+    names
+        .iter()
+        .take_while(|name| reminder.contains(name.as_str()))
+        .count()
+}
+
+fn line_on_commands_left_out(count: usize) -> String {
+    format!(
+        "Left out of these: {count}. `hivemind work list` prints them among those that no session holds.\n"
+    )
+}
+
+#[test]
+fn more_works_that_were_let_go_of_than_fit() {
+    let request = "r".repeat(1_000);
+    let held = format!(r#"{{"name":"move-the-button","request":"{request}"}}"#);
+    let names = names_of_200_characters("f");
+
+    let reminder = reminder_with_let_go_of(&[held], &names);
+
+    assert_fits(&reminder);
+    let line_of_one_more_command = 223;
+    assert!(units_of(&reminder) + line_of_one_more_command > LIMIT);
+    let told = count_of_those_in(&reminder, &names);
+    assert!(told >= 35, "{told}");
+    let commands: Vec<_> = names[..told]
+        .iter()
+        .map(|name| format!("  hivemind work claim {name}\n"))
+        .collect();
+    let commands = commands.concat();
+    let left_out = line_on_commands_left_out(names.len() - told);
+    assert_holds_each(
+        &reminder,
+        &[&format!(
+            "\nHeld by this session:\n  move-the-button\n{SHORTENED}\n{LET_GO_OF}{commands}{left_out}Held by other sessions: 0."
+        )],
+    );
+}
+
+#[test]
+fn more_works_of_both_groups_than_fit() {
+    let names = names_of_200_characters("y");
+    let yours: Vec<_> = names
+        .iter()
+        .map(|name| format!(r#"{{"name":"{name}"}}"#))
+        .collect();
+
+    let reminder = reminder_with_let_go_of(&yours, &names_of_200_characters("f"));
+
+    assert_fits(&reminder);
+    let told = count_of_those_in(&reminder, &names);
+    assert!(told >= 40, "{told}");
+    let left = names.len() - told;
+    let left_out = line_on_commands_left_out(200);
+    assert_holds_each(
+        &reminder,
+        &[&format!(
+            "\nThe works are shortened here, {left} more names are left out, and `hivemind work list` prints them as the server gives them.\n{LET_GO_OF}{left_out}Held by other sessions: 0."
+        )],
+    );
+    assert!(!reminder.contains("hivemind work claim"), "{reminder}");
+}
+
+#[test]
+fn commands_that_do_not_fit_beside_no_work_that_is_held() {
+    let names = names_of_200_characters("f");
+
+    let reminder = reminder_with_let_go_of(&[], &names);
+
+    assert_fits(&reminder);
+    assert!(!reminder.contains("shortened here"), "{reminder}");
+    let left = names.len() - count_of_those_in(&reminder, &names);
+    assert_holds_each(
+        &reminder,
+        &[
+            &format!("\nHeld by this session:\n  none\n{LET_GO_OF}"),
+            &line_on_commands_left_out(left),
+        ],
     );
 }
 

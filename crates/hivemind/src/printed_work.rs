@@ -122,9 +122,14 @@ pub fn groups_of(works: &Works, places_that_are_missing: &[Place]) -> String {
         .iter()
         .map(|held| entry_of(&held.work, Some(&held.holder)))
         .collect();
+    let entries_of_free_ones = works
+        .free
+        .iter()
+        .map(|free| entry_of(&free.work, None))
+        .collect();
     let of_the_others = [
         (HELD_BY_OTHER_SESSIONS, entries_of_others),
-        (HELD_BY_NO_SESSION, entries_of(&works.free)),
+        (HELD_BY_NO_SESSION, entries_of_free_ones),
     ]
     .map(|(label, entries)| {
         group(
@@ -172,5 +177,17 @@ pub fn option_that_names(place: &Place) -> Option<String> {
             "--organisation {}",
             as_one_word_of_a_shell(&in_one_line(organisation))
         )),
+    }
+}
+
+#[must_use]
+pub fn command_that_claims(work: &Work) -> String {
+    let name = work.name.text();
+    let option =
+        option_that_names(&work.place).map_or_else(String::new, |option| format!(" {option}"));
+    if name.starts_with('-') {
+        format!("hivemind work claim{option} -- {name}")
+    } else {
+        format!("hivemind work claim {name}{option}")
     }
 }

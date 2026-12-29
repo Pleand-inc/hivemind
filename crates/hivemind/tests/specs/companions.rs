@@ -20,7 +20,7 @@ use crate::computer::{Computer, PROGRAM};
 use crate::hook_of_claude_code::{ATTENDED, PROCESS, hook_command_of};
 use crate::processes::{LONGEST_WAIT, kill, wait_until};
 use crate::quick_watcher::{quick_clock, seconds};
-use crate::runs::{Started, computer_of, in_the_environment_of_a_test, start};
+use crate::runs::{Started, computer_of, in_the_environment_of_a_test, shell_on, start};
 use crate::server::{ASKED_FOR_A_WORK, Arrival, Replies, TestServer};
 use crate::session::Session;
 use crate::session_on_the_record::{S, VARIABLE_OF_THE_SESSION};
@@ -147,6 +147,12 @@ pub fn hook_of(hivemind: &Path, computer: &Computer, session: &Process) -> Comma
 
 pub fn hook_on(computer: &Computer, session: &Process) -> Command {
     hook_of(Path::new(PROGRAM), computer, session)
+}
+
+pub fn hook_with_a_closed_input_on(computer: &Computer, session: &Process) -> Command {
+    let mut command = shell_on(computer, r#"exec "$0" hook run <&-"#);
+    command.arg(PROGRAM).envs(variables_of_a_hook(session));
+    command
 }
 
 pub fn companion_with_the_number(computer: &Computer, number: &str) -> Command {

@@ -6,7 +6,7 @@ States what a computer and a server say to each other when the computer takes wo
 
 A work is one thing that is to be done. A person handed it over on a web, or a session wrote it into the record itself. One that was handed over has an identifier, a kind, and a text that says what it asks. A computer is one on which the program `hivemind` runs, and its key tells the server which computer it is. A hold is the time for which a work that was handed over belongs to one computer. A session is one of Claude Code or of another agent, which does what a work asks. The computer started it for a work that was handed over, or a person opened it. A session lives as long as its process on the computer. A step is what the computer tells of a work that it took: how the start of its session ended, which pull request the session opened, that the session ended, and how the work ended. A heartbeat is a request that says that the session of a work lives. A question is one call of a tool that waits until somebody allows or denies it. It ended when nobody can answer it on the web any more.
 
-The record is what the server keeps of all works. In it each work has a name, and a work is `held` by one session, `open` when no session holds it, or `done`. The session that holds a work is its holder. The request of a work is what a person asked for with it, a text in the words of that person. It can have parts, one text for each thing that it asks for, and each part is done or not done. The number of a part is its place in the list of the parts, and the first has the number 1. In this spec "the request of a work" always means that text, and every other request is one that the computer sends. A command is one of `start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release` and `complete`, with which a session writes the record.
+The record is what the server keeps of all works. In it each work has a name, and a work is `held` by one session, `open` when no session holds it, or `done`. The session that holds a work is its holder. The request of a work is what a person asked for with it, a text in the words of that person. It can have parts, one text for each thing that it asks for, and each part is done or not done. The number of a part is its place in the list of the parts, and the first has the number 1. In this spec "the request of a work" always means that text, and every other request is one that the computer sends. A command is one of `start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release` and `complete`, with which a session writes the record. A leaving is the request with which the computer tells that the person left a session that a person had opened, by ending it at its prompt.
 
 When a computer asks for a work:
 
@@ -89,7 +89,21 @@ What a server does with a work that a session takes over:
 - It answers the commands of the holder before from then on like those of each other session that does not hold the work, `request`, `tick`, `untick`, `note`, `release` and `complete` with `not-holder`. Nothing else tells that session of the change.
 - When it knows no taking over, it passes over `said` and refuses the `claim` with `held`.
 
-In the scenarios the server is one that the test starts, its address is `https://work.example/hivemind`, the key of the computer is `k-3f9a`, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`, Q is the identifier of a question, and P is the address `https://code.example/ada/engine/pull/12`. The commands with which a session tells a step are those of the spec `steps-of-a-session`, the watcher, which sends the heartbeats, is that of the spec `watching-a-session`, the companion of an open session, which asks by itself, is that of the spec `asking-while-a-session-is-open`, and the spec `questions-of-a-session` says when a session has a question, when it is told with what it asks, and when it ended. In the scenarios on a question it asks for the call of `Bash` with the input `{"command":"uname -s"}`, and `answers` is `true` in the settings of the computer, unless a scenario says otherwise. The spec `holding-work` says how a session gives the commands and what they print. In the scenarios on the record S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened, and the work has the name `move-the-button`.
+What a server does when a person left a session:
+
+- It makes each work that the session holds `open`, in every place of the person, and leaves the request, the parts, the notes and the branches as they are. It does so also with a work that was handed over and that this session claimed or took over. Works that other sessions hold stay as they are.
+- It decides in one act for each place which works the session holds and that nobody holds them any more. So a session that takes one of them over at the same moment holds it afterwards, whichever of the two came first.
+- It keeps with each of these works that this session held it until its person left. It gives the work in `free` with `"wasYours":true` to that session, until a session claims the work or anything else changes it. It says to no other session whose work it was.
+- It takes the leaving of a session that holds nothing, and of one that it never heard of, with a status from 200 to 299 and changes nothing. The computer does not know what a session holds, and tells the leaving of each session that a person opened.
+- It takes a second leaving like the first. A session can be resumed under the same name and be left again.
+- It counts a leaving as no sign that the session is there, and ties the session to no computer for it. When it tied the session to another computer before, it changes nothing and answers with 409.
+- It answers so soon after the arrival that the answer comes within the 5 seconds after which the computer gives the leaving up, because the person waits at the terminal for it. So it gives a leaving up some seconds earlier than a command, such as 4 seconds after its arrival, undoes what it had begun, and does nothing of it later. A leaving that takes effect late can take the works from the same session, which its person has resumed.
+- When it could not let go of the works of each place, it answers with another status than 200 to 299 and 404. What it did in the other places can stay.
+- It gets no leaving for a session that is named by the identifier of a work. That session ends with the step `session-ended`, and what the server does with the other works that it holds is its own decision.
+- It gets no leaving when the terminal was closed, when the process was killed, when the computer was turned off, sleeps or has no network, and when the person has no hook for it. The works then stay held. That no leaving came says nothing of the session, and neither does the time since its last sign.
+- When it knows no leaving, it answers with 404, and gives no `wasYours`.
+
+In the scenarios the server is one that the test starts, its address is `https://work.example/hivemind`, the key of the computer is `k-3f9a`, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`, Q is the identifier of a question, and P is the address `https://code.example/ada/engine/pull/12`. The commands with which a session tells a step are those of the spec `steps-of-a-session`, the watcher, which sends the heartbeats, is that of the spec `watching-a-session`, the companion of an open session, which asks by itself, is that of the spec `asking-while-a-session-is-open`, the spec `leaving-a-session` says when the computer tells a leaving, and the spec `questions-of-a-session` says when a session has a question, when it is told with what it asks, and when it ended. In the scenarios on a question it asks for the call of `Bash` with the input `{"command":"uname -s"}`, and `answers` is `true` in the settings of the computer, unless a scenario says otherwise. The spec `holding-work` says how a session gives the commands and what they print. In the scenarios on the record S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened, and the work has the name `move-the-button`.
 
 ## Requirements
 
@@ -1027,7 +1041,7 @@ One command is one request. Whatever the answer is, and also without one, the co
 
 ### Requirement: The rules on a request hold for the record
 
-The rules of this spec on the address, the proxy, the key, redirects, the 10 seconds and the certificate hold for the request of a command and for `GET /works`. An answer of either has arrived when it is whole. The `GET /works` that the hook of the spec `telling-a-session-its-works` sends has 5 seconds in the place of the 10, which begin at the same moment.
+The rules of this spec on the address, the proxy, the key, redirects, the 10 seconds and the certificate hold for the request of a command, for `GET /works` and for a leaving. An answer of each has arrived when it is whole. The `GET /works` that the hook of the spec `telling-a-session-its-works` sends, and a leaving, have 5 seconds in the place of the 10, which begin at the same moment.
 
 #### Scenario: An answer that does not come
 
@@ -1043,6 +1057,21 @@ The rules of this spec on the address, the proxy, the key, redirects, the 10 sec
 
 - **WHEN** the hook runs for S while `ALL_PROXY` names a second server, in another case while the server answers with 307 and the address of a second server, and in a third while it shows a certificate that the system does not trust
 - **THEN** the second server gets nothing, in the first two cases the server gets one `GET /hivemind/works` with the header `Authorization: Bearer k-3f9a`, and in the third no request
+
+#### Scenario: An answer to a leaving that does not come
+
+- **WHEN** a person leaves S, and the server sends nothing, in another case the status 200, the header `Content-Length: 100` and no body, in a third one byte of the body in each second, and in a fourth the connection is never taken
+- **THEN** the computer gives the request up between 4.9 and 7 seconds after it began it, has no answer, and sends the request no second time
+
+#### Scenario: A leaving on the way to the server
+
+- **WHEN** a person leaves S while `ALL_PROXY` names a second server, in another case while the server answers with 307 and the address of a second server, and in a third while it shows a certificate that the system does not trust
+- **THEN** the second server gets nothing, in the first two cases the server gets one leaving, and in the third no request
+
+#### Scenario: A leaving at two addresses of the server
+
+- **WHEN** the address is `https://work.example`, and in another case `https://work.example/hivemind/`, and a person leaves S
+- **THEN** the leaving arrives at `/sessions/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/leave`, and in the other case at `/hivemind/sessions/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/leave`
 
 #### Scenario: The key
 
@@ -1061,7 +1090,12 @@ The rules of this spec on the address, the proxy, the key, redirects, the 10 sec
 
 ### Requirement: `Retry-After` of the record changes no pause
 
-The header `Retry-After` in an answer to a command or to `GET /works` changes nothing on the computer.
+The header `Retry-After` in an answer to a command, to `GET /works` or to a leaving changes nothing on the computer.
+
+#### Scenario: A pause that is named to a leaving
+
+- **WHEN** a second session is open whose companion ended a round, and in the pause after it the server answers the leaving of S with 503 and `Retry-After: 600`
+- **THEN** the next request of a round arrives between 30 and 43 seconds after the end of the last one, and the server gets no second leaving in that time
 
 #### Scenario: A pause that is named to a session
 
@@ -1095,6 +1129,8 @@ Each entry is an object with `name`, which is one or more lower-case letters fro
 | `state` | A word for how the session is: `alive`, `silent` when its last sign is long ago, `left` when its person left it. `null`, not there, or another word are allowed |
 | `workedAt` | When the session last worked, a text in the form of RFC 3339 in UTC, `null` or not there |
 
+An entry of `free` can have `wasYours`. It is `true` when the session of the request held the work, and the last thing that happened to the work is that it was let go of because the person left that session. `false`, `null` and a field that is not there say nothing of the kind.
+
 Beside the three lists the body can have `notRead`, a list of the places whose works the server could not read: for each the text with which a command names the organisation, and `null` for the works without one. When the field is not there, is `null` or is empty, every place was read.
 
 The computer takes each text of a holder as it is, and does not look at its length or its form. An answer of another status, of another form or above 1,000,000 bytes gives no list.
@@ -1108,6 +1144,11 @@ The computer takes each text of a holder as it is, and does not look at its leng
 
 - **WHEN** an entry of `yours`, one of `others` and one of `free` each have `request`, two `parts` of which one is done, `what`, `progress`, `waits`, `next` and a branch with a pull request
 - **THEN** the computer reads each of these values in each of the three
+
+#### Scenario: Works that were let go of
+
+- **WHEN** `free` has four works, with `"wasYours":true`, `false`, `null` and without the field, and in another case one with `"wasYours":"yes"`
+- **THEN** the computer reads the four works, the first as one that was let go of when the person left the session and the other three as works that nobody holds, and in the other case it has no list
 
 #### Scenario: Works of several organisations
 
@@ -1162,3 +1203,21 @@ The computer counts `request` as done only when the work in the answer has as `r
 
 - **WHEN** S gives `start` and `open` with the request `Move it` and the part `a`, and the answer has the request `Push it` and the part `b`, in another case neither, and `claim`, `note`, `release` and `complete` are answered with a request and parts that are not done
 - **THEN** the computer counts each command as done
+
+### Requirement: The computer tells a leaving with `POST /sessions/<session>/leave`
+
+`<session>` is the session that the person left. The body is `{}`. The request has the headers of a command, and holds beside the session and the key nothing of the computer or of the session: no reason, no folder, no process and no name of a work.
+
+#### Scenario: A person leaves
+
+- **WHEN** a person leaves S, which runs in the folder `/Users/ada/engine` and holds `move-the-button`
+- **THEN** the server gets one `POST` at `/hivemind/sessions/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/leave` with the body `{}` and the headers `Authorization: Bearer k-3f9a` and `Content-Type: application/json`, and `k-3f9a` in no other part of it, and `/Users/ada`, `move-the-button`, `prompt_input_exit`, the name of the computer, the number of the process of the session and the name of the person's account in none
+
+### Requirement: The status of the answer says whether the server took a leaving
+
+A status from 200 to 299 says that the server took the leaving, and that the session holds no work any more. 404 says that the server knows no leavings. Any other status, and no answer, leave open whether the works are still held. The computer does not read the body.
+
+#### Scenario: Each status
+
+- **WHEN** the server answers the leaving of S with 200 and a body that is no JSON, with 204, 404, 307, 400, 401, 409, 500 and 503, and in a further case closes the connection, each in a case of its own
+- **THEN** the computer counts the leaving as taken after 200 and 204, takes the server for one that knows no leavings after 404, and in every other case counts it as neither

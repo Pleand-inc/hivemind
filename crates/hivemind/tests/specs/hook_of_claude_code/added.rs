@@ -8,7 +8,10 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use crate::computer::{Computer, PROGRAM};
-use crate::hook_of_claude_code::{assert_done, hook_command_of, settings_with_the_hook_of};
+use crate::hook_of_claude_code::{
+    COMMAND_OF_SOMEBODY_ELSE, END, START, assert_done, entry_with, hook_command_of, hook_of,
+    settings_with_the_events, settings_with_the_hook_of,
+};
 use crate::runs::{copy_of_hivemind_in, ran_with};
 
 fn assert_that_the_hook_names(hivemind: &Path, computer: &Computer) {
@@ -36,10 +39,27 @@ fn no_settings_file() {
             "begin from now on",
             "take work",
             "are told the works that they hold",
+            "leaves at the prompt are let go of",
         ] {
             assert!(ran.output.contains(part), "{part}: {}", ran.output);
         }
     }
+}
+
+#[test]
+fn the_hook_of_an_earlier_version() {
+    let own = entry_with(&[&hook_of(PROGRAM)]);
+    let of_others = entry_with(&[COMMAND_OF_SOMEBODY_ELSE]);
+    let at_a_start = [of_others.as_str(), &own, &of_others];
+    let before = settings_with_the_events(&[(START, &at_a_start)]);
+    let computer = Computer::with_settings_of_claude_code(&before);
+
+    assert_done(&computer.runs_the_hook_command("add"));
+
+    assert_eq!(
+        computer.text_of_the_settings_of_claude_code(),
+        settings_with_the_events(&[(START, &at_a_start), (END, &[&own])])
+    );
 }
 
 #[test]

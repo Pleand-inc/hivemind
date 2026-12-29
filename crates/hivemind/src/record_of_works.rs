@@ -165,10 +165,19 @@ pub struct WorkOfAnotherSession {
 
 #[derive(Debug, Deserialize)]
 #[serde(expecting = "an object")]
+pub struct WorkOfNoSession {
+    #[serde(rename = "wasYours")]
+    was_yours: Option<bool>,
+    #[serde(flatten)]
+    pub work: Work,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
 pub struct Works {
     pub yours: Vec<Work>,
     pub others: Vec<WorkOfAnotherSession>,
-    pub free: Vec<Work>,
+    pub free: Vec<WorkOfNoSession>,
     #[serde(rename = "notRead")]
     pub not_read: Option<Vec<Place>>,
     #[serde(flatten)]
@@ -282,6 +291,13 @@ impl Work {
     fn has_a_part_that_is(&self, done: bool, number: Option<u32>) -> bool {
         self.numbered_parts()
             .any(|(place, part)| Some(place) == number && part.done == done)
+    }
+}
+
+impl WorkOfNoSession {
+    #[must_use]
+    pub fn was_let_go_of(&self) -> bool {
+        self.was_yours == Some(true)
     }
 }
 

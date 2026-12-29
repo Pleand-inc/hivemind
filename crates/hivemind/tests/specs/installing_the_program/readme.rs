@@ -277,7 +277,7 @@ fn the_line_for_a_hook_of_another_build() {
 
     assert_eq!(ran.status.code(), Some(0), "{}", text_of(&ran));
     let settings = computer.text_of_the_settings_of_claude_code();
-    assert_eq!(settings.matches("\"command\":").count(), 1, "{settings}");
+    assert_eq!(settings.matches("\"command\":").count(), 2, "{settings}");
     let after = format!("hook\t{}", computer.place().display());
     assert_eq!(hook_shown_on(computer), after);
 }

@@ -30,6 +30,10 @@ fn a_file_of_another_form() {
             r#"{"hooks":{"SessionStart":{}}}"#,
             r#""SessionStart" is no list"#,
         ),
+        (
+            r#"{"hooks":{"SessionEnd":{}}}"#,
+            r#""SessionEnd" is no list"#,
+        ),
         (r#"{"model":"opus",}"#, "is no JSON"),
         (r#"{"model":"opus"} {}"#, "is no JSON"),
         (r#"{"model":"opus","env":{"A":1 2}}"#, "is no JSON"),

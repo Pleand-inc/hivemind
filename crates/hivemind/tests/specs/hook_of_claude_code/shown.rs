@@ -8,7 +8,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::companions::{Accompanied, OpenSession, hook_on};
 use crate::computer::{Computer, PROGRAM};
-use crate::hook_of_claude_code::{assert_done, one_companion_of};
+use crate::hook_of_claude_code::{
+    END, START, assert_done, entry_with, hook_of, one_companion_of, settings_with_the_events,
+};
 use crate::processes::is_running;
 use crate::runs::ran_with;
 use crate::session::Session;
@@ -84,10 +86,11 @@ fn a_computer_that_asks() {
         .lines()
         .map(|line| line.split('\t').collect())
         .collect();
-    let [hook, count, round, questions] = &lines[..] else {
+    let [hook, leaving, count, round, questions] = &lines[..] else {
         panic!("{lines:?}")
     };
     assert_eq!(hook[..], ["hook", PROGRAM]);
+    assert_eq!(leaving[..], ["leaving", PROGRAM]);
     assert_eq!(count[..], ["companions", "2"]);
     assert_eq!(questions[..2], ["questions", "unknown"]);
     assert_eq!(questions.len(), 3, "{questions:?}");
@@ -110,10 +113,50 @@ fn a_computer_without_the_hook() {
     assert_done(&shown);
     let settings = computer.settings_file();
     let questions = format!("questions\tunknown\t{} could not", settings.display());
-    let lines = format!("hook\tnone\ncompanions\t0\nround\tnone\n{questions}");
+    let lines = format!("hook\tnone\nleaving\tnone\ncompanions\t0\nround\tnone\n{questions}");
     assert!(shown.output.starts_with(&lines), "{}", shown.output);
-    assert_eq!(shown.output.lines().count(), 4, "{}", shown.output);
+    assert_eq!(shown.output.lines().count(), 5, "{}", shown.output);
     assert_eq!(fs::read_dir(computer.home()).unwrap().count(), 0);
+}
+
+fn first_two_lines_shown_with(settings: &str) -> [String; 2] {
+    let computer = Computer::with_settings_of_claude_code(settings);
+
+    let shown = computer.runs_the_hook_command("show");
+
+    assert_done(&shown);
+    let mut lines = shown.output.lines().map(str::to_owned);
+    [lines.next().unwrap(), lines.next().unwrap()]
+}
+
+#[test]
+fn the_hook_of_an_earlier_version_is_there() {
+    let own = entry_with(&[&hook_of(PROGRAM)]);
+
+    let [hook, leaving] =
+        first_two_lines_shown_with(&settings_with_the_events(&[(START, &[&own])]));
+
+    assert_eq!(hook, format!("hook\t{PROGRAM}"));
+    let after = leaving.strip_prefix("leaving\tnone\t").unwrap();
+    assert!(after.contains("hivemind hook add"), "{leaving}");
+}
+
+#[test]
+fn two_programs_and_an_end_without_a_start() {
+    const OLD: &str = "/usr/old/hivemind";
+    let [own, old] = [PROGRAM, OLD].map(|hivemind| entry_with(&[&hook_of(hivemind)]));
+    for (settings, of_the_hook) in [
+        (
+            settings_with_the_events(&[(START, &[&own]), (END, &[&old])]),
+            PROGRAM,
+        ),
+        (settings_with_the_events(&[(END, &[&old])]), "none"),
+    ] {
+        assert_eq!(
+            first_two_lines_shown_with(&settings),
+            [format!("hook\t{of_the_hook}"), format!("leaving\t{OLD}")]
+        );
+    }
 }
 
 #[test]
@@ -209,7 +252,7 @@ fn the_file_on_the_last_round() {
         let shown = computer.runs_the_hook_command("show");
 
         assert_done(&shown);
-        assert_eq!(shown.output.lines().nth(2), Some(line), "{text}");
-        assert_eq!(shown.output.lines().count(), 4, "{text}");
+        assert_eq!(shown.output.lines().nth(3), Some(line), "{text}");
+        assert_eq!(shown.output.lines().count(), 5, "{text}");
     }
 }

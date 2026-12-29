@@ -16,8 +16,10 @@ use hivemind::detached;
 use hivemind::event_of_a_hook::{self, Event};
 use hivemind::hook::{self, Opened};
 use hivemind::identifier::Identifier;
+use hivemind::input_of_a_hook::WhatHappened;
 use hivemind::kept_questions::{self, QuestionsOfAWork};
 use hivemind::key;
+use hivemind::leaving;
 use hivemind::living_sessions;
 use hivemind::moment::{Moment, millisecond_of};
 use hivemind::one_line::in_one_line;
@@ -29,7 +31,7 @@ use hivemind::question::{self, OpenQuestion, Question};
 use hivemind::record;
 use hivemind::record_of_works::works_told_to;
 use hivemind::reminder;
-use hivemind::requests::{self, Server};
+use hivemind::requests::{self, LONGEST_WAIT_OF_A_HOOK, Server};
 use hivemind::round::Rounds;
 use hivemind::session_of_a_command::{Session, session_that_runs_it};
 use hivemind::settings;
@@ -59,6 +61,8 @@ enum Failure {
     WorksNotRead(requests::Failure),
     AnswerNotPutIntoJson(serde_json::Error),
     Key(key::Failure),
+    Leaving(leaving::Failure),
+    LeavingNotSent(Box<Self>),
     List(living_sessions::Failure),
     Show(record::Failure),
     OpenFiles(open_files::Failure),
@@ -108,6 +112,10 @@ impl fmt::Display for Failure {
                 write!(formatter, "The open sessions go on taking work. {cause}")
             }
             Self::Key(cause) => cause.fmt(formatter),
+            Self::Leaving(cause) => cause.fmt(formatter),
+            Self::LeavingNotSent(cause) => {
+                formatter.write_str(&leaving::line_when_nothing_was_sent(cause))
+            }
             Self::List(cause) => cause.fmt(formatter),
             Self::Show(cause) => cause.fmt(formatter),
             Self::OpenFiles(cause) => cause.fmt(formatter),
@@ -164,7 +172,7 @@ fn add_the_hook() -> Result<(), Failure> {
         .put_the_hook_in(&own_path()?)
         .map_err(Failure::SettingsOfClaudeCode)?;
     print(&format!(
-        "The hook stands in {}. The sessions of Claude Code that begin from now on take work and are told the works that they hold.\n",
+        "The hook stands in {}. The sessions of Claude Code that begin from now on take work and are told the works that they hold. The works of a session that its person leaves at the prompt are let go of.\n",
         settings.path().display()
     ))
     .map_err(Failure::NotPrinted)
@@ -190,18 +198,17 @@ fn remove_the_hook(own: &OwnFolder) -> Result<(), Failure> {
 
 fn show_the_hook(own: &OwnFolder) -> Result<(), Failure> {
     let hivemind = own_path()?;
-    let program = settings_of_claude_code()?
-        .program_of_the_hook(&hivemind)
+    let programs = settings_of_claude_code()?
+        .programs_of_the_hook(&hivemind)
         .map_err(Failure::SettingsOfClaudeCode);
-    let of_the_hook = program.as_ref().map_or_else(
-        |_| String::new(),
-        |program| asking::line_of_the_hook(program.as_deref()),
-    );
+    let of_the_hook = programs
+        .as_ref()
+        .map_or_else(|_| String::new(), asking::lines_of_the_hook);
     let others = asking::lines_of_the_companions_and_the_last_round(own)
         .map_err(Failure::CompanionsNotCounted)?;
     let of_the_questions = asking::line_of_the_questions(own, &hivemind);
     print(&format!("{of_the_hook}{others}{of_the_questions}")).map_err(Failure::NotPrinted)?;
-    program.map(drop)
+    programs.map(drop)
 }
 
 fn line_on_the_work_of(session: &Session) -> Result<String, Failure> {
@@ -218,7 +225,7 @@ fn works_of(session: &Session, server: Result<Server, tell::Unsent>) -> Result<S
     let works = works_told_to(
         Some(session.at_the_server()),
         &mut server,
-        reminder::LONGEST_WAIT,
+        LONGEST_WAIT_OF_A_HOOK,
     )
     .map_err(Failure::WorksNotRead)?;
     Ok(reminder::with_the_works(&line_on_the_work, &works, read_at))
@@ -270,6 +277,17 @@ fn answer_at_the_start_of_a_session(
     };
     let output = answer.output().map_err(Failure::AnswerNotPutIntoJson)?;
     print(&output).map_err(Failure::NotPrinted)
+}
+
+fn tell_that_the_person_left(
+    own: impl FnOnce() -> Result<OwnFolder, Failure>,
+) -> Result<(), Failure> {
+    let opened = hook::how_the_session_was_opened(|name| env::var_os(name));
+    if leaving::nobody_was_there(&opened) {
+        return Ok(());
+    }
+    let own = own().map_err(|cause| Failure::LeavingNotSent(Box::new(cause)))?;
+    leaving::tell_the_server(&own, opened, |name| env::var_os(name)).map_err(Failure::Leaving)
 }
 
 fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
@@ -357,7 +375,11 @@ fn run(command: &Command) -> Result<(), Failure> {
     match command {
         Command::HookAdd => add_the_hook(),
         Command::HookRemove => remove_the_hook(&own()?),
-        Command::HookRun => answer_at_the_start_of_a_session(own),
+        Command::HookRun => match WhatHappened::read_from(io::stdin().lock()) {
+            WhatHappened::Start => answer_at_the_start_of_a_session(own),
+            WhatHappened::ThePersonLeft => tell_that_the_person_left(own),
+            WhatHappened::AnotherEnd => Ok(()),
+        },
         Command::HookShow => show_the_hook(&own()?),
         Command::KeySet => key::set(&own()?, io::stdin().lock()).map_err(Failure::Key),
         Command::QuestionAsk(work) => question_of_the_session(work, own)

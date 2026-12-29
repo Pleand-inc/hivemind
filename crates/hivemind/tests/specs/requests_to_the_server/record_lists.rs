@@ -119,6 +119,23 @@ Held by no session:
 }
 
 #[test]
+fn works_that_were_let_go_of() {
+    let output = output_of(
+        r#"{"yours":[],"others":[],"free":[{"name":"oil-the-lift","wasYours":true},{"name":"paint-the-door","wasYours":false},{"name":"air-the-attic","wasYours":null},{"name":"sweep-the-yard"}]}"#,
+    );
+
+    assert_holds_each(
+        &output,
+        &[
+            "\nHeld by no session:\n  oil-the-lift\n  paint-the-door\n  air-the-attic\n  sweep-the-yard\n",
+        ],
+    );
+    assert_no_list(&listed(
+        r#"{"yours":[],"others":[],"free":[{"name":"oil-the-lift","wasYours":"yes"}]}"#,
+    ));
+}
+
+#[test]
 fn a_work_with_every_value() {
     const VALUES: &str = "    request: r\n    part 1, not done: x\n    part 2, done: y\n    what: a\n    progress: b\n    waits: c\n    next: d\n    branch: engine:feat/a #12\n";
 

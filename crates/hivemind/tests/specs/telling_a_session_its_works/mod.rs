@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod held;
+mod let_go_of;
 mod not_read;
 mod others;
 mod output;
@@ -22,6 +23,7 @@ use crate::work::W;
 
 const FIRST_LINE: &str = "The record of works, as hivemind read it at 2026-12-30T03:12:05Z for this session. It replaces what an earlier text of this kind in this conversation says.";
 const TIME_OF_THE_SCENARIOS: &str = "2026-12-30T03:12:05Z";
+const LET_GO_OF: &str = "Let go of when the person left this session, and held by no session now. A claim holds one again:\n";
 const HOLDS_MOVE_THE_BUTTON: &str = r#"{"name":"move-the-button"}"#;
 const HOLDS_PAINT_THE_DOOR: &str = r#"{"name":"paint-the-door"}"#;
 
@@ -37,6 +39,12 @@ fn list_of(yours: &str) -> String {
 fn numbers_of(others: usize, free: usize) -> String {
     format!(
         "Held by other sessions: {others}. Held by no session: {free}. None of these is a work of this session, and `hivemind work list` prints them."
+    )
+}
+
+fn numbers_beside_those_let_go_of(others: usize, free: usize) -> String {
+    format!(
+        "Held by other sessions: {others}. Held by no session, beside the ones above: {free}. None of these is a work of this session, and `hivemind work list` prints them."
     )
 }
 

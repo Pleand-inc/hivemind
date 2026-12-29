@@ -1,12 +1,14 @@
 use std::path::Path;
 
 use crate::companion;
+use crate::hook_in_the_settings::Programs;
 use crate::hooks_of_a_session::HooksOfASession;
 use crate::last_round::LastRound;
 use crate::own_folder::{self, OwnFolder};
 use crate::settings;
 
 const NOTHING: &str = "none";
+const HOW_THE_HOOK_COMES_TO_AN_END: &str = "The works of a session that its person leaves stay held. `hivemind hook add` puts the hook in that lets go of them.";
 
 fn line_of(parts: &[&str]) -> String {
     let parts: Vec<_> = parts
@@ -26,8 +28,14 @@ fn line_of_the_last_round(own: &OwnFolder) -> String {
 }
 
 #[must_use]
-pub fn line_of_the_hook(program: Option<&str>) -> String {
-    line_of(&["hook", program.unwrap_or(NOTHING)])
+pub fn lines_of_the_hook(programs: &Programs) -> String {
+    let at_a_start = programs.at_a_start.as_deref();
+    let of_the_leaving = match (programs.at_an_end.as_deref(), at_a_start) {
+        (Some(program), _) => line_of(&["leaving", program]),
+        (None, Some(_)) => line_of(&["leaving", NOTHING, HOW_THE_HOOK_COMES_TO_AN_END]),
+        (None, None) => line_of(&["leaving", NOTHING]),
+    };
+    line_of(&["hook", at_a_start.unwrap_or(NOTHING)]) + &of_the_leaving
 }
 
 #[must_use]

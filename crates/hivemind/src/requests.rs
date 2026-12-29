@@ -6,7 +6,8 @@ use http::{HeaderValue, Response, StatusCode};
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig};
-use ureq::{Agent, Body};
+use ureq::typestate::WithBody;
+use ureq::{Agent, Body, RequestBuilder};
 
 use crate::address::Address;
 use crate::decision::Decision;
@@ -15,6 +16,7 @@ use crate::key::Key;
 use crate::pull_request::PullRequest;
 
 pub const LONGEST_WAIT: Duration = Duration::from_secs(10);
+pub const LONGEST_WAIT_OF_A_HOOK: Duration = Duration::from_secs(5);
 const MOST_BYTES_OF_AN_ANSWER: u64 = 1_000_000;
 const KIND: &str = "session";
 const ASKS_FOR_A_WORK: &str = r#"{"kinds":["session"]}"#;
@@ -157,6 +159,12 @@ pub enum AnswerToAQuestion {
     Given(Decision),
     NotYet,
     QuestionEnded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReceptionOfALeaving {
+    Taken,
+    NoLeavingsKnown,
 }
 
 #[derive(Serialize)]
@@ -385,13 +393,15 @@ impl Server {
         Ok(answer)
     }
 
-    fn answer_to(&mut self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
-        let answer = self
-            .agent
+    fn post_to(&self, path: &str) -> RequestBuilder<WithBody> {
+        self.agent
             .post(self.address.followed_by(path))
             .header(AUTHORIZATION, self.header_with_the_key())
             .content_type("application/json")
-            .send(body);
+    }
+
+    fn answer_to(&mut self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
+        let answer = self.post_to(path).send(body);
         self.arrived(answer, LONGEST_WAIT)
     }
 
@@ -447,6 +457,29 @@ impl Server {
     pub fn send_a_heartbeat_of(&mut self, id: &Identifier) -> Result<(), Failure> {
         self.answer_to(&format!("/works/{}/heartbeats", id.text()), "{}")
             .map(drop)
+    }
+
+    pub fn tell_the_leaving_of(
+        &mut self,
+        session: &Identifier,
+    ) -> Result<ReceptionOfALeaving, Failure> {
+        let answer = self
+            .post_to(&format!("/sessions/{}/leave", session.text()))
+            .config()
+            .timeout_global(Some(LONGEST_WAIT_OF_A_HOOK))
+            .build()
+            .send("{}");
+        let status = self
+            .arrived(answer, LONGEST_WAIT_OF_A_HOOK)
+            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT_OF_A_HOOK))?
+            .status;
+        if status.is_success() {
+            Ok(ReceptionOfALeaving::Taken)
+        } else if status == StatusCode::NOT_FOUND {
+            Ok(ReceptionOfALeaving::NoLeavingsKnown)
+        } else {
+            Err(Failure::AnotherStatus(status))
+        }
     }
 
     pub fn tell_a_question(
