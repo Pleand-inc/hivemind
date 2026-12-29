@@ -2,18 +2,226 @@
 
 A program on a person's computer that takes the work handed over on a web and starts an agent session for it. The computer asks a server outward and takes no connection from outside. A person registers the computer once, and the server is one whose address the person sets.
 
-Nothing of it is built yet. It is to be written in Rust, with proofs by `cargo-anneal` and models in Quint.
+What is built is these commands. No server comes with them.
+
+| Command | Who runs it | What it does |
+| --- | --- | --- |
+| `hivemind key set` | The person | Keeps the key by which the computer speaks to its server |
+| `hivemind hook add` | The person | Has the sessions of Claude Code that begin from then on take work while they are open |
+| `hivemind hook show` | The person | Prints whether the computer asks for work, what it met last, and whether the sessions of works tell their questions |
+| `hivemind hook remove` | The person | Ends that, for the open sessions too |
+| `hivemind work take` | The person | Takes one work from the server and starts a session for it |
+| `hivemind session list` | The person | Prints the sessions that live |
+| `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened |
+| `hivemind question ask <identifier>` | Claude Code | Tells the server that the session of a work waits at a question for a permission, and hands an answer of the web to the session |
+| `hivemind question settle <identifier>` | Claude Code | Keeps that a call ran, so that its question ends after a yes at the terminal |
+| `hivemind session accompany <number>` | `hivemind` itself | Is that companion: takes work while the process with this number lives |
+| `hivemind session watch <identifier>` | `hivemind` itself | Watches the session of a work until it ends |
+| `hivemind work show <identifier>` | The session | Prints what the work asks |
+| `hivemind work link <identifier> <address>` | The session | Tells the server that the session opened the pull request at this address |
+| `hivemind work complete <identifier>` | The session | Tells the server that the session did what the work asks |
+| `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
+
+The text that starts a session names the commands of the session to it. What the last three tell is a step of the work. A step that the server did not take waits on the computer. The watcher of the session tells it within about a minute. Without a watcher the next of these three commands for the same work tells it, or the next `hivemind work take` or round of a companion while the taking is on.
+
+It is written in Rust. The taking of a work, the telling of its steps, the watching of its session, the companions of open sessions and the questions of a session each have a model in Quint. Nine functions are proven with `cargo-anneal`: they decide whether time is left for a start, whether a process is that of the session, what a watcher does next while that process is there and when it is not, whether a round is due, how long the pause is after failures and with what the server said, whether there is room for another session, and whether an answer of the web allows a call, denies it or decides nothing.
 
 The specs are in `specs/`, one folder a part, and a change to them is a unit in `units/`, kept with `spec-units`.
+
+## Installing
+
+A [release](https://github.com/Pleand-inc/hivemind/releases) holds a package for macOS and an archive for each of the two kinds of Linux, on x86-64 and on arm64. There is no program for Windows. The lines for each system install the newest release. The same lines bring a newer version later: they replace the program at its place, and a hook that names it stays as it is.
+
+`releases/latest/download` in the lines is the newest release. For one version write `releases/download/v0.1.0` in its place, with the number of that version. An older version is installed over a newer one in the same way.
+
+### Installing on macOS
+
+The program needs macOS 11.0 or a newer one. These lines compare the package with its checksum and install it as `/usr/local/bin/hivemind`, for Apple silicon and Intel alike:
+
+```sh
+(
+  cd "$(mktemp -d)" &&
+    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/hivemind-macos.pkg &&
+    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/SHA256SUMS &&
+    grep ' hivemind-macos.pkg$' SHA256SUMS | shasum --algorithm 256 --check &&
+    sudo installer -pkg hivemind-macos.pkg -target /
+)
+```
+
+The package carries no signature of Apple and is not notarized. So macOS does not open it the first time when a browser downloaded it. After you tried to open it, go to the System Settings, open Privacy & Security, and press Open Anyway beside the name of the package. The lines above download with `curl` and do not meet this.
+
+### Installing on Linux
+
+The program needs the C library of Ubuntu 24.04 or a newer one. These lines save the install script and start it, and it puts the program at `~/.local/bin/hivemind`:
+
+```sh
+(
+  cd "$(mktemp -d)" &&
+    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/install.sh &&
+    sh install.sh
+)
+```
+
+The script needs no rights of an administrator. It compares the archive with its checksum and starts the program once before it replaces an earlier one. It says when `~/.local/bin` is not in your `PATH`.
+
+### Building it where no file of a release fits
+
+With Rust and a compiler of C, `cargo build --release --locked` in a clone of this repository writes `target/release/hivemind`. Put it into a folder of your `PATH` where it can stay.
+
+### The licences of the libraries
+
+`THIRD-PARTY-NOTICES.txt` holds the licences of the libraries in the program. An installation puts it into `/usr/local/share/doc/hivemind` on macOS and into `~/.local/share/doc/hivemind` on Linux, and each release holds the file under that name.
+
+### When a hook names another build
+
+A hook that a build in another folder added goes on naming that build after an installation. This line makes it name the installed program, on macOS:
+
+```sh
+/usr/local/bin/hivemind hook add
+```
+
+and on Linux:
+
+```sh
+~/.local/bin/hivemind hook add
+```
+
+### Taking the program away
+
+Take the hook out first, and delete the program only when that succeeded. Otherwise Claude Code shows a hook that failed at the start of each session. On macOS:
+
+```sh
+/usr/local/bin/hivemind hook remove &&
+  sudo rm -r /usr/local/bin/hivemind /usr/local/share/doc/hivemind
+```
+
+and on Linux:
+
+```sh
+~/.local/bin/hivemind hook remove &&
+  rm -r ~/.local/bin/hivemind ~/.local/share/doc/hivemind
+```
+
+The folder `~/.hivemind` stays, with the settings, the key and the records in it.
+
+## Setting a computer up
+
+Install the program as the section "Installing" says. Then write `~/.hivemind/settings.json`:
+
+```json
+{
+  "server": "https://work.example/hivemind",
+  "folder": "/srv/projects",
+  "take": true
+}
+```
+
+`folder` is where sessions are started, and `take` turns the taking on. Claude Code starts a session only in a folder whose trust prompt the person accepted once, and a repository of its own below such a folder has a prompt of its own. Nobody sits in front of a session that was started this way: when it asks for a permission, it waits until somebody answers, as [When a session asks for a permission](#when-a-session-asks-for-a-permission) says.
+
+A session is started with `claude --bg`, and its process is found with `claude agents --json`. An agent other than Claude Code needs two more settings, each a list of texts with a program and its arguments. `agent` starts a session, prints the id of that session and ends. `sessions` prints the sessions as an array in JSON, each with its `id` and with the number of its process as `pid`. When the process is not found within 30 seconds after the start, the server hears that the start failed and that a session may run.
+
+Keep the key that the server gave the computer, take one work to see that all of it fits together, and have the open sessions take the next ones:
+
+```sh
+<a command that prints the key> | hivemind key set
+hivemind work take
+hivemind hook add
+```
+
+Whoever can hand over work on the web, and whoever controls the server, can then have an agent work on the computer, with the rights that the settings of the agent give. With `"answers": true` in the settings they can also allow what the agent has to ask for, one call at a time.
+
+A person who writes a server reads the spec `requests-to-the-server`.
+
+## While Claude Code is open
+
+`hivemind hook add` puts one hook into `~/.claude/settings.json`, or into `settings.json` of the folder that `CLAUDE_CONFIG_DIR` names. Every other setting stays, and the file is written with an indent of two spaces. The hook names the program at the path by which you called it, so give the command again after you moved the program.
+
+Claude Code runs the hook when a session begins. For a session that you opened at a terminal, or that you reach from another device, the hook starts a companion: a process of `hivemind` that ends within about 10 seconds after the session. A run of `claude -p`, a session in the background and a cloud session get none. A session that was open before gets one when Claude Code begins it anew, such as after `/clear`.
+
+- The companions of all open sessions take turns. One of them does what `hivemind work take` does, and 30 seconds later the next round begins. After rounds that failed the pause grows to 5 minutes. The server can name another pause.
+- While one session of a work is at work, no further work is asked for. The key `concurrent` in the settings, a whole number from 1 to 100, allows more at a time: `"concurrent": 2`.
+- A work starts also while you are in the middle of something else. Its session stands in `claude agents` and in `hivemind session list`.
+
+`hivemind hook show` prints four lines, with a tab between their parts:
+
+| Line | What it says |
+| --- | --- |
+| `hook` | The program that the hook names, or `none` |
+| `companions` | How many open sessions have a companion |
+| `round` | When the last round ended, in UTC, and what it met, such as a session that it started or a key that is missing. `none` before the first one |
+| `questions` | What becomes of [a question for a permission](#when-a-session-asks-for-a-permission): `answered on the web`, `told` when only the terminal answers it, or `not told` or `unknown` with the reason |
+
+To stop:
+
+- `"take": false` in the settings: the next round asks for nothing, and `true` turns it on again.
+- `hivemind hook remove`: the hook is taken out, and the companions end within about 10 seconds. The section "Taking the program away" gives it with the line that deletes the program.
+- Close the sessions.
+
+A session that was started for a work goes on in each of these cases.
+
+## While the session of a work lives
+
+`hivemind work take` and a companion start a watcher for each session that they start. The watcher is a process of `hivemind` that lives as long as the process of the session, also after the terminal was closed. No process of `hivemind` stays when neither a session of a work nor one that you opened lives, and nothing is installed that the operating system keeps up.
+
+- Once a minute the watcher tells the server that the session lives. That says that its process is there, and not that the session gets on.
+- When the process is gone, the watcher tells the server that the session ended, within 40 seconds, unless the session told an end of its work before. Then the watcher ends.
+- A watcher that is missing, such as after a start of the computer, is started by the next `hivemind work take` or round of a companion while the taking is on. Until then the server hears nothing of that session.
+
+`hivemind session list` prints a line for each session that lives, with a tab between its four parts:
+
+| Part | What it says |
+| --- | --- |
+| 1 | The identifier of the work |
+| 2 | The number of the process of the session |
+| 3 | `working`, or `ended` when the session told an end of its work and its process is still there |
+| 4 | `watched`, or `unwatched` when its watcher is missing |
+
+## When a session asks for a permission
+
+The session of a work waits when Claude Code asks for a permission. The question stands at the terminal of the session, which `claude attach` opens with the id that `claude agents` lists, and `hivemind` tells the server of it. The key `answers` in the settings says what the server gets:
+
+| `answers` | What the server gets | Who can answer |
+| --- | --- | --- |
+| `false`, or no such key | That the session waits, under an identifier made at random | You, at the terminal |
+| `true` | Also the name of the tool and its input, such as a command or the text of a file. The input can hold a password | You at the terminal, and somebody on the web. The first answer decides |
+
+- An answer of the web allows or denies the one call that was asked, and no later one.
+- A choice between options and the approval of a plan are told without what they ask, and only the terminal answers them. An input of more than 65,536 bytes arrives in part, and the web can deny it but not allow it.
+- After a yes at the terminal, the question stays open on the web until the call ended. An answer of the web in that time changes nothing.
+- When nobody answers for 24 hours, the question ends on the web and stays at the terminal.
+- A change of `answers` holds from the next request to the server on, also for the sessions that live. A question that was told without its text stays without it.
+
+`hivemind` hands the hooks for this to Claude Code when it starts the session, with the option `--settings`, and changes no file of its settings. It does so only when the program in `agent` is called `claude` and `agent` holds no `--settings` of your own, because Claude Code takes one. Otherwise the session starts without them, the server hears of none of its questions, and `hivemind hook show` says `not told`.
+
+What is kept of a question in `~/.hivemind/questions` holds nothing of its text, and the watcher removes it when the session ended.
 
 ## Checks
 
 ```sh
 git submodule update --init
 pnpm install
+pnpm run test
+pnpm run lint:rust
+pnpm run format:check
 pnpm run specs:check
 pnpm run comments:check
+for model in models/taking.qnt models/telling.qnt models/watching.qnt models/accompanying.qnt models/questioning.qnt; do
+  code-checks/node_modules/.bin/quint test "$model" --main asBuilt --backend typescript
+  code-checks/node_modules/.bin/quint verify "$model" --main asBuilt --backend tlc --invariant safe
+done
 ```
+
+`quint verify` needs Java 21. The proof is checked on Linux with x86-64 alone, after `cargo anneal setup`:
+
+```sh
+cargo anneal verify --request crates/hivemind-rules/proof/request.json
+```
+
+A pull request runs all of it in the workflows `checks.yml` and `proofs.yml`, the proof when its crate or its workflow changed. The tests run there in parts at the same time, `TESTS_1` to `TESTS_3` of `checks.yml`, and a test that is in none of them fails the check. A pull request that changes a file of `release/`, a workflow that makes the files of a release, `Cargo.toml` or `Cargo.lock` also runs `installers.yml`, which makes these files, installs them on machines of GitHub and releases nothing.
+
+## Releases
+
+A push to `main` releases the version that `Cargo.toml` states, with the workflow `release.yml`. A pull request into `main` passes when that version is new, so raise it in `Cargo.toml` and in `Cargo.lock` before. A version that a release has is never given again.
 
 ## Licence
 

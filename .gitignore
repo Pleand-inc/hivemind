@@ -2,3 +2,5 @@ node_modules/
 target/
 dist/
 .session/
+_apalache-out/
+/spec-units/

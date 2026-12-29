@@ -1,0 +1,126 @@
+## Purpose
+
+States what a person sets on a computer so that `hivemind` takes work there: the settings file and the key.
+
+`~` is the folder that `HOME` names. `hivemind` keeps everything that it writes in `~/.hivemind`. A run is one start of `hivemind work take`, as in the spec `taking-work`.
+
+## ADDED Requirements
+
+### Requirement: The settings are in `~/.hivemind/settings.json`
+
+The file is an object in JSON that a person writes, and `hivemind` does not change it. It holds these keys and no other:
+
+| Key | Value | Without it |
+| --- | --- | --- |
+| `server` | The address of the server | The settings cannot be used |
+| `folder` | The full path of the folder in which sessions are started | The settings cannot be used |
+| `take` | `true` when this computer takes work, else `false` | `false` |
+| `agent` | The program that starts a session, and its first arguments, as a list of texts with at least one | `["claude", "--bg"]` |
+
+#### Scenario: Every key
+
+- **WHEN** the file is `{"server":"https://work.example/hivemind","folder":"/srv/projects","take":true,"agent":["/opt/agent","--in"]}`, a key is set with `hivemind key set`, and a run takes a work
+- **THEN** the request goes to that server, and `/opt/agent` is started with `--in` in `/srv/projects`, and the file has the bytes that it had
+
+#### Scenario: No agent is named
+
+- **WHEN** the file has no `agent`, and a program `claude` of the test is the first of that name in `PATH`
+- **THEN** a run that takes a work starts that program with `--bg` as its first argument
+
+### Requirement: Settings that cannot be used are named
+
+When the file is no object in JSON, lacks a key that it needs, holds a key that is not in the table or a value of another form, a run sends no request, ends with 1, and names in its standard error the file and, where one is at fault, the key.
+
+#### Scenario: A key that does not exist
+
+- **WHEN** the file has `"takes":true` beside the other keys
+- **THEN** the run ends with 1 and names the file and `takes`
+
+#### Scenario: A key that is missing
+
+- **WHEN** the file has no `server`, and in another run no `folder`
+- **THEN** each run ends with 1 and names the file and that key
+
+#### Scenario: A value of another form
+
+- **WHEN** `take` is `"true"`, `agent` is `[]`, `agent` is `"claude"`, or `folder` is `projects`, each in a run of its own
+- **THEN** each run ends with 1 and names the file and that key
+
+#### Scenario: A file that is no object
+
+- **WHEN** the file is empty, and in another run holds `[]`
+- **THEN** each run ends with 1 and names the file, and the server gets no request
+
+### Requirement: The address of the server uses HTTPS
+
+`server` is an address with the scheme `https` and a host, and may have a port and a path. The scheme `http` is taken for the hosts `localhost`, `127.0.0.1` and `[::1]` alone. An address with a user, a query or a fragment is a value of another form.
+
+#### Scenario: Addresses that are taken
+
+- **WHEN** `server` is `https://work.example`, `https://work.example:8443/hivemind`, `http://localhost:4000`, `http://127.0.0.1:4000` or `http://[::1]:4000`
+- **THEN** the settings can be used
+
+#### Scenario: Addresses that are not taken
+
+- **WHEN** `server` is `http://work.example`, `http://localhost.work.example`, `ftp://localhost`, `work.example`, `https:///hivemind`, `https://ada@work.example`, `https://work.example/?a=1` or `https://work.example/#a`
+- **THEN** a run ends with 1, names the file and `server`, and sends no request
+
+### Requirement: `hivemind key set` keeps the key that it reads
+
+`hivemind key set` reads the key from its standard input until the end of it, leaves out one line end at the end, and keeps the key in the place of the one before. The next request carries it. A key is 1 to 4,096 characters from `!` to `~` of ASCII. The command prints the key nowhere.
+
+#### Scenario: A first key and a second
+
+- **WHEN** `k-3f9a` with a line end is given to `hivemind key set`, a run takes a work, then `k-77b2` is given, and a run takes a work
+- **THEN** each command ends with 0 with no output that holds the key, the requests of the first run carry `k-3f9a`, and those of the second `k-77b2`
+
+#### Scenario: The shortest and the longest key
+
+- **WHEN** the input is `!`, and in another case `~` 4,096 times, and a run takes a work
+- **THEN** each command ends with 0, and the requests carry that key
+
+### Requirement: An input that is no key changes nothing
+
+For an input that is no key `hivemind key set` keeps the key before, ends with 1, and says what a key is made of. It does not repeat the input, which may be a key with a mistake in it.
+
+#### Scenario: An input that is no key
+
+- **WHEN** the key `k-3f9a` is set, and the input is empty, one line end, `a b`, `a` and `b` on two lines, `é`, or 4,097 letters, each in a call of its own
+- **THEN** each call ends with 1 and says that a key is 1 to 4,096 characters of ASCII without a space, and the next request carries `k-3f9a`
+
+#### Scenario: A key with a mistake in it
+
+- **WHEN** the input is `k-77b2 k-91c4`
+- **THEN** neither `k-77b2` nor `k-91c4` stands in an output of the command
+
+### Requirement: The key is typed at no terminal
+
+When its standard input is a terminal, `hivemind key set` reads nothing, keeps the key before, ends with 1, and says that the key is to be piped in.
+
+#### Scenario: A terminal
+
+- **WHEN** the key `k-3f9a` is set, and `hivemind key set` runs with a terminal as its standard input
+- **THEN** it ends with 1 without waiting for a key, its standard error holds `hivemind key set` with a pipe before it, and the next request carries `k-3f9a`
+
+### Requirement: The key is given in no argument
+
+`hivemind key set` takes no argument. With one it keeps the key before, ends with 2, and does not repeat the argument.
+
+#### Scenario: A key as an argument
+
+- **WHEN** the key `k-3f9a` is set, and `hivemind key set k-77b2` runs
+- **THEN** it ends with 2, none of its outputs holds `k-77b2`, and the next request carries `k-3f9a`
+
+### Requirement: Only the person can read what `hivemind` keeps
+
+`hivemind` makes `~/.hivemind` and each folder in it with the mode 700, and each file that it writes with the mode 600, whatever the umask is. It gives a folder `~/.hivemind` that is there already the mode 700 when it writes into it.
+
+#### Scenario: A computer without the folder
+
+- **WHEN** the umask is 000, and in another case 777, no `~/.hivemind` exists, a key is set, the settings file is written by the person, and a run takes a work
+- **THEN** `~/.hivemind` and each folder in it have the mode 700, and each file that `hivemind` wrote has the mode 600
+
+#### Scenario: A folder that the person made
+
+- **WHEN** the person made `~/.hivemind` with the mode 755 and a key is set, and in another case the folder with its key was given the mode 755 and a run takes a work
+- **THEN** the folder has the mode 700 each time

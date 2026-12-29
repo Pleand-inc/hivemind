@@ -1,0 +1,468 @@
+use std::fmt;
+use std::time::Duration;
+
+use http::header::{AUTHORIZATION, RETRY_AFTER};
+use http::{HeaderValue, Response, StatusCode};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
+use ureq::tls::{RootCerts, TlsConfig};
+use ureq::{Agent, Body};
+
+use crate::address::Address;
+use crate::decision::Decision;
+use crate::identifier::Identifier;
+use crate::key::Key;
+use crate::pull_request::PullRequest;
+
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
+const MOST_BYTES_OF_AN_ANSWER: u64 = 1_000_000;
+const KIND: &str = "session";
+const ASKS_FOR_A_WORK: &str = r#"{"kinds":["session"]}"#;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Field {
+    Id,
+    Kind,
+    Asks,
+}
+
+#[derive(Debug)]
+pub enum Failure {
+    NotPutIntoJson(serde_json::Error),
+    NoAnswer(ureq::Error),
+    AnotherStatus(StatusCode),
+    TooLarge,
+    NoJson(serde_json::Error),
+    AnotherForm(serde_json::Error),
+    AnotherValue(Field),
+}
+
+impl fmt::Display for Field {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Id => "\"id\" is no UUID in lower case with its four hyphens",
+            Self::Kind => "\"kind\" is not \"session\"",
+            Self::Asks => "\"asks\" is empty",
+        })
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotPutIntoJson(cause) => {
+                write!(formatter, "The request could not be put into JSON: {cause}")
+            }
+            Self::NoAnswer(ureq::Error::Timeout(_)) => write!(
+                formatter,
+                "The server gave no answer within {} seconds.",
+                LONGEST_WAIT.as_secs()
+            ),
+            Self::NoAnswer(cause) => write!(formatter, "The server gave no answer: {cause}"),
+            Self::AnotherStatus(status) => write!(
+                formatter,
+                "The server answered with the status {}.",
+                status.as_u16()
+            ),
+            Self::TooLarge => write!(
+                formatter,
+                "The answer of the server is larger than {MOST_BYTES_OF_AN_ANSWER} bytes."
+            ),
+            Self::NoJson(place) => write!(
+                formatter,
+                "The answer of the server is no JSON: it breaks off or goes wrong at line {}, column {}.",
+                place.line(),
+                place.column()
+            ),
+            Self::AnotherForm(place) => write!(
+                formatter,
+                "The answer of the server is JSON of another form than hivemind asked for: see line {}, column {}.",
+                place.line(),
+                place.column()
+            ),
+            Self::AnotherValue(field) => write!(
+                formatter,
+                "The server gave a work that cannot be read: its {field}."
+            ),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Work {
+    pub id: Identifier,
+    pub held_for_seconds: u64,
+    pub asks: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reason {
+    AgentNotStarted,
+    AgentFailed,
+    HoldTooShort,
+    OutcomeUnknown,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum End {
+    Completed,
+    Failed,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(tag = "step", rename_all = "kebab-case")]
+pub enum SessionStep {
+    PullRequestOpened { address: PullRequest },
+    SessionEnded,
+    WorkCompleted,
+    WorkFailed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    SessionStarted,
+    StartFailed(Reason),
+    OfTheSession(SessionStep),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reception {
+    Taken,
+    NotOfThisComputer,
+}
+
+#[derive(Clone, Debug)]
+pub struct QuestionOfAWork {
+    pub work: Identifier,
+    pub question: Identifier,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Asked {
+    pub tool: String,
+    pub input: String,
+    pub cut: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReceptionOfAQuestion {
+    Taken,
+    Refused,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnswerToAQuestion {
+    Given(Decision),
+    NotYet,
+    QuestionEnded,
+}
+
+#[derive(Serialize)]
+struct ToldQuestion {
+    question: String,
+    #[serde(flatten)]
+    asked: Option<Asked>,
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct AnswerOnTheWeb {
+    #[serde(deserialize_with = "Option::deserialize")]
+    answer: Option<String>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct GivenWork {
+    id: String,
+    kind: String,
+    #[serde(rename = "heldForSeconds")]
+    held_for_seconds: u64,
+    asks: String,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct Answer {
+    #[serde(deserialize_with = "Option::deserialize")]
+    work: Option<GivenWork>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+impl Reason {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::AgentNotStarted => "agent-not-started",
+            Self::AgentFailed => "agent-failed",
+            Self::HoldTooShort => "hold-too-short",
+            Self::OutcomeUnknown => "outcome-unknown",
+        }
+    }
+}
+
+impl SessionStep {
+    #[must_use]
+    pub const fn end(&self) -> Option<End> {
+        match self {
+            Self::PullRequestOpened { .. } | Self::SessionEnded => None,
+            Self::WorkCompleted => Some(End::Completed),
+            Self::WorkFailed => Some(End::Failed),
+        }
+    }
+
+    fn body(&self) -> String {
+        match self {
+            Self::PullRequestOpened { address } => format!(
+                r#"{{"step":"pull-request-opened","address":"{}"}}"#,
+                address.text()
+            ),
+            Self::SessionEnded => r#"{"step":"session-ended"}"#.to_owned(),
+            Self::WorkCompleted => r#"{"step":"work-completed"}"#.to_owned(),
+            Self::WorkFailed => r#"{"step":"work-failed"}"#.to_owned(),
+        }
+    }
+}
+
+impl Step {
+    fn body(&self) -> String {
+        match self {
+            Self::SessionStarted => r#"{"step":"session-started"}"#.to_owned(),
+            Self::StartFailed(reason) => {
+                format!(r#"{{"step":"start-failed","reason":"{}"}}"#, reason.word())
+            }
+            Self::OfTheSession(step) => step.body(),
+        }
+    }
+}
+
+fn failure_of_a_body(cause: ureq::Error) -> Failure {
+    if matches!(cause, ureq::Error::BodyExceedsLimit(_)) {
+        Failure::TooLarge
+    } else {
+        Failure::NoAnswer(cause)
+    }
+}
+
+fn failure_of_a_form(cause: serde_json::Error) -> Failure {
+    if cause.is_data() {
+        Failure::AnotherForm(cause)
+    } else {
+        Failure::NoJson(cause)
+    }
+}
+
+fn work_in(given: GivenWork) -> Result<Work, Failure> {
+    let id = Identifier::of(&given.id).ok_or(Failure::AnotherValue(Field::Id))?;
+    if given.kind != KIND {
+        return Err(Failure::AnotherValue(Field::Kind));
+    }
+    if given.asks.is_empty() {
+        return Err(Failure::AnotherValue(Field::Asks));
+    }
+    Ok(Work {
+        id,
+        held_for_seconds: given.held_for_seconds,
+        asks: given.asks,
+    })
+}
+
+fn body_of(mut answer: Response<Body>) -> Result<Vec<u8>, Failure> {
+    answer
+        .body_mut()
+        .with_config()
+        .limit(MOST_BYTES_OF_AN_ANSWER)
+        .read_to_vec()
+        .map_err(failure_of_a_body)
+}
+
+fn reception_by(status: StatusCode) -> Result<ReceptionOfAQuestion, Failure> {
+    let refusals = [
+        StatusCode::BAD_REQUEST,
+        StatusCode::NOT_FOUND,
+        StatusCode::CONFLICT,
+    ];
+    if status.is_success() {
+        Ok(ReceptionOfAQuestion::Taken)
+    } else if refusals.contains(&status) {
+        Ok(ReceptionOfAQuestion::Refused)
+    } else {
+        Err(Failure::AnotherStatus(status))
+    }
+}
+
+const fn body_of_an_end(handed_over: Option<Decision>) -> &'static str {
+    match handed_over {
+        Some(Decision::Allow) => r#"{"answer":"allow"}"#,
+        Some(Decision::Deny) => r#"{"answer":"deny"}"#,
+        None => r#"{"answer":null}"#,
+    }
+}
+
+fn agent() -> Agent {
+    Agent::config_builder()
+        .timeout_global(Some(LONGEST_WAIT))
+        .max_redirects(0)
+        .proxy(None)
+        .http_status_as_error(false)
+        .tls_config(
+            TlsConfig::builder()
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .new_agent()
+}
+
+#[must_use]
+pub fn seconds_in(retry_after: &HeaderValue) -> Option<u64> {
+    let Ok(text) = retry_after.to_str() else {
+        return None;
+    };
+    let is_a_number = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    is_a_number.then(|| text.parse().unwrap_or(u64::MAX))
+}
+
+pub struct Server {
+    agent: Agent,
+    address: Address,
+    key: Key,
+    pause_named_last: Option<u64>,
+}
+
+impl Server {
+    #[must_use]
+    pub fn at(address: Address, key: Key) -> Self {
+        Self {
+            agent: agent(),
+            address,
+            key,
+            pause_named_last: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn seconds_of_the_pause_named_last(&self) -> Option<u64> {
+        self.pause_named_last
+    }
+
+    fn header_with_the_key(&self) -> String {
+        format!("Bearer {}", self.key.text())
+    }
+
+    fn arrived(
+        &mut self,
+        answer: Result<Response<Body>, ureq::Error>,
+    ) -> Result<Response<Body>, Failure> {
+        let answer = answer.map_err(Failure::NoAnswer)?;
+        self.pause_named_last = answer.headers().get(RETRY_AFTER).and_then(seconds_in);
+        Ok(answer)
+    }
+
+    fn answer_to(&mut self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
+        let answer = self
+            .agent
+            .post(self.address.followed_by(path))
+            .header(AUTHORIZATION, self.header_with_the_key())
+            .content_type("application/json")
+            .send(body);
+        self.arrived(answer)
+    }
+
+    fn answer_at(&mut self, path: &str) -> Result<Response<Body>, Failure> {
+        let answer = self
+            .agent
+            .get(self.address.followed_by(path))
+            .header(AUTHORIZATION, self.header_with_the_key())
+            .call();
+        self.arrived(answer)
+    }
+
+    pub fn next_work(&mut self) -> Result<Option<Work>, Failure> {
+        let answer = self.answer_to("/holds", ASKS_FOR_A_WORK)?;
+        if answer.status() != StatusCode::OK {
+            return Err(Failure::AnotherStatus(answer.status()));
+        }
+        let answer: Answer =
+            serde_json::from_slice(&body_of(answer)?).map_err(failure_of_a_form)?;
+        answer.work.map(work_in).transpose()
+    }
+
+    pub fn tell(&mut self, step: &Step, id: &Identifier) -> Result<Reception, Failure> {
+        let status = self
+            .answer_to(&format!("/works/{}/steps", id.text()), &step.body())?
+            .status();
+        if status.is_success() {
+            Ok(Reception::Taken)
+        } else if [StatusCode::NOT_FOUND, StatusCode::CONFLICT].contains(&status) {
+            Ok(Reception::NotOfThisComputer)
+        } else {
+            Err(Failure::AnotherStatus(status))
+        }
+    }
+
+    pub fn send_a_heartbeat_of(&mut self, id: &Identifier) -> Result<(), Failure> {
+        self.answer_to(&format!("/works/{}/heartbeats", id.text()), "{}")
+            .map(drop)
+    }
+
+    pub fn tell_a_question(
+        &mut self,
+        id: &QuestionOfAWork,
+        asked: Option<Asked>,
+    ) -> Result<ReceptionOfAQuestion, Failure> {
+        let told = ToldQuestion {
+            question: id.question.text().to_owned(),
+            asked,
+        };
+        let body = serde_json::to_string(&told).map_err(Failure::NotPutIntoJson)?;
+        self.answer_to(&format!("/works/{}/questions", id.work.text()), &body)
+            .and_then(|answer| reception_by(answer.status()))
+    }
+
+    pub fn tell_the_end_of_a_question(
+        &mut self,
+        id: &QuestionOfAWork,
+        handed_over: Option<Decision>,
+    ) -> Result<(), Failure> {
+        self.answer_to(
+            &format!(
+                "/works/{}/questions/{}/end",
+                id.work.text(),
+                id.question.text()
+            ),
+            body_of_an_end(handed_over),
+        )
+        .and_then(|answer| reception_by(answer.status()))
+        .map(drop)
+    }
+
+    pub fn answer_to_a_question(
+        &mut self,
+        id: &QuestionOfAWork,
+    ) -> Result<AnswerToAQuestion, Failure> {
+        let answer = self.answer_at(&format!(
+            "/works/{}/questions/{}",
+            id.work.text(),
+            id.question.text()
+        ))?;
+        match answer.status() {
+            StatusCode::OK => {
+                let given: AnswerOnTheWeb =
+                    serde_json::from_slice(&body_of(answer)?).map_err(failure_of_a_form)?;
+                Ok(given
+                    .answer
+                    .and_then(|text| Decision::in_the_text(&text))
+                    .map_or(AnswerToAQuestion::NotYet, AnswerToAQuestion::Given))
+            }
+            StatusCode::NOT_FOUND | StatusCode::CONFLICT => Ok(AnswerToAQuestion::QuestionEnded),
+            status => Err(Failure::AnotherStatus(status)),
+        }
+    }
+}

@@ -1,0 +1,249 @@
+name: checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_RELEASE: 1.100.1
+  NODE_RELEASE: 26.15.0
+  JAVA_RELEASE: 21.0.13+9
+  TESTS_1: |-
+    --package hivemind-rules --
+    --package hivemind --test specs -- installing_the_program:: releases:: requests_to_the_server:: sessions_of_a_work:: settings_of_a_computer:: steps_of_a_session:: taking_work::
+  TESTS_2: |-
+    --package hivemind --test specs -- asking_while_a_session_is_open:: hook_of_claude_code:: companions::
+  TESTS_3: |-
+    --package hivemind --test specs -- questions_of_a_session:: watching_a_session:: quick_watcher::
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fail when the version is not new
+        run: |
+          written=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          tags=$(git ls-remote --tags --refs origin)
+          released=$(sed -nE 's#.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' <<< "$tags")
+          highest=$(printf '%s\n' "$released" "$written" | sort -V | tail -n 1)
+          if ! [[ "$written" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            [ "$written" != "$highest" ] || grep -qFx "$written" <<< "$released"; then
+            echo "::error file=Cargo.toml::The version $written is not new. Write three numbers that are higher than each released version, in Cargo.toml and in Cargo.lock"
+            exit 1
+          fi
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy: &parts
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          package_json_file: package.json
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_RELEASE }}
+      - &packages
+        name: Install the packages
+        run: pnpm install --frozen-lockfile
+      - &rust
+        id: tools
+        name: Install Rust with Clippy
+        run: |
+          rustup toolchain install "$RUST_RELEASE" --profile minimal --component clippy --component rustfmt
+          rustup default "$RUST_RELEASE"
+          uname -srm
+          rustc --version --verbose
+          cargo clippy --version
+          node --version
+          command -v lsof
+      - &format
+        name: Check the format
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        run: pnpm run format:check
+      - &lint
+        name: Lint
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        run: pnpm run lint:rust
+      - &each_test_in_one_part
+        name: See that each test is in one part
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        env:
+          PARTS: ${{ strategy.job-total }}
+        run: |
+          list() {
+            cargo test --locked "$@" --list --format terse < /dev/null
+          }
+          list -- | LC_ALL=C sort > "$RUNNER_TEMP/whole"
+          echo "The whole holds $(grep -c . "$RUNNER_TEMP/whole") tests"
+          : > "$RUNNER_TEMP/listed"
+          for part in $(seq "$PARTS"); do
+            tests="TESTS_$part"
+            while read -ra arguments; do
+              list "${arguments[@]}"
+            done <<< "${!tests}" > "$RUNNER_TEMP/part"
+            echo "Part $part holds $(grep -c . "$RUNNER_TEMP/part") tests"
+            cat "$RUNNER_TEMP/part" >> "$RUNNER_TEMP/listed"
+          done
+          if ! diff "$RUNNER_TEMP/whole" <(LC_ALL=C sort "$RUNNER_TEMP/listed"); then
+            echo "::error title=Parts of the tests::A test with < is in no part, and one with > is in two. The parts are TESTS_1 to TESTS_$PARTS of this workflow"
+            exit 1
+          fi
+      - &test
+        name: Test
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          tests="TESTS_$PART"
+          status=0
+          while read -ra arguments; do
+            cargo test --locked --no-fail-fast "${arguments[@]}" < /dev/null || status=$?
+          done <<< "${!tests}"
+          exit "$status"
+      - name: Check the specs
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        run: pnpm run specs:check
+      - name: Check the comments
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        run: pnpm run comments:check
+      - name: Check the workflows
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        run: node code-checks/scripts/check-workflows.ts --runner ubuntu-24.04 --runner ubuntu-24.04-arm --runner macos-26
+      - name: Write the notices of the libraries
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
+        run: node release/notices-of-the-libraries.ts "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy: *parts
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *packages
+      - *rust
+      - *format
+      - *lint
+      - *each_test_in_one_part
+      - *test
+
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      QUINT: code-checks/node_modules/.bin/quint
+      TAKING: models/taking.qnt
+      TELLING: models/telling.qnt
+      WATCHING: models/watching.qnt
+      ACCOMPANYING: models/accompanying.qnt
+      QUESTIONING: models/questioning.qnt
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *packages
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_RELEASE }}
+      - name: Check the types and make the runs
+        run: |
+          "$QUINT" --version
+          makes_its_runs() {
+            "$QUINT" typecheck "$1"
+            for module in "${@:2}"; do
+              "$QUINT" test "$1" --main "$module" --backend typescript
+            done
+          }
+          makes_its_runs "$TAKING" asBuilt startsBeforeTheRecord looksForNoRecord leavesNoTimeForAStart tellsAnUnknownStartAsFailed
+          makes_its_runs "$TELLING" asBuilt sendsAnyStepThatWaits sendsBeforeTheStepIsKept takesNoTurns
+          makes_its_runs "$WATCHING" asBuilt looksOnce readsBeforeItsTurn writesTheProcessAtAnyTime locksNoSession countsNoTries startsNoWatcherAgain
+          makes_its_runs "$ACCOMPANYING" asBuilt asBuiltForTwo locksNoRun readsThePauseOnce looksOnlyBeforeItsTurn countsBeforeTheLock readsTheRecordsBeforeTheLock looksForNoProcess makesTheFileAnew
+          makes_its_runs "$QUESTIONING" asBuilt asBuiltWithACutInput allowsACutInput readsNoSettingsBeforeARequest readsNoSettingsAfterAnAnswer takesTheInputAsIdentifier locksNoHook tellsTheEndFromTheHook forgetsTheEndsThatWait looksForNoProcess tellsOneEndAlone endsEachEqualQuestionAtOnce countsTheOpenQuestionsAlone
+      - name: Search each state of each model
+        timeout-minutes: 10
+        run: |
+          is_safe() {
+            "$QUINT" verify "$1" --main "$2" --backend tlc --invariant safe | tee "$RUNNER_TEMP/said"
+            grep -F '0 states left on queue' "$RUNNER_TEMP/said"
+          }
+          is_safe "$TAKING" asBuilt
+          is_safe "$TELLING" asBuilt
+          is_safe "$WATCHING" asBuilt
+          is_safe "$ACCOMPANYING" asBuilt
+          is_safe "$ACCOMPANYING" asBuiltForTwo
+          is_safe "$QUESTIONING" asBuilt
+          is_safe "$QUESTIONING" asBuiltWithACutInput
+      - name: Find the broken promise of each changed model
+        timeout-minutes: 10
+        run: |
+          breaks() {
+            local status=0
+            "$QUINT" verify "$1" --main "$2" --backend tlc --invariant "$3" > "$RUNNER_TEMP/said" 2>&1 || status=$?
+            cat "$RUNNER_TEMP/said"
+            if [ "$status" -ne 1 ] || ! grep -qF 'Invariant q_inv is violated' "$RUNNER_TEMP/said"; then
+              echo "::error title=$2::The search ended with $status and did not break $3"
+              return 1
+            fi
+          }
+          breaks "$TAKING" startsBeforeTheRecord startsOnce
+          breaks "$TAKING" looksForNoRecord startsOnce
+          breaks "$TAKING" leavesNoTimeForAStart startsWithinTheHold
+          breaks "$TAKING" tellsAnUnknownStartAsFailed tellsWhatHappened
+          breaks "$TELLING" sendsAnyStepThatWaits hearsInOrder
+          breaks "$TELLING" sendsBeforeTheStepIsKept endsOnce
+          breaks "$TELLING" takesNoTurns losesNoStep
+          breaks "$WATCHING" looksOnce endsOnlyWhatIsGone
+          breaks "$WATCHING" readsBeforeItsTurn saysNothingAfterTheEnd
+          breaks "$WATCHING" writesTheProcessAtAnyTime namesTheLastProcess
+          breaks "$WATCHING" locksNoSession isWatchedOnce
+          breaks "$WATCHING" countsNoTries outlivesNoSession
+          breaks "$WATCHING" startsNoWatcherAgain leavesNoSessionBehind
+          breaks "$ACCOMPANYING" locksNoRun asksOneAtATime
+          breaks "$ACCOMPANYING" readsThePauseOnce keepsThePause
+          breaks "$ACCOMPANYING" looksOnlyBeforeItsTurn asksBesideASession
+          breaks "$ACCOMPANYING" looksOnlyBeforeItsTurn asksNothingAfterTheRemoval
+          breaks "$ACCOMPANYING" countsBeforeTheLock startsNoMoreThanAllowed
+          breaks "$ACCOMPANYING" readsTheRecordsBeforeTheLock asksForNoWorkOfItsOwn
+          breaks "$ACCOMPANYING" looksForNoProcess outlivesNoSession
+          breaks "$ACCOMPANYING" makesTheFileAnew asksNothingAfterTheRemoval
+          breaks "$QUESTIONING" allowsACutInput allowsOnlyWhatTheWebAllowed
+          breaks "$QUESTIONING" readsNoSettingsBeforeARequest allowsOnlyWhatTheWebAllowed
+          breaks "$QUESTIONING" readsNoSettingsAfterAnAnswer allowsOnlyWhatTheWebAllowed
+          breaks "$QUESTIONING" takesTheInputAsIdentifier decidesOnce
+          breaks "$QUESTIONING" locksNoHook endsNoQuestionThatIsOpen
+          breaks "$QUESTIONING" locksNoHook tellsNoQuestionAfterItsEnd
+          breaks "$QUESTIONING" tellsTheEndFromTheHook tellsNoQuestionAfterItsEnd
+          breaks "$QUESTIONING" forgetsTheEndsThatWait leavesNoQuestionOpen
+          breaks "$QUESTIONING" looksForNoProcess leavesNoQuestionOpen
+          breaks "$QUESTIONING" tellsOneEndAlone showsNoDenialOfACallThatRan
+          breaks "$QUESTIONING" endsEachEqualQuestionAtOnce keepsAnEqualQuestionOnTheWeb
+          breaks "$QUESTIONING" countsTheOpenQuestionsAlone keepsAnEqualQuestionOnTheWeb

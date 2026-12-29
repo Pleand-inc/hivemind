@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../src",
+    "crate_root": "lib.rs",
+    "crate_name": "hivemind_rules",
+    "edition": "2024",
+    "source_files": [
+      "lib.rs"
+    ]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": [
+      "is_time_for_a_start",
+      "act_beside_the_process",
+      "act_without_the_process",
+      "is_the_process",
+      "is_time_for_a_round",
+      "pause_after_failures",
+      "pause_with_the_server",
+      "has_room",
+      "decision_on"
+    ]
+  },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      {
+        "module": "Spec",
+        "path": "Spec.lean",
+        "role": "specification"
+      },
+      {
+        "module": "Bodies",
+        "path": "Bodies.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Numbers",
+        "path": "Numbers.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Proof",
+        "path": "Proof.lean",
+        "role": "proof"
+      }
+    ]
+  }
+}

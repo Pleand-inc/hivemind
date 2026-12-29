@@ -1,0 +1,202 @@
+#![cfg(test)]
+
+use std::fs;
+use std::path::Path;
+
+use hivemind::agent::text_of_the_start;
+use tempfile::TempDir;
+
+use super::{assert_refused_for, errors_of_a_run_refused_with};
+use crate::agent::TestAgent;
+use crate::companions::Accompanied;
+use crate::computer::{Computer, PROGRAM};
+use crate::runs::{computer_with, ran_on, ran_with, run_on};
+use crate::server::{Reply, TestServer};
+use crate::session::Session;
+use crate::work::{W, w};
+
+const IS_THE_PROGRAM_OF_THE_LIST_TOO: &str = r#"
+case "$1" in
+  list | agents)
+    printf '%s\n' "$@" | tell arguments
+    exec "$here/list"
+    ;;
+esac"#;
+
+#[test]
+fn every_key() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session_after(&format!(
+        "{IS_THE_PROGRAM_OF_THE_LIST_TOO}\n{}",
+        r#"printf '%s' "$1" | tell first; pwd -P | tell folder"#
+    ));
+    let projects = TempDir::new().unwrap();
+    let text = format!(
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
+        server.address(),
+        projects.path(),
+        agent.program(),
+        agent.program()
+    );
+    let computer = computer_with(&text);
+
+    assert_eq!(ran_on(&computer).status, Some(0));
+
+    let requests = server.seen().requests;
+    assert_eq!(requests.len(), 2);
+    assert!(requests[0].line.starts_with("POST /hivemind/holds "));
+    assert_eq!(agent.told("first"), "--in");
+    assert_eq!(agent.told("arguments"), "list\na $HOME b\n");
+    assert_eq!(
+        Path::new(agent.told("folder").trim_end()),
+        fs::canonicalize(projects.path()).unwrap()
+    );
+    assert_eq!(fs::read_to_string(computer.settings_file()).unwrap(), text);
+}
+
+#[test]
+fn no_agent_is_named() {
+    let server = TestServer::that_gives_w();
+    let agent = TestAgent::that_starts_a_session_after(&format!(
+        "{IS_THE_PROGRAM_OF_THE_LIST_TOO}\n{}",
+        r#"printf '%s\n' "$#" "$1" "$3" "$4" | tell start"#
+    ));
+    agent.program_renamed_to("claude");
+    let computer = computer_with(&format!(
+        r#"{{"server":"{}","folder":"/","take":true}}"#,
+        server.address()
+    ));
+
+    let ran = ran_with(run_on(&computer).env("PATH", agent.path_that_finds_it()));
+
+    assert_eq!(ran.status, Some(0));
+    let text = text_of_the_start(Path::new(PROGRAM), &w());
+    assert_eq!(
+        agent.told("start"),
+        format!("4\n--settings\n--bg\n{}\n", text.to_str().unwrap())
+    );
+    assert_eq!(agent.told("arguments"), "agents\n--json\n");
+}
+
+#[test]
+fn the_server_and_the_folder_alone() {
+    let session = Session::that_waits_for_a_work();
+    let computer = &session.computer;
+    computer.holds_a_session_of(W, session.agent.leaves_a_session());
+    let _watched = computer.holds_the_lock_of_the_watcher_of(W);
+    session.server.gets(Reply::with_another_work());
+    let settings = format!(
+        r#"{{"server":"{}","folder":{:?}}}"#,
+        session.server.address(),
+        session.agent.folder()
+    );
+    fs::write(computer.settings_file(), settings).unwrap();
+
+    let _open = Accompanied::quickly_on(computer);
+
+    computer.waits_for_the_end_of_the_round();
+    let met = computer.text_of_the_last_round();
+    assert!(met.contains("takes no work until"), "{met}");
+    computer.replace_in_the_settings(r#""folder""#, r#""take":true,"folder""#);
+    computer.waits_for_a_further_round();
+    let met = computer.text_of_the_last_round();
+    assert!(met.contains("is 1 and"), "{met}");
+    assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
+}
+
+#[test]
+fn a_key_that_does_not_exist() {
+    let errors = errors_of_a_run_refused_with(|server| {
+        format!(r#"{{"server":"{server}","folder":"/","take":true,"takes":true}}"#)
+    });
+
+    for key in [
+        "takes",
+        "server",
+        "folder",
+        "take",
+        "concurrent",
+        "answers",
+        "agent",
+        "sessions",
+    ] {
+        assert!(errors.contains(&format!("\"{key}\"")), "{key}: {errors}");
+    }
+}
+
+fn assert_that_the_key_cannot_have(key: &str, value: &str) {
+    let errors = errors_of_a_run_refused_with(|server| {
+        format!(r#"{{"server":"{server}","folder":"/","take":true,"{key}":{value}}}"#)
+    });
+
+    assert!(
+        errors.contains(&format!("the value of \"{key}\" cannot be used")),
+        "{value}: {errors}"
+    );
+}
+
+#[test]
+fn a_number_of_another_form() {
+    for number in ["0", "101", "-1", "1.5", r#""2""#] {
+        assert_that_the_key_cannot_have("concurrent", number);
+    }
+}
+
+#[test]
+fn answers_of_another_form() {
+    for answers in [r#""true""#, "1", "null"] {
+        assert_that_the_key_cannot_have("answers", answers);
+    }
+}
+
+#[test]
+fn a_key_that_is_missing() {
+    assert_refused_for("server", |_| r#"{"folder":"/","take":true}"#.to_owned());
+    assert_refused_for("folder", |server| {
+        format!(r#"{{"server":"{server}","take":true}}"#)
+    });
+}
+
+#[test]
+fn a_value_of_another_form() {
+    for (key, value) in [
+        ("take", r#""true""#),
+        ("take", "null"),
+        ("agent", "[]"),
+        ("agent", r#""claude""#),
+        ("agent", r#"["claude",1]"#),
+        ("sessions", "[]"),
+        ("sessions", r#""claude agents --json""#),
+    ] {
+        assert_refused_for(key, |server| {
+            let taking = if key == "take" { "" } else { r#""take":true,"# };
+            format!(r#"{{"server":"{server}","folder":"/",{taking}"{key}":{value}}}"#)
+        });
+    }
+    assert_refused_for("folder", |server| {
+        format!(r#"{{"server":"{server}","folder":"projects","take":true}}"#)
+    });
+    assert_refused_for("server", |_| {
+        r#"{"server":1,"folder":"/","take":true}"#.to_owned()
+    });
+}
+
+#[test]
+fn a_file_that_is_no_object() {
+    for text in ["", "[]", r#"{"server":"https://work.example""#] {
+        let errors = errors_of_a_run_refused_with(|_| text.to_owned());
+
+        assert!(errors.contains("no object in JSON"), "{text}: {errors}");
+    }
+}
+
+#[test]
+fn a_file_that_is_missing_is_named() {
+    let computer = Computer::new();
+
+    assert!(
+        computer
+            .refusal_of_the_settings()
+            .contains(computer.settings_file().to_str().unwrap())
+    );
+}
