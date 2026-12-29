@@ -93,6 +93,10 @@ Before its first request a round looks whether a record names the process of its
 
 Reason: `agent` is a setting. A program that opens the session of a work in a terminal gives it the variable `1`, and then the hook starts a companion. That companion would go on asking after the person closed everything that the person opened, and each work would bring the next companion. The record is written by `hivemind` itself, while the run holds the lock that a round needs, so a round never sees the time between the start and the record.
 
+A record that cannot be read names no process, so the round cannot know whose session it has. It then sends no request, ends as one that did not fail, and leaves the name of the file in what is kept of it. The companion stays and looks again at the next round. Reason: a round that asked could be one of the session of a work, and a companion that ended would leave the computer without one for a file that a person can put right.
+
+The records are read once under the lock of the run and the turn of the steps, and that one reading decides both whether the session is one of a work and whether a request may go out. Reason: with two readings, a record that was put right between them would be unknown to the first and no hindrance to the second, and the session of a work would ask.
+
 Cost: a start that ended with `outcome-unknown` leaves no process in the record. When such an agent opened a session in a terminal all the same, that session has a companion like one of a person.
 
 Rejected: a variable that `hivemind` gives the agent. `claude --bg` hands the session to a service of Claude Code, and whether that one passes a variable on is not documented.
@@ -123,10 +127,12 @@ No companion is chosen. Each one reads at its look when the last round ended and
 They stand in `~/.hivemind/round.json`:
 
 ```json
-{ "at": 1798515972, "pause": 30, "failed": 0, "met": "the server has no work" }
+{ "at": 1798515972418, "pause": 30, "failed": 0, "met": "The server has no work for this computer." }
 ```
 
-A round writes `at` before its first request and the whole file at its end. When the first writing fails, the round sends nothing. Reason: without it each companion would ask at each look. A file that cannot be read counts as none, and the round writes it anew.
+`at` is in milliseconds since 1970, and `pause` in seconds. Reason: in whole seconds an `at` that was rounded down would let a round begin up to a second early, and one that was rounded up would lie after the time of the day and look like a clock that was set back.
+
+A round writes `at` before its first request, with the pause and the failures of the round before it and with a `met` that says that the round did not end yet, and the whole file at its end, while it still holds the lock of the run. When the first writing fails, the round sends nothing. Reason: without it each companion would ask at each look. When the last one fails, the first one holds: the failure of that round is not counted, and the next round sends nothing while the file cannot be written. A file that cannot be read counts as none, and the round writes it anew.
 
 Reason: when the session of the one that asked last is closed, nothing has to be handed over. The pause that the server named, and the one after failures, hold also for a person who opens and closes sessions one after the other.
 
@@ -199,8 +205,9 @@ A session that was started for a work goes on in all three cases.
 | --- | --- |
 | The settings of Claude Code, new | The place of the file, and the hook in it: put in, taken out, found. It knows no session |
 | The hook, new | Which session a person opened, and the start of its companion |
-| The companion, new | The looks at the process and at its lock, and when a round is due |
-| The round, new | The file of the last round, one run of the taking, what came of it, and the next pause |
+| The companion, new | The looks at the process and at its lock |
+| The round, new | Whether a round is due, one run of the taking, and what came of it |
+| The last round, new | The file on it, and the next pause |
 | The sessions at work, new | Which records count |
 | The taking | Two callers: the run of a person, and the round, which passes how many sessions may be at work. It gives back what happened in place of printing it |
 | The start of a watcher | Its first part, the detached start and the lock, is given to the companion as well |
@@ -381,6 +388,18 @@ Dropped:
 - The keys of the settings and what holds without them: "A key that does not exist", "A key that is missing" and the scenarios of `taking-work`, and for `concurrent` "One session is at work".
 
 Not searched: what the review itself added, "A companion keeps the program that it began with" among it.
+
+While the pause for all companions was built, five requirements got a sentence or a scenario and were read again against their scenarios, by the one who built it. No other run searched them.
+
+Ended: 2026-12-29T01:23:48Z
+
+| The clause that no scenario showed, or the behavior that every scenario passed | The sentence that forbids the behavior | What shows or rejects it now |
+| --- | --- | --- |
+| A round whose session is one of a work asks, because the record of that work cannot be read, or could not be read a moment before | "a round cannot know whether its session is one of a work: it sends no request" | "Its record cannot be read for a time", "Its record can be read again while a round begins" |
+| A round that waited for its turn asks after its session ended | | "The session ends while a round waits for its turn" |
+| Two rounds that wait for the same command both ask when it ends | | "Two rounds are due while a command tells a step" |
+| The end of a round cannot be written, and each companion asks at each look | "what it wrote before its first request holds" | "The end of a round cannot be written" |
+| `hivemind hook show` says nothing of a round that did not end and of a program that is gone | "that no file stands at the path of the program of the companion, that the round did not end yet" | "A round that did not end, and a program that is gone" |
 
 ## Domains read
 

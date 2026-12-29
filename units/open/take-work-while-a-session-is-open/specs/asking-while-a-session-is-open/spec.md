@@ -24,6 +24,11 @@ A companion looks when it begins, and then every 10 seconds, whether the process
 - **WHEN** the pause is over 5 seconds after a look, and the process of the session ends in these 5 seconds
 - **THEN** the companion ends at its next look, and the server gets no request
 
+#### Scenario: The session ends while a round waits for its turn
+
+- **WHEN** `hivemind work complete` of W waits for an answer that the server holds back for 8 seconds, a round that is due waits for the end of that command, and the process of the session ends meanwhile
+- **THEN** the companion ends, and the server gets no request of it
+
 #### Scenario: Another process has the number
 
 - **WHEN** at a look another process has the number of the process of the session
@@ -147,6 +152,11 @@ The companions of one person do not divide the works or the time among them. No 
 - **WHEN** two sessions are opened at the same moment
 - **THEN** the server gets one `POST /holds` in the first 28 seconds, and one more between 30 and 43 seconds after its answer to the first
 
+#### Scenario: Two rounds are due while a command tells a step
+
+- **WHEN** `hivemind work complete` of W waits for an answer that the server holds back for 8 seconds, and two sessions are opened meanwhile
+- **THEN** the server gets one `POST /holds` after the command ended, and the next one between 30 and 43 seconds after its answer to the first
+
 #### Scenario: The session of the one that asked is closed
 
 - **WHEN** two sessions are open, the first `POST /holds` was answered, and the session whose companion sent it is closed
@@ -221,7 +231,7 @@ After a round in which the start of a session failed, or the record of a work co
 
 ### Requirement: The pause outlives the companion
 
-The end of the last round, its pause and the number of the rounds that failed in a row are on the disk, and a companion that begins later goes on with them. A round writes there before its first request. When it cannot, it sends none.
+The end of the last round, its pause and the number of the rounds that failed in a row are on the disk, and a companion that begins later goes on with them. A round writes there before its first request. When it cannot, it sends none. When it cannot write there at its end, what it wrote before its first request holds.
 
 #### Scenario: Every session is closed and one is opened
 
@@ -242,6 +252,11 @@ The end of the last round, its pause and the number of the rounds that failed in
 
 - **WHEN** `~/.hivemind` cannot be written while two sessions have a companion, and can be written again 40 seconds later
 - **THEN** the server gets no request before that, and one `POST /holds` within 12 seconds after it
+
+#### Scenario: The end of a round cannot be written
+
+- **WHEN** the file on the last round can no longer be written while a round waits for its agent, which then ends with 1, and can be written again after 60 seconds
+- **THEN** the companion is still there, the server gets no `POST /holds` in these 60 seconds, and one within 12 seconds after them
 
 #### Scenario: What is on the disk is broken
 
@@ -346,12 +361,22 @@ Whatever a round meets, the companion goes on until its session ends. A fault th
 
 ### Requirement: The session of a work asks for no work
 
-A companion whose process is one that a record names as the process of the session of a work sends nothing and ends. That holds whatever Claude Code said of the session, and also after the work ended. A start whose end is not known leaves no process in the record, so a session that it left behind is not known as one of a work.
+A companion whose process is one that a record names as the process of the session of a work sends nothing and ends. That holds whatever Claude Code said of the session, and also after the work ended. A start whose end is not known leaves no process in the record, so a session that it left behind is not known as one of a work. While a record, or the folder of the records, cannot be read, a round cannot know whether its session is one of a work: it sends no request, what is kept of it names the file, and the companion goes on.
 
 #### Scenario: An agent that opens its session at a terminal
 
 - **WHEN** the session that the agent leaves behind for W gets a companion as a session that a person opened does, W is told as completed, a step of an earlier work waits, whose session and watcher are gone, the session that the person opened is closed, and the server has a second work
 - **THEN** the companion of the session of W is gone within 43 seconds, and the server gets no request of it
+
+#### Scenario: Its record cannot be read for a time
+
+- **WHEN** the record of W holds `{`, the session of W gets a companion, the server has a second work, and after two rounds the record is put right
+- **THEN** the companion is there after the two rounds, what is kept of the last round names the file of that record, and after the record was put right the companion is gone within 43 seconds, and the server got no request of it
+
+#### Scenario: Its record can be read again while a round begins
+
+- **WHEN** the record of W holds `{`, `hivemind work complete` of a second work waits for an answer that the server holds back for 8 seconds, the session of W gets a companion whose round waits for the end of that command, and the record is put right meanwhile
+- **THEN** the companion is gone within 12 seconds, and the server got no request of it
 
 ### Requirement: A round takes no work while the program is gone
 

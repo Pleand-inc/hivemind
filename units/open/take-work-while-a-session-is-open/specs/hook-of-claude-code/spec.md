@@ -232,12 +232,17 @@ It ends with 0. It reads the computer alone: it sends no request, starts no prog
 
 ### Requirement: `hivemind hook show` names what keeps the computer from taking work
 
-What a round met is one line: the identifier of the work whose session it started, that the server has no work, or what the line of a run says that ended with 1. When enough sessions are at work, it names `concurrent` and the identifier of each of them. For each step that the server did not take in the round, it names the work and the answer as well. It holds neither the key nor a word that `hivemind` read in an answer of the server or in a record and that has not the form of the specs.
+What a round met is one line: the identifier of the work whose session it started, that the server has no work, that no file stands at the path of the program of the companion, that the round did not end yet, or what the line of a run says that ended with 1. When enough sessions are at work, it names `concurrent` and the identifier of each of them. For each step that the server did not take in the round, it names the work and the answer as well. It holds neither the key nor a word that `hivemind` read in an answer of the server or in a record and that has not the form of the specs.
 
 #### Scenario: What the rounds met
 
 - **WHEN** `take` is `false`, no key is set, the server answers with 401, the agent ends with 1 for the work W, the session of W was started, and the session of W is at work while `concurrent` is 1, each in a case of its own, and `hivemind hook show` runs after the round
 - **THEN** the line `round` holds `take` and the path of the settings of `hivemind`, `hivemind key set`, `401`, the identifier of W with `agent-failed`, the program of the agent and the folder for sessions, the identifier of W, and `concurrent` with the identifier of W
+
+#### Scenario: A round that did not end, and a program that is gone
+
+- **WHEN** the server holds its answer to `POST /holds` back, in another case the program of the companion is deleted and a round is due after that, and `hivemind hook show` runs
+- **THEN** the line `round` says that the round did not end yet, and in the other case holds the path of that program
 
 #### Scenario: Two sessions and a step that waits
 
