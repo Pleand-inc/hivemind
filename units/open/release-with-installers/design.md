@@ -358,13 +358,13 @@ The unit touches the levels code, architecture and content. Its content is what 
 
 | What is not known | What shows it |
 | --- | --- |
-| Whether aws-lc builds for x86-64 on a Mac with arm64, and on Linux with arm64 | The first run of the release |
-| Whether Rosetta can be installed on the runner `macos-26` | The first run of the release |
+| Whether aws-lc builds for x86-64 on a Mac with arm64, and on Linux with arm64 | The jobs of `installers.yml` in the pull request |
+| Whether Rosetta can be installed on the runner `macos-26` | The job `macos` of `installers.yml` in the pull request |
 | Which words macOS shows for a package that a browser downloaded, and that Open Anyway opens a package as it opens an app. The steps were read on the pages of Apple for an app | A download with a browser on a Mac, after the first release |
 | Which older Linux the program starts on, and with which release of the C library | `sh install.sh` there |
 | Whether the program runs on macOS 11.0 and on each one up to 26. It is built for 11.0 and started on macOS 26 before a release | An installation on an older Mac |
 | Whether the installer of an older macOS shows the message of the check as macOS 27.2.1 does | The package on a macOS older than 11.0 |
-| Whether macOS lets anyone give `/usr/local` itself to a user. That folder is of root on the Mac of the trials, and to try a change needs the rights of root | The job `macos` in the first run of the release |
+| Whether macOS lets anyone give `/usr/local` itself to a user. That folder is of root on the Mac of the trials, and to try a change needs the rights of root | The job `macos` of `installers.yml` in the pull request |
 | The program on a Mac with an Intel processor. The job starts that half under Rosetta | An installation there |
 
 ## Domains read
