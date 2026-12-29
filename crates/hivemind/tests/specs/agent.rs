@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use hivemind::process::Process;
-use tempfile::TempDir;
+use tempfile::{NamedTempFile, TempDir};
 
 use crate::computer::output_with;
 use crate::processes::{end_what_is_left_of, those_that_sleep_of, wait_until};
@@ -93,14 +93,17 @@ impl TestAgent {
     }
 
     pub fn leaves_a_session(&self) -> Process {
-        let started = Command::new("/bin/sh")
+        let printed = NamedTempFile::new().unwrap();
+        let status = Command::new("/bin/sh")
             .args([
                 "-c",
                 "sleep 300 < /dev/null > /dev/null 2>&1 & printf '%s' $!",
             ])
-            .output()
+            .stdout(printed.reopen().unwrap())
+            .status()
             .unwrap();
-        let number = String::from_utf8(started.stdout).unwrap().parse().unwrap();
+        assert!(status.success());
+        let number = fs::read_to_string(printed.path()).unwrap().parse().unwrap();
         self.lists("7c5dcf5d", number);
         Process::with_the_number(number).unwrap()
     }

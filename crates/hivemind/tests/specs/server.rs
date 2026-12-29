@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::iter;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -11,7 +11,7 @@ use std::vec::IntoIter;
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
-use crate::processes::{LONGEST_WAIT, wait_until};
+use crate::processes::{LONGEST_WAIT, wait_for, wait_until};
 use crate::session_on_the_record::EMPTY_LIST;
 use crate::work::{
     ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, W, answer_with_the_work,
@@ -435,11 +435,32 @@ impl Desk {
     }
 }
 
-fn serve(listener: &TcpListener, mut desk: Desk, tls: Option<&ServerConfig>) -> Seen {
+fn opened_again(listener: TcpListener) -> TcpListener {
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    wait_for("the port that no starting process holds", || {
+        TcpListener::bind(address).ok()
+    })
+}
+
+fn next_connection_at(mut listener: TcpListener) -> (TcpStream, TcpListener) {
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => return (stream, listener),
+            Err(cause) => {
+                assert_eq!(cause.kind(), ErrorKind::ConnectionAborted, "{cause}");
+                listener = opened_again(listener);
+            }
+        }
+    }
+}
+
+fn serve(mut listener: TcpListener, mut desk: Desk, tls: Option<&ServerConfig>) -> Seen {
     let mut seen = Seen::default();
     thread::scope(|scope| {
         loop {
-            let (mut stream, _) = listener.accept().unwrap();
+            let mut stream;
+            (stream, listener) = next_connection_at(listener);
             if is_the_end(&stream) {
                 return;
             }
@@ -508,7 +529,7 @@ impl TestServer {
         };
         Self {
             address: listener.local_addr().unwrap(),
-            thread: thread::spawn(move || serve(&listener, desk, tls.as_ref())),
+            thread: thread::spawn(move || serve(listener, desk, tls.as_ref())),
             arrivals,
             works,
             lists,
