@@ -56,6 +56,7 @@ fn the_time_of_the_day_moves_by_an_hour() {
         session
             .server
             .arrivals_until(ASKED_FOR_A_WORK, LONGEST_WAIT);
+        session.computer.waits_for_the_end_of_the_round();
 
         let moved = Instant::now();
         session
