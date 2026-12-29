@@ -207,16 +207,14 @@ The second filed design has none for these commands, for reasons that hold here:
 
 ### A work that was handed over, while the heartbeats of its session come
 
-A person handed a work over on the web, a computer started a session for it, and that session lives. Another person, or the same one, asks a session to take that work over by its name. The server decides what becomes of it, and the spec `requests-to-the-server` says that this is its own decision. No requirement of this unit hangs on it: `hivemind` prints a word that it does not know. The unit of the server cannot be written without the answer.
+This is outside of the unit. A person handed a work over on the web, a computer started a session for it, and that session lives. Another person, or the same one, asks a session to take that work over by its name. The server decides what becomes of it, and the spec `requests-to-the-server` says that this is its own decision. No requirement of this unit hangs on it: a server that does not take the work over answers `held`, for which `hivemind` has a line, or a word of its own, which `hivemind` prints. The design of a server that is built to this contract holds the decision. What was found for it:
 
 | Option | What a person sees | What speaks for it | What speaks against it |
 | --- | --- | --- | --- |
 | A. The work is taken over like each other one | The page shows the session that took it. The first session works on until it ends by itself | A person asked for this work by its name. A heartbeat says that the process is there and not that it gets on, so a session that waits for an answer sends them for days. The server takes a work that a person's living session holds in the same way. The function of the record does it so today, and the server answers the steps and the heartbeats of a computer that lost its work with 409 already | Two sessions change the same thing for a while, and both can open a pull request. The first is not told, and its pull request is not shown |
 | B. It is refused while heartbeats come | The line says that the session lives, and the work can be taken over once it ended or fell silent | Never two sessions at once on one work that was handed over | A session that hangs can be ended only at its own computer. A person who sits at another one waits. The record needs a rule that its function does not have, and a word for the refusal |
 
-Recommended: A. The person who asks has the holder and its state in the refusal of the claim before, and decides with that. With B the reason for the taking over, a session that does not get on, is the case that is refused.
-
-With A nothing of this unit changes. With B the tables of "The server refuses a command with 409 and a word" and "A command that the server refused says why and what the session can do" get one row each, for a word such as `session-lives`.
+A server can also refuse with `held`, without a word of its own: the line then says that the server did not take the work over, and not why. With A, and with that, nothing of this unit changes. With a word of its own for B, the tables of "The server refuses a command with 409 and a word" and "A command that the server refused says why and what the session can do" get one row each in a later unit, for a word such as `session-lives`; until then `hivemind` prints the word as one that it does not know.
 
 ## Details
 
@@ -257,7 +255,7 @@ For a person who builds a server. The spec `requests-to-the-server` has the form
 3. The words `no-words` and `name-not-said`, with 409 and in the place of `held`. A holder beside them is not read. The function finds a name also inside a longer one, and the spec does not.
 4. The words, the earlier holder and the time in the record. The function writes them as an event.
 5. The order of the refusals: the session, the place, the name and the state of the work before the words.
-6. The decision of the section "Open".
+6. A decision on the work of the section "Open", in its own design.
 7. A sentence where the server says who reads the record: the words of a person in `said` belong to it.
 
 ## How it is to be checked
