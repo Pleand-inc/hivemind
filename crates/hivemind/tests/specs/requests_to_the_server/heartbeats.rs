@@ -20,6 +20,9 @@ use crate::server::{
     Replies, Reply, TestServer, Then, heartbeat_of, told_a_pull_request_of, told_a_session_of,
 };
 use crate::session::{P, Session, answered_with, assert_kept_for_later};
+use crate::watching_a_session::passed_over::{
+    HeldBack, OTHER, WATCHED, passed_over_beside, session_of_two_works,
+};
 use crate::work::{KEY, W};
 
 const FROM_ONE_TO_THE_NEXT: Range<Duration> = Duration::from_secs(60)..Duration::from_secs(75);
@@ -222,4 +225,29 @@ fn the_server_fails_at_a_step_and_no_run_follows() {
     session.server.arrivals_until(&step, seconds(75));
     let later = session.server.arrivals_within(seconds(80));
     assert_eq!(said_in(&later), [heartbeat_of(W), heartbeat_of(W)]);
+}
+
+#[test]
+fn the_server_fails_and_a_step_of_another_work_is_told_at_the_next_heartbeat() {
+    let held_back = HeldBack::new();
+    let session = session_of_two_works(vec![
+        Reply::of(500, ""),
+        held_back.answer(204),
+        Reply::taken(),
+    ]);
+    let step = told_a_pull_request_of(WATCHED, P);
+    assert_kept_for_later(&session.runs(&["link", WATCHED, P]));
+    assert_eq!(session.server.next_arrival(), step);
+
+    let mut passed = passed_over_beside(&["complete", OTHER], &held_back, &session);
+
+    assert_eq!(passed.said_meanwhile, [(60, heartbeat_of(WATCHED))]);
+    assert_eq!(
+        passed.watcher.said_until(180, &session.server),
+        [
+            (69, step),
+            (120, heartbeat_of(WATCHED)),
+            (180, heartbeat_of(WATCHED))
+        ]
+    );
 }
