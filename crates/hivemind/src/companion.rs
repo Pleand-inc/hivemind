@@ -1,11 +1,10 @@
 use std::fmt;
-use std::fs::File;
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::Duration;
 
 use nix::errno::Errno;
 
+use crate::accompanied_session::AccompaniedSession;
 use crate::detached::{self, Detached, collect_those_that_ended, detach};
 use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
@@ -61,31 +60,45 @@ pub fn start(own: &OwnFolder, process: &Process, hivemind: &Path) -> Result<(), 
     )
 }
 
-fn was_removed(file: &File) -> bool {
-    file.metadata().is_ok_and(|found| found.nlink() == 0)
+fn those_with_a_lock(own: &OwnFolder) -> Result<Vec<Detached>, own_folder::Failure> {
+    Detached::all_with_a_lock_in(&own.folder(FOLDER_OF_THE_LOCKS))
+}
+
+pub fn end_each(own: &OwnFolder) -> Result<(), own_folder::Failure> {
+    those_with_a_lock(own)?
+        .iter()
+        .map(Detached::remove_the_file_of_its_lock)
+        .fold(Ok(()), Result::and)
+}
+
+pub fn begin(own: &OwnFolder, process: Process) -> Result<AccompaniedSession, Failure> {
+    detach().map_err(Failure::NotDetached)?;
+    let lock_of_the_companion = companion_of(&process, own)
+        .lock()
+        .map_err(Failure::NotLocked)?
+        .ok_or(Failure::AccompaniedAlready(process.number))?;
+    Ok(AccompaniedSession {
+        process,
+        lock_of_the_companion,
+    })
 }
 
 pub fn accompany(
     rounds: &Rounds,
     clock: &Clock<impl Fn() -> Moment, impl Fn(Duration)>,
 ) -> Result<(), Failure> {
-    detach().map_err(Failure::NotDetached)?;
-    let companion = companion_of(&rounds.process, &rounds.own);
-    let held_until_the_end = companion
-        .lock()
-        .map_err(Failure::NotLocked)?
-        .ok_or(Failure::AccompaniedAlready(rounds.process.number))?;
-    while rounds.process.is_there() && !was_removed(&held_until_the_end) {
+    let session = &rounds.session;
+    while session.goes_on() {
         collect_those_that_ended();
         match rounds.look(&clock.now) {
             Look::GoesOn => (clock.pause)(TIME_BETWEEN_LOOKS),
-            Look::IsOfTheSessionOfAWork | Look::SessionEnded => break,
+            Look::IsOfTheSessionOfAWork | Look::IsNoLongerWanted => break,
         }
     }
-    if was_removed(&held_until_the_end) {
+    if session.lost_its_companion() {
         Ok(())
     } else {
-        companion
+        companion_of(&session.process, &rounds.own)
             .remove_the_file_of_its_lock()
             .map_err(Failure::LockNotRemoved)
     }

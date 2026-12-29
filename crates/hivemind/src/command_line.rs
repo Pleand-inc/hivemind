@@ -9,6 +9,8 @@ const ADDRESS: &str = "address";
 const NUMBER: &str = "number";
 
 pub enum Command {
+    HookAdd,
+    HookRemove,
     KeySet,
     SessionAccompany(u32),
     SessionList,
@@ -41,6 +43,16 @@ fn commands() -> clap::Command {
     group("hivemind")
         .version(env!("CARGO_PKG_VERSION"))
         .about(env!("CARGO_PKG_DESCRIPTION"))
+        .subcommand(
+            group("hook")
+                .about("The hook by which an open session of Claude Code has this computer take work")
+                .subcommand(clap::Command::new("add").about(
+                    "Put the hook into the settings of Claude Code, for the sessions that begin from now on",
+                ))
+                .subcommand(clap::Command::new("remove").about(
+                    "Take the hook out of the settings of Claude Code, and have the open sessions take no more work",
+                )),
+        )
         .subcommand(
             group("key")
                 .about("The key by which this computer speaks to the server")
@@ -109,6 +121,8 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
     let (act, words) = words.subcommand()?;
     let given = |name| words.get_one::<OsString>(name).cloned();
     match (group, act) {
+        ("hook", "add") => Some(Command::HookAdd),
+        ("hook", "remove") => Some(Command::HookRemove),
         ("key", "set") => Some(Command::KeySet),
         ("session", "accompany") => words
             .get_one::<u32>(NUMBER)

@@ -122,6 +122,11 @@ Each companion of the person ends at its next look and begins no further round, 
 - **WHEN** two sessions have a companion, a round started the session of a work, and `hivemind hook remove` runs, in another case while F holds no hook, and in a third while F is `[]`
 - **THEN** both companions are gone within 12 seconds, the server gets no `POST /holds` after that, the processes of the three sessions go on, and the server gets heartbeats of the work
 
+#### Scenario: A round waits for its turn
+
+- **WHEN** `hivemind work complete` waits 8 seconds for its answer, a session is opened and gets a companion, whose first round waits for that command, and `hivemind hook remove` runs meanwhile
+- **THEN** the companion ends when the command has ended, the server gets no request of it, and the process of the session goes on
+
 #### Scenario: The hook is put in again
 
 - **WHEN** `hivemind hook remove` and then `hivemind hook add` ran, and the hook runs for a new session, and in another case for one whose companion ended by the first command

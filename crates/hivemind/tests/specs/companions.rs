@@ -93,9 +93,10 @@ fn a_companion_whose_clock_is_five_times_as_quick() {
         now: || moved_by(&moved, (quick.now)()),
         pause: quick.pause,
     };
+    let own = own_folder_in_the_environment();
     let rounds = Rounds {
-        own: own_folder_in_the_environment(),
-        process: process_in_the_environment(),
+        session: companion::begin(&own, process_in_the_environment()).unwrap(),
+        own,
         hivemind: env::var_os(PROGRAM_OF_THE_COMPANION).unwrap().into(),
     };
     companion::accompany(&rounds, &clock).unwrap();

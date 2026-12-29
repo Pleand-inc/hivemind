@@ -4,6 +4,7 @@ mod agent;
 mod asking_while_a_session_is_open;
 mod companions;
 mod computer;
+mod hook_of_claude_code;
 mod processes;
 mod quick_watcher;
 mod requests_to_the_server;

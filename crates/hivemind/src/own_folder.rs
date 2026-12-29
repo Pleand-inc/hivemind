@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, ErrorKind, Write};
@@ -17,6 +18,7 @@ pub enum Failure {
     NotWritten(PathBuf, io::Error),
     NotLocked(PathBuf, io::Error),
     NotRemoved(PathBuf, io::Error),
+    NotRead(PathBuf, io::Error),
 }
 
 impl fmt::Display for Failure {
@@ -44,6 +46,9 @@ impl fmt::Display for Failure {
                     file.display()
                 )
             }
+            Self::NotRead(folder, cause) => {
+                write!(formatter, "{} could not be read: {cause}", folder.display())
+            }
         }
     }
 }
@@ -70,15 +75,26 @@ fn make_for_the_person_alone(folder: &Path) -> io::Result<()> {
     fs::set_permissions(folder, Permissions::from_mode(FOLDER_OF_THE_PERSON_ALONE))
 }
 
-fn remove_what_a_stopped_run_left(file: &Path) -> io::Result<()> {
+fn remove_unless_it_is_gone(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
         Err(cause) if cause.kind() != ErrorKind::NotFound => Err(cause),
         Ok(()) | Err(_) => Ok(()),
     }
 }
 
+fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {
+    match fs::read_dir(folder) {
+        Ok(entries) => entries
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect(),
+        Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        Err(cause) => Err(cause),
+    }
+}
+
 fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    remove_what_a_stopped_run_left(file)?;
+    let left_by_a_stopped_run = file;
+    remove_unless_it_is_gone(left_by_a_stopped_run)?;
     let mut opened = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -199,7 +215,11 @@ impl OwnFolder {
 
     pub fn remove(&self, name: &str) -> Result<(), Failure> {
         let file = self.file(name);
-        fs::remove_file(&file).map_err(|cause| Failure::NotRemoved(file, cause))
+        remove_unless_it_is_gone(&file).map_err(|cause| Failure::NotRemoved(file, cause))
+    }
+
+    pub fn names(&self) -> Result<Vec<OsString>, Failure> {
+        names_in(&self.path).map_err(|cause| Failure::NotRead(self.path.clone(), cause))
     }
 
     pub fn holds_a_lock(&self, name: &str) -> Result<bool, Failure> {

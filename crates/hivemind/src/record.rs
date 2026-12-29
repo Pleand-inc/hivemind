@@ -1,8 +1,8 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,7 @@ const END_OF_A_NAME: &str = ".json";
 
 #[derive(Debug)]
 pub enum Failure {
+    NotListed(own_folder::Failure),
     NotHere(String),
     NotRead(PathBuf, io::Error),
     AnotherForm(PathBuf, serde_json::Error),
@@ -29,6 +30,7 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NotListed(cause) => cause.fmt(formatter),
             Self::NotHere(word) => {
                 write!(formatter, "This computer holds no such work: {word:?}")
             }
@@ -227,20 +229,8 @@ pub fn called(own: &OwnFolder, word: &OsStr) -> Result<Record, Failure> {
         .ok_or_else(|| Failure::NotHere(word.to_string_lossy().into_owned()))
 }
 
-fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {
-    match fs::read_dir(folder) {
-        Ok(entries) => entries
-            .map(|entry| entry.map(|entry| entry.file_name()))
-            .collect(),
-        Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-        Err(cause) => Err(cause),
-    }
-}
-
 pub fn all(own: &OwnFolder) -> Result<AllRecords, Failure> {
-    let works = own.folder(FOLDER);
-    let mut names =
-        names_in(works.path()).map_err(|cause| Failure::NotRead(works.path().to_owned(), cause))?;
+    let mut names = own.folder(FOLDER).names().map_err(Failure::NotListed)?;
     names.sort_unstable();
     let mut all = AllRecords::default();
     for id in names

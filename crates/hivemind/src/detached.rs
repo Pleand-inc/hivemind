@@ -13,6 +13,7 @@ use nix::unistd::setsid;
 use crate::own_folder::{self, OwnFolder};
 
 const FOLDER: &str = "/";
+const END_OF_THE_NAME_OF_A_LOCK: &str = ".lock";
 const LONGEST_START: Duration = Duration::from_secs(2);
 const LONGEST_WAIT_FOR_THE_LOCK: Duration = Duration::from_secs(1);
 const PAUSE_BETWEEN_LOOKS: Duration = Duration::from_millis(20);
@@ -77,8 +78,17 @@ impl Detached {
     pub fn known_by_its_lock(locks: OwnFolder, name: &str) -> Self {
         Self {
             locks,
-            lock: format!("{name}.lock"),
+            lock: format!("{name}{END_OF_THE_NAME_OF_A_LOCK}"),
         }
+    }
+
+    pub fn all_with_a_lock_in(locks: &OwnFolder) -> Result<Vec<Self>, own_folder::Failure> {
+        Ok(locks
+            .names()?
+            .iter()
+            .filter_map(|name| name.to_str()?.strip_suffix(END_OF_THE_NAME_OF_A_LOCK))
+            .map(|name| Self::known_by_its_lock(locks.clone(), name))
+            .collect())
     }
 
     pub fn lock(&self) -> Result<Option<File>, own_folder::Failure> {

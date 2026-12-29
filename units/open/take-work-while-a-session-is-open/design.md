@@ -47,7 +47,7 @@ Cost: a session that was open before `hivemind hook add` has no companion until 
 
 ### `hivemind hook add` writes the file, and changes nothing but its own hook
 
-The command reads the file as JSON, puts the hook at the end of `SessionStart` or in the place of the one that is there, and writes the whole file. It keeps the order of the keys and the digits of the numbers. It writes the new text beside the file, reads the file once more, and starts over when it changed since. Then it renames the new one onto it. Where the file is a link, it does so at the target.
+The command reads the file as JSON, puts the hook at the end of `SessionStart` or in the place of the one that is there, and writes the whole file. It keeps the order of the keys, and each number, each string, `true`, `false` and `null` with the characters that stood there, so that `1e2` stays `1e2`. It writes the new text beside the file, reads the file once more, and starts over when it changed since. Then it renames the new one onto it. Where the file is a link, it does so at the target.
 
 Reason: the person should not have to edit JSON, and a file that is half written would take every setting from Claude Code. Claude Code writes this file as well, and its documentation names no lock.
 
@@ -188,7 +188,7 @@ Reason: the companion has no terminal, and what a hook writes to its standard ou
 To stop:
 
 - `take` to `false` in the settings: the next round sends nothing. The companions stay and go on when it is `true` again.
-- `hivemind hook remove`: the hook goes, and each companion ends at its next look, because the file of its lock is gone. No signal is sent, so no process is ended by a number that another one took over.
+- `hivemind hook remove`: the hook goes, and each companion ends at its next look, because the file of its lock is gone. A round that waited for its turn looks for that file once more before its first request. No signal is sent, so no process is ended by a number that another one took over.
 - Closing the sessions.
 
 A session that was started for a work goes on in all three cases.
@@ -400,6 +400,14 @@ Ended: 2026-12-29T01:23:48Z
 | Two rounds that wait for the same command both ask when it ends | | "Two rounds are due while a command tells a step" |
 | The end of a round cannot be written, and each companion asks at each look | "what it wrote before its first request holds" | "The end of a round cannot be written" |
 | `hivemind hook show` says nothing of a round that did not end and of a program that is gone | "that no file stands at the path of the program of the companion, that the round did not end yet" | "A round that did not end, and a program that is gone" |
+
+While the hook was built, "`hivemind hook remove` ends the companions" got a scenario and was read again against its scenarios, by the one who built it. No other run searched it.
+
+Ended: 2026-12-29T02:38:19Z
+
+| The clause that no scenario showed, or the behavior that every scenario passed | The sentence that forbids the behavior | What shows or rejects it now |
+| --- | --- | --- |
+| A round that waited for its turn asks after `hivemind hook remove` | "begins no further round" | "A round waits for its turn" |
 
 ## Domains read
 

@@ -5,6 +5,7 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use hivemind::accompanied_session::AccompaniedSession;
 use hivemind::last_round::LastRound;
 use hivemind::moment::Moment;
 use hivemind::round::Rounds;
@@ -41,7 +42,10 @@ impl TimedRounds {
         Self {
             rounds: Rounds {
                 own: session.computer.own(),
-                process: open.process.clone(),
+                session: AccompaniedSession {
+                    process: open.process.clone(),
+                    lock_of_the_companion: File::open(PROGRAM).unwrap(),
+                },
                 hivemind: PROGRAM.into(),
             },
             session,

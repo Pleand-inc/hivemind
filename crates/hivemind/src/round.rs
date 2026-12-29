@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
+use crate::accompanied_session::AccompaniedSession;
 use crate::last_round::{LastRound, Met, Outcome};
 use crate::moment::Moment;
 use crate::own_folder::OwnFolder;
-use crate::process::Process;
 use crate::record;
 use crate::take::{self, LockOfTheRun, Notice, Run, Taking, UntakenStep};
 use crate::waiting_steps;
@@ -12,12 +12,12 @@ use crate::waiting_steps;
 pub enum Look {
     GoesOn,
     IsOfTheSessionOfAWork,
-    SessionEnded,
+    IsNoLongerWanted,
 }
 
 pub struct Rounds {
     pub own: OwnFolder,
-    pub process: Process,
+    pub session: AccompaniedSession,
     pub hivemind: PathBuf,
 }
 
@@ -26,7 +26,8 @@ const fn outcome_of_a_record(cause: &record::Failure) -> Outcome {
         record::Failure::NotPutIntoJson(_) | record::Failure::NotKept(_) => {
             Outcome::FailedOnTheComputer
         }
-        record::Failure::NotHere(_)
+        record::Failure::NotListed(_)
+        | record::Failure::NotHere(_)
         | record::Failure::NotRead(..)
         | record::Failure::AnotherForm(..)
         | record::Failure::OfAnotherWork(_) => Outcome::DidNotFail,
@@ -114,14 +115,14 @@ impl Rounds {
         if !last.is_over_at(now().by_the_day) {
             return Look::GoesOn;
         }
-        if lock.finds_a_work_whose_session_is(&self.process) {
+        if lock.finds_a_work_whose_session_is(&self.session.process) {
             return Look::IsOfTheSessionOfAWork;
         }
         let ended = match self.taking_with_the_program(lock) {
-            Ok(taking) if taking.finds_a_work_whose_session_is(&self.process) => {
+            Ok(taking) if taking.finds_a_work_whose_session_is(&self.session.process) => {
                 return Look::IsOfTheSessionOfAWork;
             }
-            Ok(_) if !self.process.is_there() => return Look::SessionEnded,
+            Ok(_) if !self.session.goes_on() => return Look::IsNoLongerWanted,
             Ok(taking) => {
                 let began = last.followed_by_one_that_began_at(now().by_the_day);
                 if began.write(&self.own).is_err() {
