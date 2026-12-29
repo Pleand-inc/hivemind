@@ -62,6 +62,7 @@ What a server does with the record:
 - It answers a command so soon after its arrival that the answer comes within the 10 seconds after which the computer gives the request up, also after a pause in which nobody asked. The 10 seconds begin before the request arrives, so the server gives a command up some seconds earlier, such as 8 seconds after its arrival. It undoes then what it had begun, and does nothing of it later. A `release` that takes effect late can take a work from a session that has claimed it again.
 - It changes nothing of a work when it refuses a command.
 - It writes the values of a `note` and leaves each one as it was that the body does not name. An empty text takes the place of the value before like each other text, also as `next` of a `release`, and the server can give it back as an empty text. A branch is added to those of the work. One that the work has already is kept once, and keeps its number when the note gives none.
+- It gets a `GET /works` that names the session also without a command of that session: a computer asks at each start of a session which works it holds, such as when it is opened, when it is resumed and after its conversation was shortened. The computer gives that one up after 5 seconds, because the person waits for the session meanwhile. The server counts it as no sign of the session and ties the session to no computer for it.
 - It gives a work that is done in none of the three lists of `GET /works`, and gives nothing as `yours` when the request names no session. It gives no session the whole name of another one, because whoever has that name could act for it.
 - It gives of the holder of a work the first eight characters of the session, also when that session never gave a sign, and nothing else of such a session.
 - It keeps the answer to `GET /works` below 1,000,000 bytes. For that it can shorten `what`, `progress`, `waits`, `next`, `request` and the text of a part in the list, each with `…` at its end, while the answer to a command gives them whole. It leaves out no part of a request that it gives, because the number of a part is its place.
@@ -1026,12 +1027,22 @@ One command is one request. Whatever the answer is, and also without one, the co
 
 ### Requirement: The rules on a request hold for the record
 
-The rules of this spec on the address, the proxy, the key, redirects, the 10 seconds and the certificate hold for the request of a command and for `GET /works`. An answer of either has arrived when it is whole.
+The rules of this spec on the address, the proxy, the key, redirects, the 10 seconds and the certificate hold for the request of a command and for `GET /works`. An answer of either has arrived when it is whole. The `GET /works` that the hook of the spec `telling-a-session-its-works` sends has 5 seconds in the place of the 10, which begin at the same moment.
 
 #### Scenario: An answer that does not come
 
 - **WHEN** S gives `start`, and in another case asks for the works, and the server sends nothing, in another case the status 200, the header `Content-Length: 100` and no body, and in a third one byte of the body in each second
 - **THEN** the computer gives the request up between 9.9 and 12 seconds after it began it, and has no answer
+
+#### Scenario: An answer to the hook that does not come
+
+- **WHEN** the hook runs for S, and the server sends nothing, in another case the status 200, the header `Content-Length: 100` and no body, in a third one byte of the body in each second, and in a fourth the connection is never taken
+- **THEN** the computer gives the request up between 4.9 and 7 seconds after it began it, has no answer, and sends the request no second time
+
+#### Scenario: The hook on the way to the server
+
+- **WHEN** the hook runs for S while `ALL_PROXY` names a second server, in another case while the server answers with 307 and the address of a second server, and in a third while it shows a certificate that the system does not trust
+- **THEN** the second server gets nothing, in the first two cases the server gets one `GET /hivemind/works` with the header `Authorization: Bearer k-3f9a`, and in the third no request
 
 #### Scenario: The key
 
