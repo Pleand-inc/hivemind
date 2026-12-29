@@ -18,7 +18,7 @@ use hivemind::watch::Clock;
 use crate::agent::TestAgent;
 use crate::computer::{Computer, PROGRAM};
 use crate::hook_of_claude_code::{ATTENDED, PROCESS, hook_command_of};
-use crate::processes::{LONGEST_WAIT, kill};
+use crate::processes::{LONGEST_WAIT, kill, wait_until};
 use crate::quick_watcher::{quick_clock, seconds};
 use crate::runs::{Started, computer_of, in_the_environment_of_a_test, start};
 use crate::server::{ASKED_FOR_A_WORK, Arrival, Replies, TestServer};
@@ -28,6 +28,7 @@ use crate::session_on_the_record::{S, VARIABLE_OF_THE_SESSION};
 const NUMBER: &str = "NUMBER_OF_THE_SESSION";
 const BEGAN: &str = "BEGINNING_OF_THE_SESSION";
 pub const PROGRAM_OF_THE_COMPANION: &str = "PROGRAM_OF_THE_COMPANION";
+const WAIT_FOR_THE_END_OF_THE_INPUT: &str = "read -r line";
 const LONGEST_TIME_TO_THE_LOOK_AFTER_A_PAUSE: u64 = 13;
 pub const ROOM_OF_A_BUSY_COMPUTER: Duration = Duration::from_secs(2);
 
@@ -166,17 +167,22 @@ impl OpenSession {
 
     pub fn with_the_arguments(arguments: &[&str]) -> Self {
         let mut child = Command::new("/bin/sh")
-            .args(["-c", "read -r line", "session"])
+            .args(["-c", WAIT_FOR_THE_END_OF_THE_INPUT, "session"])
             .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        Self {
+        let open = Self {
             input: child.stdin.take(),
             process: Process::with_the_number(child.id()).unwrap(),
             child,
-        }
+        };
+        wait_until("the shell of the session in the new process", || {
+            let arguments = open.process.arguments();
+            arguments.is_some_and(|held| held.contains(&WAIT_FOR_THE_END_OF_THE_INPUT.into()))
+        });
+        open
     }
 
     pub fn number(&self) -> String {
