@@ -22,14 +22,14 @@ The hook asks the server with one `GET /works` that names the session, and tells
 
 #### Scenario: A session that holds two works
 
-- **WHEN** the answer gives as `yours` `oil-the-lift` without another value and then `move-the-button` with the organisation `Acme`, the request `Move it, and look at the phone`, the parts `Move it`, which is done, and `Look at the phone`, which is not, and `a`, `b`, `c` and `d` as `what`, `progress`, `waits` and `next`, three works as `others` and one as `free`, and the hook runs
+- **WHEN** the answer gives as `yours` `oil-the-lift` without another value and then `move-the-button` with the organization `Acme`, the request `Move it, and look at the phone`, the parts `Move it`, which is done, and `Look at the phone`, which is not, and `a`, `b`, `c` and `d` as `what`, `progress`, `waits` and `next`, three works as `others` and one as `free`, and the hook runs
 - **THEN** it ends with 0, and the reminder is T and
 
 ```
 Held by this session:
   oil-the-lift
   move-the-button
-    organisation: Acme
+    organization: Acme
     request: Move it, and look at the phone
     part 1, done: Move it
     part 2, not done: Look at the phone
@@ -45,10 +45,10 @@ Held by other sessions: 3. Held by no session: 1. None of these is a work of thi
 - **WHEN** the answer gives nothing as `yours`, two works as `others` and nothing as `free`
 - **THEN** the reminder is T, `Held by this session:`, `  none` and the line on the others with 2 and 0
 
-#### Scenario: Works with branches and without an organisation
+#### Scenario: Works with branches and without an organization
 
-- **WHEN** the answer gives as `yours` a work with `null` as `organisation`, and with the branch `feat/move` of `engine` and the pull request 12
-- **THEN** the lines under its name are `    without an organisation` and `    branch: engine:feat/move #12`, as `hivemind work list` prints them for the same answer
+- **WHEN** the answer gives as `yours` a work with `null` as `organization`, and with the branch `feat/move` of `engine` and the pull request 12
+- **THEN** the lines under its name are `    without an organization` and `    branch: engine:feat/move #12`, as `hivemind work list` prints them for the same answer
 
 #### Scenario: An answer that takes its time
 
@@ -81,7 +81,7 @@ After the works of the session, and also when it holds none, one line gives how 
 
 #### Scenario: Works with every value
 
-- **WHEN** the answer has as `others` a work and as `free` another one, each with a name, an organisation, a request, a part, `what`, `progress`, `waits`, `next` and a branch, and the first with a holder
+- **WHEN** the answer has as `others` a work and as `free` another one, each with a name, an organization, a request, a part, `what`, `progress`, `waits`, `next` and a branch, and the first with a holder
 - **THEN** the reminder has the line `` Held by other sessions: 1. Held by no session: 1. None of these is a work of this session, and `hivemind work list` prints them. ``, and none of these values
 
 #### Scenario: Works that were let go of
@@ -173,7 +173,7 @@ When the answer names places in `notRead`, one more line under the numbers says 
 #### Scenario: Two places are missing
 
 - **WHEN** the answer gives nothing as `yours`, one work as `others`, nothing as `free`, and `["Lifts & Sons",null]` as `notRead`, and in another case `move-the-button` as `yours`
-- **THEN** the reminder has `  none that was read` in the first case and the entry in the second, the numbers 1 and 0, and as its last line one that holds `Lifts & Sons` and `without an organisation` and says that works of these are missing and that it is not known who holds them, this session among them
+- **THEN** the reminder has `  none that was read` in the first case and the entry in the second, the numbers 1 and 0, and as its last line one that holds `Lifts & Sons` and `without an organization` and says that works of these are missing and that it is not known who holds them, this session among them
 
 ### Requirement: The reminder has at most 10,000 characters
 
@@ -257,7 +257,7 @@ Each value of the record stands in one line of the reminder, as the spec `holdin
 
 #### Scenario: A text that looks like a line of the text
 
-- **WHEN** `what`, `progress`, `waits`, `next`, the request, the text of a part, `organisation`, the repository and the name of a branch, and a place of `notRead` each are `Look`, a line feed, `Held by this session:`, U+2028, the byte `1B` and `[2K`
+- **WHEN** `what`, `progress`, `waits`, `next`, the request, the text of a part, `organization`, the repository and the name of a branch, and a place of `notRead` each are `Look`, a line feed, `Held by this session:`, U+2028, the byte `1B` and `[2K`
 - **THEN** each stands in one line, as `Look Held by this session: [2K`
 
 ### Requirement: The telling writes nothing
@@ -271,7 +271,7 @@ The hook sends the record no command, and keeps nothing of the answer and nothin
 
 ### Requirement: A session is told how to claim the works that were let go of
 
-When the answer has works that were let go of, the reminder has under the works that the session holds the line L, and under it one line for each of them, in the order of the answer, with two spaces and the command that claims it: `hivemind work claim`, the name, and the option that names its organisation when the answer says of which one the work is. A shell reads the command as it is meant: the name of an organisation stands in it as one word, and a name of a work that begins with a hyphen stands at the end behind `--`. Without such a work the reminder has no line L. The line L is
+When the answer has works that were let go of, the reminder has under the works that the session holds the line L, and under it one line for each of them, in the order of the answer, with two spaces and the command that claims it: `hivemind work claim`, the name, and the option that names its organization when the answer says of which one the work is. A shell reads the command as it is meant: the name of an organization stands in it as one word, and a name of a work that begins with a hyphen stands at the end behind `--`. Without such a work the reminder has no line L. The line L is
 
 ```
 Let go of when the person left this session, and held by no session now. A claim holds one again:
@@ -279,7 +279,7 @@ Let go of when the person left this session, and held by no session now. A claim
 
 #### Scenario: A session that is resumed
 
-- **WHEN** the answer gives nothing as `yours`, two works as `others`, and as `free` `oil-the-lift` with `"wasYours":true`, `paint-the-door` without that field, and `move-the-button` with `"wasYours":true`, the organisation `Lifts & Sons`, a request and `next`, and the hook runs for S
+- **WHEN** the answer gives nothing as `yours`, two works as `others`, and as `free` `oil-the-lift` with `"wasYours":true`, `paint-the-door` without that field, and `move-the-button` with `"wasYours":true`, the organization `Lifts & Sons`, a request and `next`, and the hook runs for S
 - **THEN** the reminder is T and
 
 ```
@@ -287,19 +287,19 @@ Held by this session:
   none
 Let go of when the person left this session, and held by no session now. A claim holds one again:
   hivemind work claim oil-the-lift
-  hivemind work claim move-the-button --organisation 'Lifts & Sons'
+  hivemind work claim move-the-button --organization 'Lifts & Sons'
 Held by other sessions: 2. Held by no session, beside the ones above: 1. None of these is a work of this session, and `hivemind work list` prints them.
 ```
 
-#### Scenario: A work without an organisation beside one that the session holds
+#### Scenario: A work without an organization beside one that the session holds
 
-- **WHEN** the answer gives `paint-the-door` as `yours`, and as `free` `oil-the-lift` with `"wasYours":true` and `null` as `organisation`
-- **THEN** the entry of `paint-the-door` stands under `Held by this session:`, and under it L and `  hivemind work claim oil-the-lift --without-organisation`
+- **WHEN** the answer gives `paint-the-door` as `yours`, and as `free` `oil-the-lift` with `"wasYours":true` and `null` as `organization`
+- **THEN** the entry of `paint-the-door` stands under `Held by this session:`, and under it L and `  hivemind work claim oil-the-lift --without-organization`
 
 #### Scenario: Names that a shell or the command would read otherwise
 
-- **WHEN** the answer gives as `free` with `"wasYours":true` `oil-the-lift` with the organisation `Ada's $HOME`, and `-a` with the organisation `Acme`
-- **THEN** the lines are `  hivemind work claim oil-the-lift --organisation 'Ada'\''s $HOME'` and `  hivemind work claim --organisation Acme -- -a`, and each of the two commands, given to a shell in S, sends a `claim` for that name and that organisation
+- **WHEN** the answer gives as `free` with `"wasYours":true` `oil-the-lift` with the organization `Ada's $HOME`, and `-a` with the organization `Acme`
+- **THEN** the lines are `  hivemind work claim oil-the-lift --organization 'Ada'\''s $HOME'` and `  hivemind work claim --organization Acme -- -a`, and each of the two commands, given to a shell in S, sends a `claim` for that name and that organization
 
 #### Scenario: Nothing was let go of
 
