@@ -74,7 +74,7 @@ The earlier commands left `note`, `tick` and `untick` out, because these change 
 
 Cost:
 
-- Each of these commands starts one more program. In a trial that took 5 milliseconds in the middle for a small one, and 12 while all processors were at work.
+- Each of these commands starts one more program and looks every 20 milliseconds whether it ended, as for each program that `hivemind` runs. A command took about that much longer in a trial, with a small program and with that of hanji.
 - A session that notes something on an earlier work shows the earlier one until its next command.
 
 `open` tells nothing, because the work is for another session, and `list` reads. The commands that take an identifier belong to the session of a work, which tells no terminal.
@@ -204,7 +204,7 @@ Cost: while a terminal hangs, or changes over to a new version, each telling cos
 
 Reason: the text of a row is no part of what the session asked for, and a session that reads of a failure spends a turn on it. The next telling gives both texts and needs nothing of the one that failed, so nothing is kept and nothing is tried again.
 
-Cost: a terminal that is never told is seen by its row alone. A person finds the cause with `echo '{"place": "x"}' | "$HANJI_HOLDER" tell` in a command of the session, which prints why it failed.
+Cost: a terminal that is never told is seen by its row alone. A person finds the cause with `echo '{}' | "$HANJI_HOLDER" tell` in a command of the session, which prints why it failed. By the spec `holder` of hanji an object without a text leaves the row as it is.
 
 ### No setting, no model and no proof
 
@@ -227,10 +227,10 @@ The telling keeps no state and changes none: each one stands for itself, and its
 
 | Module | What it gets |
 | --- | --- |
-| `terminal_of_a_session` | New. The program from the variable, whether this session tells it, the two texts from a work or from none, and the run of the program within its limit. It prints nothing and returns no failure |
+| `terminal_of_a_session` | New. The program from the variable, that the session of a work tells nothing, the two texts from a work, from a list of works or from none, and the run of the program within its limit. It prints nothing and returns no failure |
 | `command_on_the_record` | It gives, beside the text that is printed, what the terminal is told after the command: the work, no work, or nothing |
-| `reminder`, `main` | The list from which the text of the session is made is handed on to the telling. The hook prints first, and tells then |
-| `hook` | Which session a person opened, for a command as for the hook |
+| `main` | What the terminal is told at a start is made from the list from which the text of the session is made. The hook and a command print first, and tell then |
+| `hook` | Whether a person is known to have opened the session, for a command |
 | `printed_work` | When a request and a `what` count as given, in one place for the output and for the telling |
 
 `terminal_of_a_session` knows no `GET` and no command. The variable is looked at first, so that a command without a terminal reads nothing of its process.
@@ -238,6 +238,7 @@ The telling keeps no state and changes none: each one stands for itself, and its
 - The input is written while the limit runs: a program that does not read holds the writer once the pipe is full, and so does a process that the program left behind with the same input. The end of the command or of the hook does not wait for the writer. Such a process is not ended: it is not one that `hivemind` started.
 - A program that closes its input early is no failure of the command.
 - When the output could not be written, the command and the hook end as today, and nothing is told.
+- The line on the screen by which the hook tells a person what to mend comes only when the works were not read, and the terminal is then told nothing. A start brings one of the two or neither.
 
 ### The `README.md`
 
@@ -254,7 +255,7 @@ The telling keeps no state and changes none: each one stands for itself, and its
 
 ## What the trials showed
 
-On macOS with 10 processors, on 2026-12-30, with small shell programs of the trial in the place of the program of the terminal, started by a script in the way that this design describes. No part of `hivemind` or of hanji took part, and each case ran once unless a number stands there.
+On macOS with 10 processors, on 2026-12-30, with small shell programs of the trial in the place of the program of the terminal, started by a script in the way that this design describes. No part of `hivemind` or of hanji took part, and each case ran once unless a number stands there. This was before the build.
 
 | What was done | What was seen |
 | --- | --- |
@@ -265,6 +266,19 @@ On macOS with 10 processors, on 2026-12-30, with small shell programs of the tri
 | No file, a folder, a file without the right to run it | The start failed within 1 millisecond, with `ENOENT` and twice `EACCES` |
 | A program that ends without reading 2 MiB | The writing failed with `EPIPE`, and the program had ended with 0 |
 | A program that never ends and reads nothing of 2 MiB | It was ended after 1,002 milliseconds, twice |
+
+After the build, on the same computer, Claude Code 2.1.358 ran at a terminal with `hivemind` and its hook, a home, a server of the record and a server in the place of the model, each of the trial. The program of the terminal was a script that wrote down what it got and handed it to `hanji-holder tell` with a folder in which no holder ran. Each case ran once.
+
+| What was done | What was seen |
+| --- | --- |
+| A start without a work, then `start`, `note`, `release`, `claim` and `complete` given by the session | One telling for each, with the texts that the specs say |
+| `/clear` while the session held a work | Two empty texts |
+| `/exit` while it held one | No telling |
+| Its resumption, after the server had let go of the work | Two empty texts |
+| A resumption while it held one work, and a `note`, with a program that never ends | Both were told, and the session went on |
+| `claude -p` that gives a `start` | The work was started, and nothing was told |
+| `hanji-holder tell` with these texts | It read them and stopped because it reached no holder. With a number as `asked` it stopped at the input |
+| 21 times `note`, while the processors were at work | In the middle 19 milliseconds without the variable, 43 with a program that does nothing, and 41 with `hanji-holder`, which ends at once without the secret of a tab |
 
 ## The questions of the design levels
 
@@ -288,8 +302,7 @@ On macOS with 10 processors, on 2026-12-30, with small shell programs of the tri
 
 ## Not verified
 
-- No telling was made to hanji, and how long its program takes was not measured. What stands here of it was read in its specs and in the code of its command `tell`.
-- That a hook and a command of Claude Code get the variables of the terminal was not tried here. The filed design of the unit `a-row-that-says-what-was-asked` of hanji saw it with Claude Code 2.1.357, in runs of `claude -p`.
+- No telling reached a holder of hanji, no row of a tab was seen, and how long its program takes with a holder was not measured. What stands here of it was read in its specs and in the code of its command `tell`.
 - That a session in the background has the variables of the tab that started the background service follows from a trial of the first unit with other variables. It was not tried with these.
 - What Claude Code does with `terminalSequence` and `sessionTitle`, and with a variable in front of an allowed command, stands in its documentation of 2026-12-30 and was not tried.
 - Nothing was tried on Linux or under WSL. A program of Windows that is started from there is slower, and by how much is not known.
