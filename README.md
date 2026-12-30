@@ -7,15 +7,15 @@ What is built is these commands. No server comes with them.
 | Command | Who runs it | What it does |
 | --- | --- | --- |
 | `hivemind key set` | The person | Keeps the key by which the computer speaks to its server |
-| `hivemind hook add` | The person | Has the sessions of Claude Code that begin from then on take work while they are open, and be told the works that they hold. Lets go of the works of a session that its person leaves at the prompt |
-| `hivemind hook show` | The person | Prints whether the computer asks for work, what it met last, and whether the sessions of works tell their questions |
+| `hivemind hook add` | The person | Has the sessions of Claude Code that begin from then on take work while they are open, and be told the works that they hold. The server learns of each whether it works or waits. Lets go of the works of a session that its person leaves at the prompt |
+| `hivemind hook show` | The person | Prints whether the computer asks for work, what it met last, what became of the last sign of an open session, and whether the sessions of works tell their questions |
 | `hivemind hook remove` | The person | Ends that, for the open sessions too |
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
 | `hivemind session list` | The person | Prints the sessions that live |
 | `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened, and tells a session at each start which works it holds. Tells the server when a person leaves a session at its prompt |
 | `hivemind question ask <identifier>` | Claude Code | Tells the server that the session of a work waits at a question for a permission, and hands an answer of the web to the session |
 | `hivemind question settle <identifier>` | Claude Code | Keeps that a call ran, so that its question ends after a yes at the terminal |
-| `hivemind session accompany <number>` | `hivemind` itself | Is that companion: takes work while the process with this number lives |
+| `hivemind session accompany <number>` | `hivemind` itself | Is that companion: takes work while the process with this number lives, and tells the server how its session is |
 | `hivemind session watch <identifier>` | `hivemind` itself | Watches the session of a work until it ends |
 | `hivemind work show <identifier>` | The session | Prints what the work asks |
 | `hivemind work link <identifier> <address>` | The session | Tells the server that the session opened the pull request at this address |
@@ -148,13 +148,13 @@ A person who writes a server reads the spec `requests-to-the-server`.
 
 `hivemind hook add` puts one hook into `~/.claude/settings.json`, or into `settings.json` of the folder that `CLAUDE_CONFIG_DIR` names, for the start of a session and for its end. Every other setting stays, and the file is written with an indent of two spaces. The hook names the program at the path by which you called it, so give the command again after you moved the program. Give it once more too when an earlier version put the hook in at the start alone, which the line `leaving` below says.
 
-Claude Code runs the hook when a session begins and when it ends. At the start of a session that you opened at a terminal, or that you reach from another device, the hook starts a companion: a process of `hivemind` that ends within about 10 seconds after the session. A run of `claude -p`, a session in the background and a cloud session get none. A session that was open before gets one when Claude Code begins it anew, such as after `/clear`.
+Claude Code runs the hook when a session begins and when it ends. At the start of a session that you opened at a terminal, or that you reach from another device, the hook starts a companion: a process of `hivemind` that takes work and tells the server [how the session is](#what-the-server-learns-of-an-open-session). It ends within about 10 seconds after the session, and within about half a minute when the server or Claude Code gives no answer. A run of `claude -p`, a session in the background and a cloud session get none. A session that was open before gets one when Claude Code begins it anew, such as after `/clear`.
 
 - The companions of all open sessions take turns. One of them does what `hivemind work take` does, and 30 seconds later the next round begins. After rounds that failed the pause grows to 5 minutes. The server can name another pause.
 - While one session of a work is at work, no further work is asked for. The key `concurrent` in the settings, a whole number from 1 to 100, allows more at a time: `"concurrent": 2`.
 - A work starts also while you are in the middle of something else. Its session stands in `claude agents` and in `hivemind session list`.
 
-`hivemind hook show` prints five lines, with a tab between their parts:
+`hivemind hook show` prints six lines, with a tab between their parts:
 
 | Line | What it says |
 | --- | --- |
@@ -162,6 +162,7 @@ Claude Code runs the hook when a session begins and when it ends. At the start o
 | `leaving` | The program that the hook at the end of a session names, or `none`. When only the one at the start is there, the line says that `hivemind hook add` puts this one in |
 | `companions` | How many open sessions have a companion |
 | `round` | When the last round ended, in UTC, and what it met, such as a session that it started or a key that is missing. `none` before the first one |
+| `signs` | When a companion last told the server how its session is, or could not, in UTC, and what it met, such as the status that the server answered. `none` before the first time, and `off` with `"signs": false` |
 | `questions` | What becomes of [a question for a permission](#when-a-session-asks-for-a-permission): `answered on the web`, `told` when only the terminal answers it, or `not told` or `unknown` with the reason |
 
 To stop:
@@ -171,6 +172,24 @@ To stop:
 - Close the sessions.
 
 A session that was started for a work goes on in each of these cases.
+
+### What the server learns of an open session
+
+The companion looks every 10 seconds at how its session is, with `claude agents --json`, and tells the server, so that a web can show it:
+
+| What it tells | When |
+| --- | --- |
+| `working` | A turn goes on, or something runs in the background that Claude started |
+| `asking` | Something on the screen waits for you, such as a question for a permission or an open menu |
+| `idle` | The session waits for your next prompt |
+| `gone` | The process of the session ended, also when it was killed or the terminal was closed. After `/clear` it is told of the session before |
+
+- A change is told within about 15 seconds, and without one the server hears every 5 minutes that the session lives. When a computer sleeps or has no network, the server hears nothing, and `hivemind` does not call that an end.
+- What leaves the computer is the id of the session and one of these words, for each session that you open, also for one that holds no work. Nothing that you or Claude wrote goes with it, no folder, no name of the computer and nothing on what is asked.
+- The session of a work is left out, because [its watcher](#while-the-session-of-a-work-lives) tells that it lives.
+- A server that knows no such request changes nothing for the session. The companion asks it again once a minute, and the line `signs` says what it answered.
+- What is kept on the computer is in two files of `~/.hivemind`. `listed.json` has the id, the number of the process and the state of each session that Claude Code lists, so that the companions of several sessions read the list together. `sign.json` has what became of the last sign.
+- `"signs": false` in the settings turns this off from the next look on, and the companions go on taking work. `take` and `remind` do not turn it off.
 
 ### What a session is told at its start
 
