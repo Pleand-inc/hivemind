@@ -251,7 +251,7 @@ Whether a record names the process or the session is asked of `record` and `sess
 - A test for "The companions of a computer read the list together" is seen to fail with a companion that never uses the reading of another one.
 - With Claude Code at a terminal, a server of the trial and the built program: a turn, a question for a permission, an error of the API, Escape, `/clear`, a second window on the same session, a closed window and a killed process, each with the signs that arrived and their delay.
 - A session through a bridge, with an app on another device: its signs while it works and after the app was closed.
-- The processor time of eight companions over 10 minutes.
+- The processor time of the companions of several open sessions over some minutes.
 
 ## What the trials showed
 
@@ -282,6 +282,22 @@ Claude Code 2.1.358 on macOS, on 2026-12-30, at a terminal that a program held, 
 | Hooks of 3 seconds | The model got the prompt 3 seconds after it was given. The next turn began after the hook of `Stop` had ended. After Escape it began while the hook of `Interrupt` ran | `busy` until the hook of `Stop` had ended |
 
 One run of `claude agents --json` took 0.05 to 0.06 seconds, 0.08 seconds of a processor and 110 megabytes at its highest, three times, on a computer with 10 processors and 15 open sessions. An earlier measurement under load took 1.5 to 2.8 seconds, as the filed design of the hook says.
+
+The built program with the same version of Claude Code, in the same surroundings and with a server of the trial, each case once where nothing else is said:
+
+| What was done | The signs that arrived, with the time after it |
+| --- | --- |
+| A session was opened, ten times | The first after 0.2 to 0.6 seconds, `idle` in eight cases. In two it was `{}`, because the list gave no `status` yet, and `idle` came 10 seconds later |
+| A turn of 25 seconds | `working` after 10.3 seconds, `idle` 5.5 seconds after its end |
+| A question for a permission, answered with yes | `asking` after 5.3 seconds, `idle` 1.0 second after the answer |
+| An API that answers with an error at once | None, because the turn was over between two looks |
+| Escape in a turn | `idle` after 1.1 seconds |
+| `/clear`, twice | `gone` of the session before and `idle` of the new one, after 2.1 and 10.1 seconds |
+| `--resume` of the open session in a second window, with a turn there | `working` from both companions after 1.9 and 3.6 seconds, `idle` from both 2.1 and 3.6 seconds after its end |
+| One of the two windows was closed | None |
+| The terminal was closed, six times | `gone` after 2.8 to 7.2 seconds |
+| The signal 9, in a turn and at the prompt | `gone` after 4.3 and 5.0 seconds |
+| Five sessions open for 5 minutes | One more sign of each, 300 to 302 seconds after the one before. The program of the list ran 50 times, with 0.06 seconds of a processor each. With the companions that is 1.1 per cent of one processor for all five |
 
 ## The questions of the design levels
 
@@ -353,6 +369,8 @@ Added:
 | The settings kept the companion from sending, and no word of the list stands in the line | | "What the signs met" of `hook-of-claude-code` |
 | `asking` in a request | | "A session begins and works" of `requests-to-the-server` |
 | The companion tells the end before it ends | | "The session ends while the signs are on" of `asking-while-a-session-is-open` |
+| A session that gave a sign goes on giving signs by its process alone while the list names none | "It does not say of a session that it lives when it knows this of the process alone", which was there. No test noticed this fault in the code | "A fault after a sign" |
+| The session before is not told as gone when another one came while the signs were off | "When the list names the one before with no process that is there, a sign with `{"state":"gone"}` for that one comes first", which was there. No test noticed this fault in the code | "Another session while the signs are off" |
 
 Asked:
 
@@ -368,4 +386,4 @@ Dropped:
 - No other key in the settings, and the forms of `folder`, `take` and `agent`: shown by "A key that does not exist" and "A value of another form" of the main spec `settings-of-a-computer`
 - What `answers` and `remind` do: shown in the main specs that own them. What `signs` does: shown by "The setting"
 
-Not searched: the 12 scenarios and the 3 sentences that this sorting added, and the scenarios and sentences that it reworded. They were read against the shape of a requirement and of a scenario before the code was written.
+Not searched: the 12 scenarios and the 3 sentences that this sorting added, the two scenarios of the faults in the code, and the scenarios and sentences that were reworded. The 12 and the 3 were read against the shape of a requirement and of a scenario before the code was written.
