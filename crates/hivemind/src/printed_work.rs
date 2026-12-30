@@ -5,12 +5,15 @@ pub const HELD_BY_THIS_SESSION: &str = "Held by this session:";
 const HELD_BY_OTHER_SESSIONS: &str = "Held by other sessions:";
 pub const HELD_BY_NO_SESSION: &str = "Held by no session:";
 
+#[must_use]
+pub fn given(value: Option<&str>) -> Option<&str> {
+    value.filter(|value| !value.is_empty())
+}
+
 fn text_after(before: &str, value: Option<&str>) -> String {
-    value
-        .filter(|value| !value.is_empty())
-        .map_or_else(String::new, |value| {
-            format!("{before}{}", in_one_line(value))
-        })
+    given(value).map_or_else(String::new, |value| {
+        format!("{before}{}", in_one_line(value))
+    })
 }
 
 fn line_of(label: &str, value: Option<&str>) -> Option<String> {
