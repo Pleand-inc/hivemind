@@ -33,6 +33,10 @@ while read -r id process; do
 done < "$here/sessions"
 printf ']'"#;
 
+pub const PRINT_THE_LIST_THAT_IS_KEPT: &str = r#"
+printf x >> "$here/starts-of-the-list"
+cat "$here/listed""#;
+
 pub struct TestAgent {
     folder: TempDir,
 }
@@ -68,9 +72,13 @@ impl TestAgent {
             folder: TempDir::new().unwrap(),
         };
         fs::write(agent.file_of_the_sessions(), "").unwrap();
-        agent.write(&agent.program(), &format!("{PROLOGUE}\n{script}"));
+        agent.starts_sessions_with(script);
         agent.lists_with(LIST_THE_SESSIONS);
         agent
+    }
+
+    pub fn starts_sessions_with(&self, script: &str) {
+        self.write(&self.program(), &format!("{PROLOGUE}\n{script}"));
     }
 
     pub fn that_starts_a_session() -> Self {
@@ -83,6 +91,17 @@ impl TestAgent {
 
     pub fn lists_with(&self, script: &str) {
         self.write(&self.program_of_the_list(), script);
+    }
+
+    pub fn keeps_as_the_list(&self, entries: &[String]) {
+        let list = self.folder().join("listed");
+        let whole = list.with_extension("new");
+        fs::write(&whole, format!("[{}]", entries.join(","))).unwrap();
+        fs::rename(whole, list).unwrap();
+    }
+
+    pub fn starts_of_the_list(&self) -> usize {
+        fs::read(self.folder().join("starts-of-the-list")).map_or(0, |starts| starts.len())
     }
 
     pub fn lists(&self, id: &str, process: u32) {

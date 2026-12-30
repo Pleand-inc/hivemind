@@ -167,6 +167,20 @@ pub enum ReceptionOfALeaving {
     NoLeavingsKnown,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StateOfASession {
+    Working,
+    Asking,
+    Idle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Lives(Option<StateOfASession>),
+    Gone,
+}
+
 #[derive(Serialize)]
 struct ToldQuestion {
     question: String,
@@ -235,6 +249,18 @@ impl SessionStep {
             Self::SessionEnded => r#"{"step":"session-ended"}"#.to_owned(),
             Self::WorkCompleted => r#"{"step":"work-completed"}"#.to_owned(),
             Self::WorkFailed => r#"{"step":"work-failed"}"#.to_owned(),
+        }
+    }
+}
+
+impl Sign {
+    const fn body(self) -> &'static str {
+        match self {
+            Self::Lives(Some(StateOfASession::Working)) => r#"{"state":"working"}"#,
+            Self::Lives(Some(StateOfASession::Asking)) => r#"{"state":"asking"}"#,
+            Self::Lives(Some(StateOfASession::Idle)) => r#"{"state":"idle"}"#,
+            Self::Lives(None) => "{}",
+            Self::Gone => r#"{"state":"gone"}"#,
         }
     }
 }
@@ -485,6 +511,21 @@ impl Server {
             Ok(ReceptionOfALeaving::Taken)
         } else if status == StatusCode::NOT_FOUND {
             Ok(ReceptionOfALeaving::NoLeavingsKnown)
+        } else {
+            Err(Failure::AnotherStatus(status))
+        }
+    }
+
+    pub fn tell_how_a_session_is(
+        &mut self,
+        session: &Identifier,
+        sign: Sign,
+    ) -> Result<(), Failure> {
+        let status = self
+            .answer_to(&format!("/sessions/{}/sign", session.text()), sign.body())?
+            .status();
+        if status.is_success() {
+            Ok(())
         } else {
             Err(Failure::AnotherStatus(status))
         }

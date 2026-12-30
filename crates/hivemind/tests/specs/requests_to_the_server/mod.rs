@@ -24,6 +24,7 @@ mod record_rules;
 pub mod redirects;
 mod retry_after;
 mod session_steps;
+mod signs;
 mod statuses_at_a_start;
 mod steps;
 pub mod waiting;

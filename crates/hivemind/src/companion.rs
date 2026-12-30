@@ -10,6 +10,7 @@ use crate::moment::Moment;
 use crate::own_folder::{self, LockThatWasMade, OwnFolder};
 use crate::process::Process;
 use crate::round::{Look, Rounds};
+use crate::signs::Signs;
 use crate::watch::{Clock, TIME_BETWEEN_LOOKS};
 
 const FOLDER_OF_THE_LOCKS: &str = "companions";
@@ -105,12 +106,19 @@ pub fn accompany(
     clock: &Clock<impl Fn() -> Moment, impl Fn(Duration)>,
 ) -> Result<(), Failure> {
     let session = &rounds.session;
+    let mut signs = Signs::before_the_first(rounds.own.clone());
     while session.goes_on() {
         collect_those_that_ended();
         match rounds.look(&clock.now) {
-            Look::GoesOn => (clock.pause)(TIME_BETWEEN_LOOKS),
+            Look::GoesOn => {
+                signs.look(session, &clock.now);
+                (clock.pause)(TIME_BETWEEN_LOOKS);
+            }
             Look::IsOfTheSessionOfAWork | Look::IsNoLongerWanted => break,
         }
+    }
+    if session.has_ended() {
+        signs.tell_the_end(session, &clock.now);
     }
     if session.lost_its_companion() {
         Ok(())

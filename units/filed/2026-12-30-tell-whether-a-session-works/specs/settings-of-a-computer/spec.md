@@ -1,0 +1,69 @@
+# settings-of-a-computer
+
+## MODIFIED Requirements
+
+### Requirement: The settings are in `~/.hivemind/settings.json`
+
+The file is an object in JSON that a person writes, and `hivemind` does not change it. It holds these keys and no other:
+
+| Key | Value | Without it |
+| --- | --- | --- |
+| `server` | The address of the server | The settings cannot be used |
+| `folder` | The full path of the folder in which sessions are started | The settings cannot be used |
+| `take` | `true` when this computer takes work, else `false` | `false` |
+| `concurrent` | How many sessions of works may be at work before an open session asks for no more, as a whole number from 1 to 100 | `1` |
+| `answers` | `true` when the server gets what a session asks a permission for, and an answer given on the web allows or denies it, else `false` | `false` |
+| `remind` | `true` when a session is told at each start which works it holds, as the spec `telling-a-session-its-works` says, else `false` | `true` |
+| `signs` | `true` when the server learns whether the sessions that a person attends work or wait, as the spec `telling-whether-a-session-works` says, else `false` | `true` |
+| `agent` | The program that starts a session, and its first arguments, as a list of texts with at least one | `["claude", "--bg"]` |
+| `sessions` | The program that lists the sessions of the agent, and its arguments, as a list of texts with at least one | `["claude", "agents", "--json"]` |
+
+#### Scenario: Every key
+
+- **WHEN** the file is `{"server":"https://work.example/hivemind","folder":"/srv/projects","take":true,"concurrent":100,"answers":true,"remind":false,"signs":false,"agent":["/opt/agent","--in"],"sessions":["/opt/agent","list","a $HOME b"]}`, a key is set with `hivemind key set`, and a run takes a work
+- **THEN** the request goes to that server, `/opt/agent` is started with `--in` in `/srv/projects` and then with the arguments `list` and `a $HOME b` alone, and the file has the bytes that it had
+
+#### Scenario: No agent is named
+
+- **WHEN** the file has no `agent` and no `sessions`, and a program `claude` of the test is the first of that name in `PATH`
+- **THEN** a run that takes a work starts that program with the arguments of the spec `questions-of-a-session`, `--bg` and the text of the start, and then with the arguments `agents` and `--json` alone
+
+#### Scenario: Other keys are missing
+
+- **WHEN** the file has no `server`, in another case no `folder`, and in a third `server` and `folder` alone, a person has a session open, one session of a work is at work, and `hivemind work take` runs in the first two cases
+- **THEN** each of the two runs ends with 1 and names the file and the key, and in the third case the companion asks for no work, also after `take` is set to `true`
+
+#### Scenario: Nothing is said of the taking
+
+- **WHEN** the file has `server` and `folder` alone, the server has a work, no session of a work is there, and a person opens a session, which gets a companion
+- **THEN** the server gets no `POST /holds` in 45 seconds
+
+#### Scenario: A list of sessions of another form
+
+- **WHEN** `sessions` is `[]`, and in another run `"claude agents --json"`
+- **THEN** each run ends with 1 and names the file and `sessions`, and the server gets no request
+
+#### Scenario: A number of another form
+
+- **WHEN** `concurrent` is `0`, `101`, `-1`, `1.5` or `"2"`, each in a run of its own
+- **THEN** each run ends with 1 and names the file and `concurrent`, and the server gets no request
+
+#### Scenario: Answers of another form
+
+- **WHEN** `answers` is `"true"`, `1` or `null`, each in a run of its own
+- **THEN** each run ends with 1 and names the file and `answers`, and the server gets no request
+
+#### Scenario: A reminder of another form
+
+- **WHEN** `remind` is `"false"`, `0` or `null`, each in a run of its own
+- **THEN** each run ends with 1 and names the file and `remind`, and the server gets no request
+
+#### Scenario: Nothing is said of the signs
+
+- **WHEN** the file has `server` and `folder` alone, a person opens a session, and the program of the list, a `claude` of the test in `PATH`, names it with `idle`
+- **THEN** the server gets a sign of that session
+
+#### Scenario: Signs of another form
+
+- **WHEN** `signs` is `"false"`, `0` or `null`, each in a case of its own, a run takes work, and a session with a companion is open
+- **THEN** the run ends with 1 and names the file and `signs`, and the server gets no request, neither of the run nor of the companion

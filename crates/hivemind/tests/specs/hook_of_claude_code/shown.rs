@@ -86,12 +86,13 @@ fn a_computer_that_asks() {
         .lines()
         .map(|line| line.split('\t').collect())
         .collect();
-    let [hook, leaving, count, round, questions] = &lines[..] else {
+    let [hook, leaving, count, round, signs, questions] = &lines[..] else {
         panic!("{lines:?}")
     };
     assert_eq!(hook[..], ["hook", PROGRAM]);
     assert_eq!(leaving[..], ["leaving", PROGRAM]);
     assert_eq!(count[..], ["companions", "2"]);
+    assert_eq!(signs[..], ["signs", "none"]);
     assert_eq!(questions[..2], ["questions", "unknown"]);
     assert_eq!(questions.len(), 3, "{questions:?}");
     let ["round", time, met] = round[..] else {
@@ -113,9 +114,10 @@ fn a_computer_without_the_hook() {
     assert_done(&shown);
     let settings = computer.settings_file();
     let questions = format!("questions\tunknown\t{} could not", settings.display());
-    let lines = format!("hook\tnone\nleaving\tnone\ncompanions\t0\nround\tnone\n{questions}");
+    let lines =
+        format!("hook\tnone\nleaving\tnone\ncompanions\t0\nround\tnone\nsigns\tnone\n{questions}");
     assert!(shown.output.starts_with(&lines), "{}", shown.output);
-    assert_eq!(shown.output.lines().count(), 5, "{}", shown.output);
+    assert_eq!(shown.output.lines().count(), 6, "{}", shown.output);
     assert_eq!(fs::read_dir(computer.home()).unwrap().count(), 0);
 }
 
@@ -174,10 +176,11 @@ fn settings_that_cannot_be_read() {
     let file = computer.settings_of_claude_code();
     assert!(errors.contains(file.to_str().unwrap()), "{errors}");
     let lines: Vec<_> = shown.output.lines().collect();
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines.len(), 4, "{lines:?}");
     assert_eq!(lines[0], "companions\t1");
     assert!(lines[1].starts_with("round\t2"), "{lines:?}");
-    assert!(lines[2].starts_with("questions\t"), "{lines:?}");
+    assert_eq!(lines[2], "signs\toff");
+    assert!(lines[3].starts_with("questions\t"), "{lines:?}");
 }
 
 #[test]
@@ -253,6 +256,6 @@ fn the_file_on_the_last_round() {
 
         assert_done(&shown);
         assert_eq!(shown.output.lines().nth(3), Some(line), "{text}");
-        assert_eq!(shown.output.lines().count(), 5, "{text}");
+        assert_eq!(shown.output.lines().count(), 6, "{text}");
     }
 }

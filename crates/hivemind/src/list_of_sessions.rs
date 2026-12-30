@@ -2,17 +2,20 @@ use std::fmt;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
+use crate::identifier::Identifier;
 use crate::process::Process;
 use crate::program::{OutputWithoutAName, end_before};
+use crate::requests::StateOfASession;
 use crate::settings::Program;
 
+pub const LONGEST_LIST: Duration = Duration::from_secs(10);
 const FOLDER: &str = "/";
 
 #[derive(Debug)]
@@ -85,6 +88,68 @@ impl Entry {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct SessionInAProcess {
+    pub process: u32,
+    pub session: Identifier,
+    pub state: Option<StateOfASession>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Status {
+    Busy,
+    Waiting,
+    Idle,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StatusInTheList {
+    Known(Status),
+    Another(IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum EntryOnASession {
+    InAProcess {
+        pid: u32,
+        #[serde(rename = "sessionId")]
+        session: Identifier,
+        status: Option<StatusInTheList>,
+    },
+    Another(IgnoredAny),
+}
+
+impl StatusInTheList {
+    const fn state(&self) -> Option<StateOfASession> {
+        match self {
+            Self::Known(Status::Busy) => Some(StateOfASession::Working),
+            Self::Known(Status::Waiting) => Some(StateOfASession::Asking),
+            Self::Known(Status::Idle) => Some(StateOfASession::Idle),
+            Self::Another(_) => None,
+        }
+    }
+}
+
+impl EntryOnASession {
+    fn session(self) -> Option<SessionInAProcess> {
+        match self {
+            Self::InAProcess {
+                pid,
+                session,
+                status,
+            } => Some(SessionInAProcess {
+                process: pid,
+                session,
+                state: status.as_ref().and_then(StatusInTheList::state),
+            }),
+            Self::Another(_) => None,
+        }
+    }
+}
+
 fn end_with_what_it_started(program: &mut Child) -> io::Result<ExitStatus> {
     let group = i32::try_from(program.id()).map_err(io::Error::other)?;
     killpg(Pid::from_raw(group), Signal::SIGKILL)?;
@@ -124,6 +189,18 @@ pub fn sessions_in(list: &[u8]) -> Result<Vec<Session>, Failure> {
 
 pub fn listed_by(program: &Program, deadline: Instant) -> Result<Vec<Session>, Failure> {
     sessions_in(&output_of(program, deadline)?)
+}
+
+pub fn sessions_in_processes_listed_by(
+    program: &Program,
+    deadline: Instant,
+) -> Result<Vec<SessionInAProcess>, Failure> {
+    let entries: Vec<EntryOnASession> =
+        serde_json::from_slice(&output_of(program, deadline)?).map_err(Failure::NoList)?;
+    Ok(entries
+        .into_iter()
+        .filter_map(EntryOnASession::session)
+        .collect())
 }
 
 fn is_of_a_word(character: char) -> bool {

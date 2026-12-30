@@ -10,14 +10,17 @@ use hivemind::record::State;
 use hivemind::requests::SessionStep;
 
 use crate::agent::TestAgent;
-use crate::companions::{Accompanied, OpenSession, quick_companion_on};
+use crate::companions::{Accompanied, OpenSession, companion_on, quick_companion_on};
 use crate::processes::{LONGEST_WAIT, is_running, wait_until};
 use crate::quick_watcher::{heartbeats_in, quick_watcher_on, said_in, seconds, watching};
 use crate::server::{ASKED_FOR_A_WORK, Reply, heartbeat_of, told_a_session_of, told_as_completed};
 use crate::session::{Session, assert_taken};
+use crate::session_on_the_record::S;
+use crate::signs_of_a_session::{GONE, IDLE, ListedSession, sign_of};
 use crate::work::{ANOTHER_WORK, W};
 
 const END_OF_A_COMPANION: Duration = Duration::from_secs(12);
+const LONGEST_END_WITH_THE_SIGNS: Duration = Duration::from_secs(34);
 
 fn assert_that_nothing_arrives_for(time: Duration, session: &Session) {
     assert_eq!(said_in(&session.server.arrivals_within(time)), [""; 0]);
@@ -45,6 +48,34 @@ fn the_session_ends() {
                     .computer
                     .lock_of_the_companion_of(&open.session.process);
                 assert!(!lock.exists());
+            });
+        }
+    });
+}
+
+#[test]
+fn the_session_ends_while_the_signs_are_on() {
+    thread::scope(|scope| {
+        for (list, said_at_the_end) in [("sleep 60", None), ("printf '[]'", Some(sign_of(S, GONE)))]
+        {
+            scope.spawn(move || {
+                let ListedSession { session, open } = ListedSession::new();
+                session
+                    .computer
+                    .replace_in_the_settings(r#""take":false"#, r#""take":true"#);
+                let mut companion = companion_on(&session.computer, &open.process);
+                let mut open = open.accompanied_by(&mut companion);
+                session
+                    .server
+                    .arrivals_until(&sign_of(S, IDLE), LONGEST_WAIT);
+                session.server.answers_each_sign_with(Reply::silence());
+                session.agent.lists_with(list);
+
+                open.session.is_killed();
+
+                open.wait_for_the_end_of_the_companion(LONGEST_END_WITH_THE_SIGNS);
+                let said = session.server.arrivals_since_the_last_look();
+                assert_eq!(said, Vec::from_iter(said_at_the_end), "{list}");
             });
         }
     });
