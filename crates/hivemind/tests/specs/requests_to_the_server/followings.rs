@@ -126,6 +126,7 @@ fn the_later_session_is_cleared_before_its_following() {
     window.begins_after_a_clear(R);
 
     assert_eq!(window.server.next_arrival(), followed(R, &[S]));
+    assert_eq!(window.sessions_that_the_next_names(), [R]);
 }
 
 fn reminder_after_the_answer(following: Reply) -> String {

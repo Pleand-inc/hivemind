@@ -17,6 +17,7 @@ use crate::record_of_works::{
 use crate::requests::{self, LONGEST_WAIT, Server};
 use crate::session_of_a_command::{self, session_that_runs_it};
 use crate::tell::{self, server_of_this_computer};
+use crate::terminal_of_a_session::Told;
 
 const COMPLETED: &str = "Completed:";
 const REQUEST_NOT_HELD: &str = "The record does not hold the request as this command gave it.";
@@ -50,6 +51,11 @@ pub enum Failure {
 pub struct List {
     pub groups: String,
     pub end: Result<(), Failure>,
+}
+
+pub struct Written {
+    pub text: String,
+    pub told_to_the_terminal: Option<Told>,
 }
 
 impl fmt::Display for Unsent {
@@ -222,6 +228,16 @@ const fn how_a_work_is_after(act: Act) -> &'static str {
     }
 }
 
+fn told_after(act: Act, work: &Work) -> Option<Told> {
+    match act {
+        Act::Start | Act::Claim | Act::Request | Act::Tick | Act::Untick | Act::Note => {
+            Some(Told::of(work))
+        }
+        Act::Release | Act::Complete => Some(Told::of_no_work()),
+        Act::Open => None,
+    }
+}
+
 fn command_for_the_place(words: &str, place: &Place) -> String {
     option_that_names(place).map_or_else(
         || format!("`hivemind work {words}`"),
@@ -327,16 +343,20 @@ pub fn give(
     command: Command,
     own: &OwnFolder,
     folder_of_claude_code: &Path,
-) -> Result<String, Failure> {
+) -> Result<Written, Failure> {
     let mut server = server_of(own)?;
     find_the_words_of(&command, folder_of_claude_code).map_err(Failure::NothingSent)?;
     match command.send_to(&mut server) {
-        Ok(Answer::Done(work)) => Ok(format!(
-            "{}\n{}{}",
-            how_a_work_is_after(command.act),
-            entry_of(&work, None),
-            line_under_the_entry(&command, &work)
-        )),
+        Ok(Answer::Done(work)) => Ok(Written {
+            text: format!(
+                "{}\n{}{}",
+                how_a_work_is_after(command.act),
+                entry_of(&work, None),
+                line_under_the_entry(&command, &work)
+            ),
+            told_to_the_terminal: told_after(command.act, &work)
+                .and_then(|told| told.unless_a_work_has(&command.session)),
+        }),
         Ok(Answer::Refused(refusal)) => Err(Failure::Refused(Box::new(command), refusal)),
         Err(cause) => Err(Failure::NotKnown(Box::new(command), cause)),
     }

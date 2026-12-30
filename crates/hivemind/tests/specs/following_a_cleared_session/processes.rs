@@ -48,6 +48,7 @@ fn the_number_of_a_process_that_is_gone() {
         window.begins_after_a_clear(R);
 
         assert_eq!(sessions_named_in(&window.arrivals()), [""; 0]);
+        assert_eq!(window.notes(), [""; 0]);
     }
 }
 

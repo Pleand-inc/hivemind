@@ -97,3 +97,10 @@ pub fn how_the_session_was_opened(
         Ok(Opened::ByNoPerson)
     }
 }
+
+pub fn is_known_to_be_opened_by_a_person(variable: impl Fn(&str) -> Option<OsString>) -> bool {
+    match how_the_session_was_opened(variable) {
+        Ok(Opened::ByAPerson(_)) => true,
+        Ok(Opened::ByNoPerson | Opened::InTheCloud) | Err(_) => false,
+    }
+}

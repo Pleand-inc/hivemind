@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod at_most_50;
+mod at_the_terminal;
 mod commands;
 mod gone;
 mod kept;
