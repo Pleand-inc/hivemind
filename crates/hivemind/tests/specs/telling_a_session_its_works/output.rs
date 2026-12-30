@@ -5,7 +5,7 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-use super::{Start, list_of};
+use super::{Start, assert_says_that_no_works_were_read, list_of};
 use crate::companions::{OpenSession, hook_of, hook_on};
 use crate::holding_work::left_behind::files_in;
 use crate::hook_of_claude_code::{
@@ -14,6 +14,7 @@ use crate::hook_of_claude_code::{
 use crate::runs::ran_with;
 use crate::server::Reply;
 use crate::session_on_the_record::{S, address_at_which_nothing_listens, assert_holds_each};
+use crate::telling_a_person_what_to_mend::{COMPACTION, STARTUP, notice_in, said_after};
 use crate::work::KEY;
 
 #[test]
@@ -29,6 +30,24 @@ fn what_claude_code_gets() {
         &said.to_the_session.unwrap(),
         &["\n    request: Move \"it\" to C:\\left 🚪\n"],
     );
+}
+
+#[test]
+fn a_line_for_the_person_beside_it() {
+    let start = Start::of_a_computer_that_takes_no_work();
+    start
+        .session
+        .server
+        .answers_each_list_with(Reply::of(401, ""));
+
+    let at_the_startup = said_after(STARTUP, &mut start.hook());
+    let after_a_compaction = said_after(COMPACTION, &mut start.hook());
+
+    notice_in(&at_the_startup.to_the_person.unwrap());
+    assert_eq!(after_a_compaction.to_the_person, None);
+    let reminder = at_the_startup.to_the_session.unwrap();
+    assert_says_that_no_works_were_read(&reminder, &["401"]);
+    assert_eq!(after_a_compaction.to_the_session.unwrap(), reminder);
 }
 
 fn assert_holds_no_key(hook: &mut Command, happened: &str) {

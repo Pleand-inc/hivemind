@@ -1,8 +1,9 @@
 #![cfg(test)]
 
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use super::in_step::watchers_in_step;
 use crate::computer::address_with;
 use crate::quick_watcher::{
     assert_that_from_one_heartbeat_to_the_next_go, heartbeats_in, said_in, seconds,
@@ -11,7 +12,9 @@ use crate::server::{
     ASKED_FOR_A_WORK, Replies, Reply, Then, answer, heartbeat_of, told_a_pull_request_of,
     told_as_completed,
 };
-use crate::session::{P, Session, answered_with, assert_kept_for_later, assert_taken};
+use crate::session::{
+    P, Session, answered_with, assert_kept_for_later, assert_taken, each_command_with_its_step,
+};
 use crate::work::{ANSWER_WITHOUT_A_WORK, W};
 
 fn that_answers_the_steps_with(replies: Vec<Reply>) -> Session {
@@ -121,8 +124,7 @@ fn a_command_is_at_work() {
     );
 }
 
-#[test]
-fn a_command_while_the_watcher_tells_a_step() {
+fn assert_told_once_after_the_step_of_the_watcher(command: &[&str], step: &str) {
     let session = that_answers_the_steps_with(vec![
         Reply::taken_after(Duration::from_secs(5)),
         Reply::taken(),
@@ -132,10 +134,9 @@ fn a_command_while_the_watcher_tells_a_step() {
     let first = told_a_pull_request_of(W, &address_with(1));
     let told = session.server.arrivals_until(&first, seconds(75));
 
-    assert_taken(&session.links(P));
+    assert_taken(&session.runs(command));
 
-    let second = told_a_pull_request_of(W, P);
-    let mut arrivals = session.server.arrivals_until(&second, seconds(10));
+    let mut arrivals = session.server.arrivals_until(step, seconds(10));
     let gone = arrivals.last().unwrap().at - told[0].at;
     assert!(gone >= Duration::from_secs(5), "{gone:?}");
     arrivals.extend(session.server.arrivals_within(seconds(75)));
@@ -146,7 +147,16 @@ fn a_command_while_the_watcher_tells_a_step() {
             .count()
     };
     assert_eq!(count(&first), 0);
-    assert_eq!(count(&second), 1);
+    assert_eq!(count(step), 1);
+}
+
+#[test]
+fn a_command_while_the_watcher_tells_a_step() {
+    thread::scope(|scope| {
+        for (command, step) in each_command_with_its_step() {
+            scope.spawn(move || assert_told_once_after_the_step_of_the_watcher(&command, &step));
+        }
+    });
 }
 
 #[test]
@@ -169,6 +179,31 @@ fn a_run_while_the_watcher_tells_a_step() {
         !said_in(&arrivals).contains(&step.as_str()),
         "{arrivals:#?}"
     );
+}
+
+#[test]
+fn a_command_and_a_run_while_the_watcher_waits_for_the_next_look() {
+    let session = that_answers_the_steps_with(vec![Reply::taken(), Reply::without_a_work()]);
+    let [mut watcher] = watchers_in_step(&session.computer, [W]);
+    assert_eq!(
+        watcher.said_until(65, &session.server),
+        [(60, heartbeat_of(W))]
+    );
+
+    for (command, said) in [
+        (vec!["link", W, P], told_a_pull_request_of(W, P)),
+        (vec!["take"], ASKED_FOR_A_WORK.to_owned()),
+    ] {
+        let begins = Instant::now();
+        let ran = session.starts(&command);
+
+        let arrival = session.server.next();
+
+        assert_eq!(arrival.said, said);
+        let gone = arrival.at - begins;
+        assert!(gone < Duration::from_secs(2), "{command:?}: {gone:?}");
+        assert_eq!(ran.ended().status, Some(0));
+    }
 }
 
 #[test]

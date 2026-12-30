@@ -20,6 +20,7 @@ pub struct WatchedWork {
     session: Session,
     session_is_written: bool,
     program_of_the_list: Option<Program>,
+    passed_its_steps_over: bool,
 }
 
 impl WatchedWork {
@@ -31,6 +32,7 @@ impl WatchedWork {
             session,
             session_is_written: true,
             program_of_the_list: None,
+            passed_its_steps_over: false,
         }
     }
 
@@ -92,16 +94,32 @@ impl WatchedWork {
         }
     }
 
-    fn record_after_its_turn(&self) -> Result<Record, record::Failure> {
-        if let Ok(Some(_held_until_the_end)) = turn_that_is_free(&self.own) {
-            self.record().map(|record| self.tell_what_waits(record))
-        } else {
-            self.record()
+    fn record_after_telling_what_waits(&mut self) -> Result<Record, record::Failure> {
+        self.passed_its_steps_over = false;
+        let record = self.record()?;
+        if record.first_step_that_waits().is_none() {
+            return Ok(record);
+        }
+        let Ok(Some(_held_until_the_end)) = turn_that_is_free(&self.own) else {
+            self.passed_its_steps_over = true;
+            return Ok(record);
+        };
+        self.record().map(|record| self.tell_what_waits(record))
+    }
+
+    pub fn tell_what_it_passed_over(&mut self) {
+        if self.passed_its_steps_over {
+            match self.record_after_telling_what_waits() {
+                Ok(_) | Err(_) => {}
+            }
         }
     }
 
-    pub fn send_a_heartbeat(&self) {
-        if !self.record_after_its_turn().is_ok_and(|record| record.told) {
+    pub fn send_a_heartbeat(&mut self) {
+        if !self
+            .record_after_telling_what_waits()
+            .is_ok_and(|record| record.told)
+        {
             return;
         }
         if let Ok(mut server) = server_of_this_computer(&self.own) {
@@ -111,10 +129,11 @@ impl WatchedWork {
         }
     }
 
-    pub fn tell_the_end(&self) {
+    pub fn tell_the_end(&mut self) {
         let Ok(Some(_held_until_the_end)) = waiting_steps::turn(&self.own) else {
             return;
         };
+        self.passed_its_steps_over = false;
         let Ok(mut record) = self.record() else {
             return;
         };
