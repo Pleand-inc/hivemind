@@ -204,7 +204,7 @@ When `CLAUDE_CODE_SESSION_ATTENDED` is `0` and the process has no argument `--sd
 
 ### Requirement: The hook does not hold the session back
 
-`hivemind hook run` waits for the companion to begin, for 2 seconds at most, and for the answer to its one `GET /works`, for 5 seconds at most. It waits for no round, no other request and no other program. So it ends before the 10 seconds are over after which Claude Code ends it and passes over what it printed.
+`hivemind hook run` waits for the companion to begin, for 2 seconds at most, for the answer to its one `GET /works`, for 5 seconds at most, and after that answer for the program of the terminal, as the spec `telling-a-terminal-the-work` says it, for 1 second at most. It waits for no round, no other request and no other program. So it ends before the 10 seconds are over after which Claude Code ends it and passes over what it printed.
 
 #### Scenario: A server that does not answer
 
@@ -225,6 +225,11 @@ When `CLAUDE_CODE_SESSION_ATTENDED` is `0` and the process has no argument `--sd
 
 - **WHEN** the companion takes 5 seconds until it holds its lock, the server never answers, and the hook runs with `CLAUDE_CODE_SESSION_ATTENDED=1`
 - **THEN** the hook ends with 0 within 9 seconds
+
+#### Scenario: Each of the three waits is long
+
+- **WHEN** the companion takes 5 seconds until it holds its lock, the server answers `GET /works` 4 seconds after the request arrived with one work as `yours`, `HANJI_HOLDER` names a program that never ends, and the hook runs with `CLAUDE_CODE_SESSION_ATTENDED=1`
+- **THEN** the hook ends with 0 between 7 and 9 seconds after it began, and its output holds that work
 
 ### Requirement: A hook that cannot do its work says so
 
