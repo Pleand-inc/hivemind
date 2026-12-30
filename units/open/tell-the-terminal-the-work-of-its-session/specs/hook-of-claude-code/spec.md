@@ -19,7 +19,7 @@
 #### Scenario: The computer is not ready
 
 - **WHEN** no settings of `hivemind` are there, and in another case `take` is `false`, and the hook runs
-- **THEN** it ends with 0, its standard error is empty, and its standard output holds no `systemMessage`
+- **THEN** it ends with 0, its standard error is empty, and its standard output does not say that this session takes no work
 
 #### Scenario: Both waits are long
 
