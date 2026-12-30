@@ -42,8 +42,9 @@ fn assert_failed(ran: &Ran) {
 }
 
 fn assert_leaves_nothing(session: &SessionOnTheRecord, check: impl Fn(&Ran)) {
+    let folder_that_no_test_reads = TempDir::new().unwrap();
+    let hivemind = copy_of_hivemind_in(folder_that_no_test_reads.path());
     let around = TempDir::new().unwrap();
-    let hivemind = copy_of_hivemind_in(around.path());
     let [folder, temporary] = ["folder", "temporary"].map(|name| around.path().join(name));
     for folder in [&folder, &temporary] {
         fs::create_dir(folder).unwrap();
