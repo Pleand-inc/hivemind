@@ -3,7 +3,9 @@
 use std::fs::{self, File};
 
 use crate::companions::{OpenSession, hook_of, hook_on};
-use crate::hook_of_claude_code::{ATTENDED, assert_done, companions_of, one_companion_of};
+use crate::hook_of_claude_code::{
+    ATTENDED, assert_done, companions_of, one_companion_of, said_at_a_start,
+};
 use crate::processes::{is_running, kill, processes_with_the_file, wait_until};
 use crate::runs::{HIVEMIND_THAT_WAS_CALLED_AS_THIS_SCRIPT, copy_of_hivemind_in, ran_with, start};
 use crate::session::Session;
@@ -27,8 +29,7 @@ fn a_session_at_a_terminal_and_through_a_bridge() {
 
         let hook = ran_with(hook_on(&session.computer, &open.process).env(ATTENDED, attended));
 
-        assert_done(&hook);
-        assert_eq!(hook.output, "", "{arguments:?}");
+        assert_eq!(said_at_a_start(&hook).to_the_person, None, "{arguments:?}");
         assert!(is_running(&one_companion_of(&open, &session.computer)));
     }
 }

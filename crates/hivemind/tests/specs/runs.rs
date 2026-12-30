@@ -39,7 +39,9 @@ pub struct Ran {
 }
 
 pub fn settings_with(server: &str, agent: &[&str], folder: &Path) -> String {
-    format!(r#"{{"server":"{server}","folder":{folder:?},"take":true,"agent":{agent:?}}}"#)
+    format!(
+        r#"{{"server":"{server}","folder":{folder:?},"take":true,"signs":false,"agent":{agent:?}}}"#
+    )
 }
 
 pub fn computer_with(settings: &str) -> Computer {

@@ -1,23 +1,16 @@
 use std::ffi::OsStr;
 
+use crate::one_line::{with_line_feeds_alone, without_control_characters};
 use crate::own_folder::OwnFolder;
 use crate::record::{self, Failure, Record};
 
-const LINE_ENDS_OF_ONE_CHARACTER: [char; 5] = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
-
 fn marked(line: &str) -> String {
-    let kept: String = line
-        .chars()
-        .filter(|character| *character == '\t' || !character.is_control())
-        .collect();
-    format!("> {kept}\n")
+    format!("> {}\n", without_control_characters(line))
 }
 
 fn as_handed_over(record: &Record) -> String {
-    let asks: String = record
-        .asks
-        .replace("\r\n", "\n")
-        .split_terminator(LINE_ENDS_OF_ONE_CHARACTER)
+    let asks: String = with_line_feeds_alone(&record.asks)
+        .split_terminator('\n')
         .map(marked)
         .collect();
     format!(

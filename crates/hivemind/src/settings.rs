@@ -36,6 +36,14 @@ const ANSWERS: Entry = Entry {
     key: "answers",
     form: "true or false",
 };
+const REMIND: Entry = Entry {
+    key: "remind",
+    form: "true or false",
+};
+const SIGNS: Entry = Entry {
+    key: "signs",
+    form: "true or false",
+};
 const AGENT: Entry = Entry {
     key: "agent",
     form: "a list of texts with at least one, such as [\"claude\", \"--bg\"]",
@@ -60,14 +68,16 @@ impl fmt::Display for Failure {
             Self::NotRead(file, cause) => {
                 write!(formatter, "{} could not be read: {cause}", file.display())
             }
-            Self::NoObject(file, cause) => write!(
+            Self::NoObject(file, place) => write!(
                 formatter,
-                "{} is no object in JSON that can be used: {cause}",
-                file.display()
+                "{} is no object in JSON that can be used: see line {}, column {}.",
+                file.display(),
+                place.line(),
+                place.column()
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
-                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"answers\", \"agent\" and \"sessions\".",
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"answers\", \"remind\", \"signs\", \"agent\" and \"sessions\".",
                 file.display()
             ),
             Self::MissingKey(file, entry) => write!(
@@ -94,6 +104,12 @@ pub struct Program {
     pub arguments: Vec<String>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum SignsOfSessions {
+    AreSent,
+    AreOff,
+}
+
 #[derive(Debug)]
 pub struct Settings {
     pub server: Address,
@@ -101,6 +117,8 @@ pub struct Settings {
     pub take: bool,
     pub concurrent: u64,
     pub answers: bool,
+    pub remind: bool,
+    pub signs: SignsOfSessions,
     pub agent: Program,
     pub sessions: Program,
 }
@@ -128,6 +146,10 @@ struct Written {
     concurrent: Value<u64>,
     #[serde(default)]
     answers: Value<bool>,
+    #[serde(default)]
+    remind: Value<bool>,
+    #[serde(default)]
+    signs: Value<bool>,
     #[serde(default)]
     agent: Value<Vec<String>>,
     #[serde(default)]
@@ -205,6 +227,11 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
             .given(CONCURRENT, file)?
             .unwrap_or(1),
         answers: written.answers.given(ANSWERS, file)?.unwrap_or(false),
+        remind: written.remind.given(REMIND, file)?.unwrap_or(true),
+        signs: match written.signs.given(SIGNS, file)? {
+            Some(true) | None => SignsOfSessions::AreSent,
+            Some(false) => SignsOfSessions::AreOff,
+        },
         agent: written
             .agent
             .narrowed(program_in)

@@ -11,9 +11,11 @@ use std::time::{Duration, Instant};
 const PAUSE_BETWEEN_TRIES: Duration = Duration::from_millis(20);
 const FOLDER_OF_THE_PERSON_ALONE: u32 = 0o700;
 const FILE_OF_THE_PERSON_ALONE: u32 = 0o600;
+const END_OF_AN_UNFINISHED_NAME: &str = ".new";
 
 #[derive(Debug)]
 pub enum Failure {
+    NoHome,
     NotMade(PathBuf, io::Error),
     NotWritten(PathBuf, io::Error),
     NotLocked(PathBuf, io::Error),
@@ -24,6 +26,9 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NoHome => {
+                formatter.write_str("HOME names no folder, and hivemind keeps its files in it.")
+            }
             Self::NotMade(folder, cause) => write!(
                 formatter,
                 "The folder {} could not be made for you alone: {cause}",
@@ -83,7 +88,12 @@ fn make_for_the_person_alone(folder: &Path) -> io::Result<()> {
 
 #[must_use]
 pub fn unfinished(name: &str) -> String {
-    format!("{name}.new")
+    format!("{name}{END_OF_AN_UNFINISHED_NAME}")
+}
+
+#[must_use]
+pub fn finished(name: &str) -> &str {
+    name.strip_suffix(END_OF_AN_UNFINISHED_NAME).unwrap_or(name)
 }
 
 fn remove_unless_it_is_gone(file: &Path) -> io::Result<()> {

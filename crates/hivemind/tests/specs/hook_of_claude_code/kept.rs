@@ -41,6 +41,17 @@ const OF_OTHERS: &str = r#"{
         ]
       }
     ],
+    "SessionEnd": [
+      {
+        "matcher": "logout",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo three"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "startup",
@@ -68,10 +79,14 @@ const OF_OTHERS: &str = r#"{
   }
 }
 "#;
-const END_OF_THE_LAST_ENTRY: &str = r#""echo two"
-          }
-        ]
-      }"#;
+const COMMANDS_OF_THE_LAST_ENTRIES: [&str; 2] = ["echo two", "echo three"];
+
+fn with_the_own_entry_after_the_one_of(command: &str, settings: &str) -> String {
+    let end = format!("\"{command}\"\n          }}\n        ]\n      }}");
+    assert!(settings.contains(&end), "{command}");
+    let own = entry_with(&[&hook_of(PROGRAM)]);
+    settings.replace(&end, &format!("{end},\n      {own}"))
+}
 
 #[test]
 fn hooks_of_others() {
@@ -79,14 +94,12 @@ fn hooks_of_others() {
 
     assert_done(&computer.runs_the_hook_command("add"));
 
-    let with_the_new_entry = format!(
-        "{END_OF_THE_LAST_ENTRY},\n      {}",
-        entry_with(&[&hook_of(PROGRAM)])
-    );
-    assert_eq!(
-        computer.text_of_the_settings_of_claude_code(),
-        OF_OTHERS.replace(END_OF_THE_LAST_ENTRY, &with_the_new_entry)
-    );
+    let with_both = COMMANDS_OF_THE_LAST_ENTRIES
+        .iter()
+        .fold(OF_OTHERS.to_owned(), |settings, command| {
+            with_the_own_entry_after_the_one_of(command, &settings)
+        });
+    assert_eq!(computer.text_of_the_settings_of_claude_code(), with_both);
     assert_done(&computer.runs_the_hook_command("remove"));
     assert_eq!(computer.text_of_the_settings_of_claude_code(), OF_OTHERS);
 }
@@ -156,14 +169,24 @@ fn the_indent() {
   "hooks": {
 "#;
     assert!(text.starts_with(start), "{text}");
+    let hook = format!(r#"{{"type":"command","command":"{PROGRAM}","args":["hook","run"]}}"#);
+    computer.keeps_as_settings_of_claude_code(&format!(
+        r#"{{"model":"opus","theme":"dark","hooks":{{"SessionEnd":[{{"hooks":[{hook}]}}]}}}}"#
+    ));
+
+    assert_done(&computer.runs_the_hook_command("remove"));
+
+    assert_eq!(
+        computer.text_of_the_settings_of_claude_code(),
+        "{\n  \"model\": \"opus\",\n  \"theme\": \"dark\"\n}\n"
+    );
 }
 
 #[test]
 fn a_file_that_needs_no_change_keeps_its_form() {
-    let of_another_form = format!(
-        r#"{{"hooks": {{"SessionStart": [{{"hooks": [{}]}}]}}}}"#,
-        hook_of(PROGRAM)
-    );
+    let entries = format!(r#"[{{"hooks": [{}]}}]"#, hook_of(PROGRAM));
+    let of_another_form =
+        format!(r#"{{"hooks": {{"SessionEnd": {entries}, "SessionStart": {entries}}}}}"#);
     let computer = Computer::with_settings_of_claude_code(&of_another_form);
 
     assert_done(&computer.runs_the_hook_command("add"));

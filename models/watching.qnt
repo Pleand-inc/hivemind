@@ -223,6 +223,18 @@ module watching {
     }
   }
 
+  action tellWhatWasPassedOver(who: str): bool = all {
+    isWatching(who),
+    tellers.get(who).phase == "off",
+    theTurnIsFree,
+    leaveTheSession,
+    leaveTheDisk,
+    watchers' = watchers,
+    tellers' = tellers.set(who, { phase: "telling", record: disk }),
+    leaveTheServer,
+    leaveWhatRunsDid,
+  }
+
   action waitForATurn(who: str): bool = all {
     tellers.get(who).phase == "off",
     leaveTheSession,
@@ -352,6 +364,7 @@ module watching {
     lockTheSession(who),
     look(who, true),
     look(who, false),
+    tellWhatWasPassedOver(who),
     keepInItsTurn(who, SESSION_ENDED),
   }
 
@@ -462,6 +475,17 @@ module asBuilt {
       .then(endWithNothingThatWaits("watcher"))
       .then(look("watcher", true))
       .expect(heard == [COMPLETED] and nothingRuns and safe)
+
+  run aStepThatACommandLeftIsToldAfterItsTurnTest =
+    watched
+      .then(completed)
+      .then(look("watcher", true))
+      .expect(tellers.get("watcher").phase == "off")
+      .then(send(COMMAND))
+      .then(getNoAnswer(COMMAND))
+      .then(tellWhatWasPassedOver("watcher"))
+      .then(told("watcher", COMPLETED))
+      .expect(heard == [COMPLETED] and safe)
 
   run aWatcherEndsAfterFiveTriesTest =
     watched

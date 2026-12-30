@@ -2,18 +2,22 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use hivemind::agent::text_of_the_start;
 use tempfile::TempDir;
 
 use super::{assert_refused_for, errors_of_a_run_refused_with};
-use crate::agent::TestAgent;
-use crate::companions::Accompanied;
+use crate::agent::{TestAgent, copy_a_program};
+use crate::companions::{Accompanied, companion_on};
 use crate::computer::{Computer, PROGRAM};
+use crate::quick_watcher::{said_in, seconds};
 use crate::runs::{computer_with, ran_on, ran_with, run_on};
 use crate::server::{Reply, TestServer};
 use crate::session::Session;
-use crate::work::{W, w};
+use crate::session_on_the_record::S;
+use crate::signs_of_a_session::{IDLE, ListedSession, sign_of};
+use crate::work::{KEY, W, w};
 
 const IS_THE_PROGRAM_OF_THE_LIST_TOO: &str = r#"
 case "$1" in
@@ -32,7 +36,7 @@ fn every_key() {
     ));
     let projects = TempDir::new().unwrap();
     let text = format!(
-        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"remind":false,"signs":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
         server.address(),
         projects.path(),
         agent.program(),
@@ -105,6 +109,24 @@ fn the_server_and_the_folder_alone() {
 }
 
 #[test]
+fn nothing_is_said_of_the_taking() {
+    let session = Session::that_waits_for_a_work();
+    let computer = &session.computer;
+    session.server.gets(Reply::with_w());
+    let settings = format!(
+        r#"{{"server":"{}","folder":"/"}}"#,
+        session.server.address()
+    );
+    fs::write(computer.settings_file(), settings).unwrap();
+    let mut open = Accompanied::on(computer);
+
+    let arrivals = session.server.arrivals_within(Duration::from_secs(45));
+
+    assert_eq!(said_in(&arrivals), [""; 0]);
+    assert!(open.has_its_companion());
+}
+
+#[test]
 fn a_key_that_does_not_exist() {
     let errors = errors_of_a_run_refused_with(|server| {
         format!(r#"{{"server":"{server}","folder":"/","take":true,"takes":true}}"#)
@@ -117,6 +139,8 @@ fn a_key_that_does_not_exist() {
         "take",
         "concurrent",
         "answers",
+        "remind",
+        "signs",
         "agent",
         "sessions",
     ] {
@@ -146,6 +170,49 @@ fn a_number_of_another_form() {
 fn answers_of_another_form() {
     for answers in [r#""true""#, "1", "null"] {
         assert_that_the_key_cannot_have("answers", answers);
+    }
+}
+
+#[test]
+fn a_reminder_of_another_form() {
+    for remind in [r#""false""#, "0", "null"] {
+        assert_that_the_key_cannot_have("remind", remind);
+    }
+}
+
+#[test]
+fn nothing_is_said_of_the_signs() {
+    let ListedSession { session, open } = ListedSession::new();
+    let agent = &session.agent;
+    copy_a_program(&agent.program_of_the_list(), &agent.folder().join("claude"));
+    let settings = format!(
+        r#"{{"server":"{}","folder":"/"}}"#,
+        session.server.address()
+    );
+    fs::write(session.computer.settings_file(), settings).unwrap();
+    let mut companion = companion_on(&session.computer, &open.process);
+    companion.env("PATH", agent.path_that_finds_it());
+
+    let _open = open.accompanied_by(&mut companion);
+
+    assert_eq!(session.server.next_arrival(), sign_of(S, IDLE));
+}
+
+#[test]
+fn signs_of_another_form() {
+    for signs in [r#""false""#, "0", "null"] {
+        assert_that_the_key_cannot_have("signs", signs);
+
+        let listed = ListedSession::new();
+        listed
+            .session
+            .computer
+            .replace_in_the_settings(r#""signs":true"#, &format!(r#""signs":{signs}"#));
+        let mut of_a_person = listed.gets_a_quick_companion();
+        let arrivals = of_a_person.session.server.arrivals_within(seconds(25));
+
+        assert_eq!(said_in(&arrivals), [""; 0], "{signs}");
+        assert!(of_a_person.open.has_its_companion(), "{signs}");
     }
 }
 
@@ -188,6 +255,14 @@ fn a_file_that_is_no_object() {
 
         assert!(errors.contains("no object in JSON"), "{text}: {errors}");
     }
+}
+
+#[test]
+fn a_file_that_is_a_text_alone_is_told_without_that_text() {
+    let errors = errors_of_a_run_refused_with(|_| format!("{KEY:?}"));
+
+    assert!(errors.contains("see line 1, column "), "{errors}");
+    assert!(!errors.contains(KEY), "{errors}");
 }
 
 #[test]

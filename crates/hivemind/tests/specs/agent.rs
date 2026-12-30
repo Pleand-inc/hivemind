@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use hivemind::process::Process;
-use tempfile::TempDir;
+use tempfile::{NamedTempFile, TempDir};
 
 use crate::computer::output_with;
 use crate::processes::{end_what_is_left_of, those_that_sleep_of, wait_until};
@@ -32,6 +32,10 @@ while read -r id process; do
   separator=,
 done < "$here/sessions"
 printf ']'"#;
+
+pub const PRINT_THE_LIST_THAT_IS_KEPT: &str = r#"
+printf x >> "$here/starts-of-the-list"
+cat "$here/listed""#;
 
 pub struct TestAgent {
     folder: TempDir,
@@ -68,9 +72,13 @@ impl TestAgent {
             folder: TempDir::new().unwrap(),
         };
         fs::write(agent.file_of_the_sessions(), "").unwrap();
-        agent.write(&agent.program(), &format!("{PROLOGUE}\n{script}"));
+        agent.starts_sessions_with(script);
         agent.lists_with(LIST_THE_SESSIONS);
         agent
+    }
+
+    pub fn starts_sessions_with(&self, script: &str) {
+        self.write(&self.program(), &format!("{PROLOGUE}\n{script}"));
     }
 
     pub fn that_starts_a_session() -> Self {
@@ -85,6 +93,17 @@ impl TestAgent {
         self.write(&self.program_of_the_list(), script);
     }
 
+    pub fn keeps_as_the_list(&self, entries: &[String]) {
+        let list = self.folder().join("listed");
+        let whole = list.with_extension("new");
+        fs::write(&whole, format!("[{}]", entries.join(","))).unwrap();
+        fs::rename(whole, list).unwrap();
+    }
+
+    pub fn starts_of_the_list(&self) -> usize {
+        fs::read(self.folder().join("starts-of-the-list")).map_or(0, |starts| starts.len())
+    }
+
     pub fn lists(&self, id: &str, process: u32) {
         let sessions = fs::read_to_string(self.file_of_the_sessions()).unwrap();
         let longer = self.folder().join("sessions.new");
@@ -93,14 +112,17 @@ impl TestAgent {
     }
 
     pub fn leaves_a_session(&self) -> Process {
-        let started = Command::new("/bin/sh")
+        let printed = NamedTempFile::new().unwrap();
+        let status = Command::new("/bin/sh")
             .args([
                 "-c",
                 "sleep 300 < /dev/null > /dev/null 2>&1 & printf '%s' $!",
             ])
-            .output()
+            .stdout(printed.reopen().unwrap())
+            .status()
             .unwrap();
-        let number = String::from_utf8(started.stdout).unwrap().parse().unwrap();
+        assert!(status.success());
+        let number = fs::read_to_string(printed.path()).unwrap().parse().unwrap();
         self.lists("7c5dcf5d", number);
         Process::with_the_number(number).unwrap()
     }

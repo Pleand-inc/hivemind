@@ -1,8 +1,14 @@
 use std::ffi::OsString;
 
-use clap::builder::ValueParser;
-use clap::error::{ContextKind, ErrorKind};
+use clap::builder::{StyledStr, ValueParser};
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgMatches, Error, value_parser};
+
+use crate::command_on_the_record::Order;
+use crate::identifier::Identifier;
+use crate::name_of_a_work::NameOfAWork;
+use crate::record_of_works::{Act, Place};
+use crate::words_on_the_record::{self, order_in};
 
 const IDENTIFIER: &str = "identifier";
 const ADDRESS: &str = "address";
@@ -22,6 +28,8 @@ pub enum Command {
     WorkComplete(OsString),
     WorkFail(OsString),
     WorkLink { work: OsString, address: OsString },
+    WorkList,
+    WorkOnTheRecord(Box<Order>),
     WorkShow(OsString),
     WorkTake,
 }
@@ -49,7 +57,7 @@ fn commands() -> clap::Command {
         .about(env!("CARGO_PKG_DESCRIPTION"))
         .subcommand(
             group("hook")
-                .about("The hook by which an open session of Claude Code has this computer take work")
+                .about("The hook by which an open session of Claude Code has this computer take work, is told the works that it holds, and lets go of them when its person leaves it at the prompt")
                 .subcommand(clap::Command::new("add").about(
                     "Put the hook into the settings of Claude Code, for the sessions that begin from now on",
                 ))
@@ -57,10 +65,10 @@ fn commands() -> clap::Command {
                     "Take the hook out of the settings of Claude Code, and have the open sessions take no more work",
                 ))
                 .subcommand(clap::Command::new("run").about(
-                    "Have the session that begins take work. Claude Code runs this command itself, and you have no need of it",
+                    "Have the session that begins take work, and tell it the works that it holds. Tell the server when the person leaves a session at its prompt, so that its works are let go of. Claude Code runs this command itself, and you have no need of it",
                 ))
                 .subcommand(clap::Command::new("show").about(
-                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met. Print also whether the sessions of works tell the server when they ask for a permission",
+                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met. Print also what became of the last sign with which the server learns how the open sessions are, and whether the sessions of works tell the server when they ask for a permission",
                 )),
         )
         .subcommand(
@@ -90,7 +98,7 @@ fn commands() -> clap::Command {
                 .about("The sessions that hivemind started on this computer")
                 .subcommand(
                     clap::Command::new("accompany")
-                        .about("Take work for as long as an open session lives. hivemind starts this command itself, and you have no need of it")
+                        .about("Take work for as long as an open session lives, and tell the server whether that session works, asks something or waits, and when its process is gone. hivemind starts this command itself, and you have no need of it")
                         .arg(
                             Arg::new(NUMBER)
                                 .help("The number of the process of the open session")
@@ -109,12 +117,12 @@ fn commands() -> clap::Command {
         )
         .subcommand(
             group("work")
-                .about("The works that this computer took from the server")
-                .subcommand(
-                    clap::Command::new("complete")
-                        .about("Tell the server that the session did what the work asks")
-                        .arg(identifier()),
-                )
+                .about("The works that this computer took from the server, and those of the record that the server keeps")
+                .subcommand(words_on_the_record::complete())
+                .subcommands(words_on_the_record::commands_that_take_a_name_alone())
+                .subcommand(clap::Command::new("list").about(
+                    "Print the works of the record that are not done: those that this session holds, those of other sessions, and those that nobody holds",
+                ))
                 .subcommand(
                     clap::Command::new("fail")
                         .about("Tell the server that the session did not do what the work asks")
@@ -140,6 +148,34 @@ fn commands() -> clap::Command {
         )
 }
 
+fn on_the_record(act: Act, words: &ArgMatches) -> Option<Command> {
+    order_in(act, words)
+        .map(Box::new)
+        .map(Command::WorkOnTheRecord)
+}
+
+fn completion_in(words: &ArgMatches) -> Option<Command> {
+    order_in(Act::Complete, words).map(|order| {
+        if NameOfAWork::of(&order.word).is_ok() {
+            Command::WorkOnTheRecord(Box::new(order))
+        } else {
+            Command::WorkComplete(order.word.into())
+        }
+    })
+}
+
+fn names_an_organization_for_a_work_that_was_handed_over(words: &ArgMatches) -> bool {
+    let Some(("work", words)) = words.subcommand() else {
+        return false;
+    };
+    let Some(("complete", words)) = words.subcommand() else {
+        return false;
+    };
+    order_in(Act::Complete, words).is_some_and(|order| {
+        Identifier::of(&order.word).is_some() && order.given.place != Place::NotSaid
+    })
+}
+
 fn command_of(words: &ArgMatches) -> Option<Command> {
     let (group, words) = words.subcommand()?;
     let (act, words) = words.subcommand()?;
@@ -158,31 +194,63 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
             .map(Command::SessionAccompany),
         ("session", "list") => Some(Command::SessionList),
         ("session", "watch") => given(IDENTIFIER).map(Command::SessionWatch),
-        ("work", "complete") => given(IDENTIFIER).map(Command::WorkComplete),
+        ("work", "claim") => on_the_record(Act::Claim, words),
+        ("work", "complete") => completion_in(words),
         ("work", "fail") => given(IDENTIFIER).map(Command::WorkFail),
         ("work", "link") => Some(Command::WorkLink {
             work: given(IDENTIFIER)?,
             address: given(ADDRESS)?,
         }),
+        ("work", "list") => Some(Command::WorkList),
+        ("work", "note") => on_the_record(Act::Note, words),
+        ("work", "open") => on_the_record(Act::Open, words),
+        ("work", "release") => on_the_record(Act::Release, words),
+        ("work", "request") => on_the_record(Act::Request, words),
         ("work", "show") => given(IDENTIFIER).map(Command::WorkShow),
+        ("work", "start") => on_the_record(Act::Start, words),
         ("work", "take") => Some(Command::WorkTake),
+        ("work", "tick") => on_the_record(Act::Tick, words),
+        ("work", "untick") => on_the_record(Act::Untick, words),
         _ => None,
     }
 }
 
-fn without_the_words_typed(mut failure: Error) -> Error {
+fn usage_of_the_command_in(words: &[OsString]) -> Option<StyledStr> {
+    let [_, group, act, ..] = words else {
+        return None;
+    };
+    let mut commands = commands();
+    commands.build();
+    commands
+        .find_subcommand_mut(group)?
+        .find_subcommand_mut(act)
+        .map(clap::Command::render_usage)
+}
+
+fn without_the_words_typed(mut failure: Error, words: &[OsString]) -> Error {
     let told: Vec<_> = failure.context().map(|(kind, _)| kind).collect();
     for kind in told {
         if kind != ContextKind::Usage {
             failure.remove(kind);
         }
     }
+    if let Some(usage) = usage_of_the_command_in(words) {
+        failure.insert(ContextKind::Usage, ContextValue::StyledStr(usage));
+    }
     failure
 }
 
 pub fn command_in(words: impl IntoIterator<Item = OsString>) -> Result<Command, Error> {
-    let words = commands()
-        .try_get_matches_from(words)
-        .map_err(without_the_words_typed)?;
-    command_of(&words).ok_or_else(|| Error::new(ErrorKind::InvalidSubcommand).with_cmd(&commands()))
+    let words: Vec<_> = words.into_iter().collect();
+    let read = commands()
+        .try_get_matches_from(&words)
+        .map_err(|failure| without_the_words_typed(failure, &words))?;
+    if names_an_organization_for_a_work_that_was_handed_over(&read) {
+        return Err(Error::raw(
+            ErrorKind::ArgumentConflict,
+            "a work that was handed over takes no organization",
+        )
+        .format(&mut words_on_the_record::complete()));
+    }
+    command_of(&read).ok_or_else(|| Error::new(ErrorKind::InvalidSubcommand).with_cmd(&commands()))
 }

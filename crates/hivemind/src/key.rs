@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::own_folder::{self, OwnFolder};
 
+pub const COMMAND_THAT_SETS_IT: &str = "<a command that prints the key> | hivemind key set";
 const FILE: &str = "key";
 const LONGEST_KEY: usize = 4096;
 const LONGEST_KEY_WITH_A_LINE_END: u64 = 4098;
@@ -24,8 +25,9 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InputIsATerminal => formatter.write_str(
-                "The key is not typed at a terminal, which would show it. Pipe it in: <a command that prints the key> | hivemind key set",
+            Self::InputIsATerminal => write!(
+                formatter,
+                "The key is not typed at a terminal, which would show it. Pipe it in: {COMMAND_THAT_SETS_IT}"
             ),
             Self::InputNotRead(cause) => write!(formatter, "The key could not be read: {cause}"),
             Self::InputIsNoKey => write!(
@@ -35,7 +37,7 @@ impl fmt::Display for Failure {
             Self::NotKept(cause) => write!(formatter, "The key was not kept. {cause}"),
             Self::NotSet(file) => write!(
                 formatter,
-                "No key is set: there is no {}. Pipe one in: <a command that prints the key> | hivemind key set",
+                "No key is set: there is no {}. Pipe one in: {COMMAND_THAT_SETS_IT}",
                 file.display()
             ),
             Self::NotRead(file, cause) => {

@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::iter;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -11,7 +11,8 @@ use std::vec::IntoIter;
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
-use crate::processes::{LONGEST_WAIT, wait_until};
+use crate::processes::{LONGEST_WAIT, wait_for, wait_until};
+use crate::session_on_the_record::EMPTY_LIST;
 use crate::work::{
     ANOTHER_WORK, ANSWER_WITH_W, ANSWER_WITHOUT_A_WORK, THIRD_WORK, W, answer_with_the_work,
 };
@@ -64,6 +65,8 @@ pub struct TestServer {
     thread: JoinHandle<Seen>,
     arrivals: Receiver<Arrival>,
     works: Sender<Reply>,
+    lists: Sender<Reply>,
+    signs: Sender<Reply>,
     answers: Sender<AnswerToOneQuestion>,
     ends: Sender<RepliesToEnds>,
 }
@@ -349,6 +352,10 @@ struct Desk {
     to_others: IntoIter<Reply>,
     arrived: Sender<Arrival>,
     works: Receiver<Reply>,
+    lists: Receiver<Reply>,
+    list_that_it_got_last: Option<Reply>,
+    signs: Receiver<Reply>,
+    answer_to_each_sign: Option<Reply>,
     answers: Receiver<AnswerToOneQuestion>,
     answers_that_it_got: Vec<AnswerToOneQuestion>,
     ends: Receiver<RepliesToEnds>,
@@ -363,6 +370,24 @@ impl Desk {
             .iter_mut()
             .filter(|ends| arrival.said.contains(&path_of_the_end_of(&ends.question)))
             .find_map(|ends| ends.replies.next())
+    }
+
+    fn reply_with_a_list(&mut self) -> Option<Reply> {
+        if let Some(list) = self.lists.try_iter().last() {
+            self.list_that_it_got_last = Some(list);
+        }
+        let without_one = match self.afterwards {
+            Afterwards::Closes => None,
+            Afterwards::GivesTheWorksThatItGets => Some(Reply::of(200, EMPTY_LIST)),
+        };
+        self.list_that_it_got_last.clone().or(without_one)
+    }
+
+    fn reply_to_each_sign(&mut self) -> Option<Reply> {
+        if let Some(answer) = self.signs.try_iter().last() {
+            self.answer_to_each_sign = Some(answer);
+        }
+        self.answer_to_each_sign.clone()
     }
 
     fn reply_with_the_answer_for(&mut self, arrival: &Arrival) -> Reply {
@@ -407,7 +432,16 @@ impl Desk {
         let reply = if arrival.is_a_heartbeat() {
             self.to_heartbeats.next().unwrap_or_else(Reply::taken)
         } else {
-            self.reply_for_the_end_in(&arrival)
+            let list = arrival
+                .asks_for_the_works()
+                .then(|| self.reply_with_a_list())
+                .flatten();
+            let to_a_sign = arrival
+                .is_a_sign()
+                .then(|| self.reply_to_each_sign())
+                .flatten();
+            list.or(to_a_sign)
+                .or_else(|| self.reply_for_the_end_in(&arrival))
                 .or_else(|| self.to_others.next())
                 .unwrap_or_else(|| self.reply_afterwards_to(&arrival))
         };
@@ -416,11 +450,32 @@ impl Desk {
     }
 }
 
-fn serve(listener: &TcpListener, mut desk: Desk, tls: Option<&ServerConfig>) -> Seen {
+fn opened_again(listener: TcpListener) -> TcpListener {
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    wait_for("the port that no starting process holds", || {
+        TcpListener::bind(address).ok()
+    })
+}
+
+fn next_connection_at(mut listener: TcpListener) -> (TcpStream, TcpListener) {
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => return (stream, listener),
+            Err(cause) => {
+                assert_eq!(cause.kind(), ErrorKind::ConnectionAborted, "{cause}");
+                listener = opened_again(listener);
+            }
+        }
+    }
+}
+
+fn serve(mut listener: TcpListener, mut desk: Desk, tls: Option<&ServerConfig>) -> Seen {
     let mut seen = Seen::default();
     thread::scope(|scope| {
         loop {
-            let (mut stream, _) = listener.accept().unwrap();
+            let mut stream;
+            (stream, listener) = next_connection_at(listener);
             if is_the_end(&stream) {
                 return;
             }
@@ -446,6 +501,14 @@ impl Arrival {
         self.said.contains("/heartbeats")
     }
 
+    pub fn is_a_sign(&self) -> bool {
+        self.said.starts_with("POST /sessions/") && self.said.contains("/sign {")
+    }
+
+    pub fn asks_for_the_works(&self) -> bool {
+        self.said.starts_with("GET ") && self.said.contains("/works?session=")
+    }
+
     pub fn asks_for_an_answer(&self) -> bool {
         self.said.starts_with("GET /works/")
     }
@@ -467,6 +530,8 @@ impl TestServer {
         } = manner.into();
         let (arrived, arrivals) = channel();
         let (works, works_that_it_gets) = channel();
+        let (lists, lists_that_it_gets) = channel();
+        let (signs, answers_to_signs) = channel();
         let (answers, answers_that_it_gets) = channel();
         let (ends, ends_that_it_gets) = channel();
         let desk = Desk {
@@ -474,6 +539,10 @@ impl TestServer {
             to_others: replies.to_others.into_iter(),
             arrived,
             works: works_that_it_gets,
+            lists: lists_that_it_gets,
+            list_that_it_got_last: None,
+            signs: answers_to_signs,
+            answer_to_each_sign: None,
             answers: answers_that_it_gets,
             answers_that_it_got: Vec::new(),
             ends: ends_that_it_gets,
@@ -482,9 +551,11 @@ impl TestServer {
         };
         Self {
             address: listener.local_addr().unwrap(),
-            thread: thread::spawn(move || serve(&listener, desk, tls.as_ref())),
+            thread: thread::spawn(move || serve(listener, desk, tls.as_ref())),
             arrivals,
             works,
+            lists,
+            signs,
             answers,
             ends,
         }
@@ -508,6 +579,14 @@ impl TestServer {
 
     pub fn gets(&self, work: Reply) {
         self.works.send(work).unwrap();
+    }
+
+    pub fn answers_each_list_with(&self, reply: Reply) {
+        self.lists.send(reply).unwrap();
+    }
+
+    pub fn answers_each_sign_with(&self, reply: Reply) {
+        self.signs.send(reply).unwrap();
     }
 
     pub fn answers_each_question_about(&self, question: &str, reply: Reply) {

@@ -3,20 +3,25 @@
 mod added;
 mod again;
 mod ended;
+mod events;
 mod failed;
 mod kept;
 mod met;
 mod not_waited_for;
+mod not_waited_for_after_a_clear;
 mod once;
 mod others;
 mod removed;
-mod shown;
+pub mod shown;
+mod signs;
 mod started;
 mod unread;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use serde::Deserialize;
 
 use crate::agent::TestAgent;
 use crate::companions::OpenSession;
@@ -28,6 +33,12 @@ use crate::runs::{
 
 pub const ATTENDED: &str = "CLAUDE_CODE_SESSION_ATTENDED";
 pub const PROCESS: &str = "CLAUDE_PID";
+const START: &str = "SessionStart";
+const END: &str = "SessionEnd";
+const COMMAND_OF_SOMEBODY_ELSE: &str = r#"{
+            "type": "command",
+            "command": "/usr/bin/true"
+          }"#;
 
 pub fn a_hivemind_whose_companion_is_slow(agent: &TestAgent) -> PathBuf {
     let hivemind = agent.folder().join("hivemind");
@@ -45,7 +56,7 @@ fn companions_of(open: &OpenSession, computer: &Computer) -> Vec<String> {
     processes_with_the_file(&computer.lock_of_the_companion_of(&open.process))
 }
 
-fn one_companion_of(open: &OpenSession, computer: &Computer) -> String {
+pub fn one_companion_of(open: &OpenSession, computer: &Computer) -> String {
     let companions = companions_of(open, computer);
     assert_eq!(companions.len(), 1, "{companions:?}");
     companions.concat()
@@ -82,27 +93,74 @@ fn entry_with(hooks: &[&str]) -> String {
     )
 }
 
-fn settings_with_the_entries(entries: &[&str]) -> String {
-    format!(
-        r#"{{
-  "hooks": {{
-    "SessionStart": [
-      {}
-    ]
-  }}
-}}
-"#,
-        entries.join(",\n      ")
-    )
+fn settings_with_the_events(events: &[(&str, &[&str])]) -> String {
+    let events: Vec<_> = events
+        .iter()
+        .map(|(event, entries)| {
+            format!(
+                "    \"{event}\": [\n      {}\n    ]",
+                entries.join(",\n      ")
+            )
+        })
+        .collect();
+    format!("{{\n  \"hooks\": {{\n{}\n  }}\n}}\n", events.join(",\n"))
+}
+
+fn settings_with_under_each_event(entries: &[&str]) -> String {
+    settings_with_the_events(&[(START, entries), (END, entries)])
 }
 
 fn settings_with_the_hook_of(hivemind: &str) -> String {
-    settings_with_the_entries(&[&entry_with(&[&hook_of(hivemind)])])
+    settings_with_under_each_event(&[&entry_with(&[&hook_of(hivemind)])])
 }
 
-fn assert_done(ran: &Ran) {
+pub fn assert_done(ran: &Ran) {
     assert_eq!(ran.errors(), "");
     assert_eq!(ran.status, Some(0));
+}
+
+#[derive(Debug, Default)]
+pub struct SaidAtAStart {
+    pub to_the_session: Option<String>,
+    pub to_the_person: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToldToTheSession {
+    #[serde(rename = "hookEventName")]
+    event: String,
+    #[serde(rename = "additionalContext")]
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObjectOfTheHook {
+    #[serde(rename = "hookSpecificOutput")]
+    for_the_session: Option<ToldToTheSession>,
+    #[serde(rename = "systemMessage")]
+    for_the_person: Option<String>,
+}
+
+pub fn said_at_a_start(hook: &Ran) -> SaidAtAStart {
+    assert_done(hook);
+    if hook.output.is_empty() {
+        return SaidAtAStart::default();
+    }
+    let object: ObjectOfTheHook = serde_json::from_str(&hook.output).unwrap();
+    SaidAtAStart {
+        to_the_session: object.for_the_session.map(|told| {
+            assert_eq!(told.event, "SessionStart");
+            told.text
+        }),
+        to_the_person: object.for_the_person,
+    }
+}
+
+pub fn assert_says_that_the_session_takes_no_work(line: &str) {
+    assert_eq!(line.lines().count(), 1, "{line}");
+    assert!(line.contains("This session takes no work"), "{line}");
 }
 
 impl Computer {

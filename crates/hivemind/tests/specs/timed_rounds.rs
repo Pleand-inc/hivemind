@@ -30,7 +30,7 @@ fn time_at(second: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(SECONDS_OF_THE_DAY_OF_THE_ROUNDS + second)
 }
 
-fn moment_at(second: u64) -> Moment {
+pub fn moment_at(second: u64) -> Moment {
     Moment {
         by_the_day: time_at(second),
         ..Moment::now()

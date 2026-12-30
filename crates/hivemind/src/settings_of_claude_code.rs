@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
 
-use crate::hook_in_the_settings::{self, program_of_the_hook_in, put_in, take_out};
+use crate::hook_in_the_settings::{self, Programs, programs_of_the_hook_in, put_in, take_out};
 use crate::json::{Json, Object};
 
 const FILE: &str = "settings.json";
@@ -177,9 +177,9 @@ impl SettingsFile {
         self.change(|settings| take_out(settings, hivemind))
     }
 
-    pub fn program_of_the_hook(&self, hivemind: &Path) -> Result<Option<String>, Failure> {
+    pub fn programs_of_the_hook(&self, hivemind: &Path) -> Result<Programs, Failure> {
         let settings = self.settings_in(self.bytes()?.as_deref())?;
-        program_of_the_hook_in(&settings, hivemind)
+        programs_of_the_hook_in(&settings, hivemind)
             .map_err(|cause| Failure::Hook(self.path.clone(), cause))
     }
 }

@@ -3,10 +3,11 @@ use std::time::Duration;
 
 use http::header::{AUTHORIZATION, RETRY_AFTER};
 use http::{HeaderValue, Response, StatusCode};
-use serde::de::IgnoredAny;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig};
-use ureq::{Agent, Body};
+use ureq::typestate::WithBody;
+use ureq::{Agent, Body, RequestBuilder};
 
 use crate::address::Address;
 use crate::decision::Decision;
@@ -14,7 +15,8 @@ use crate::identifier::Identifier;
 use crate::key::Key;
 use crate::pull_request::PullRequest;
 
-const LONGEST_WAIT: Duration = Duration::from_secs(10);
+pub const LONGEST_WAIT: Duration = Duration::from_secs(10);
+pub const LONGEST_WAIT_OF_A_HOOK: Duration = Duration::from_secs(5);
 const MOST_BYTES_OF_AN_ANSWER: u64 = 1_000_000;
 const KIND: &str = "session";
 const ASKS_FOR_A_WORK: &str = r#"{"kinds":["session"]}"#;
@@ -29,6 +31,7 @@ pub enum Field {
 #[derive(Debug)]
 pub enum Failure {
     NotPutIntoJson(serde_json::Error),
+    NoAnswerWithin(Duration),
     NoAnswer(ureq::Error),
     AnotherStatus(StatusCode),
     TooLarge,
@@ -53,10 +56,10 @@ impl fmt::Display for Failure {
             Self::NotPutIntoJson(cause) => {
                 write!(formatter, "The request could not be put into JSON: {cause}")
             }
-            Self::NoAnswer(ureq::Error::Timeout(_)) => write!(
+            Self::NoAnswerWithin(longest) => write!(
                 formatter,
                 "The server gave no answer within {} seconds.",
-                LONGEST_WAIT.as_secs()
+                longest.as_secs()
             ),
             Self::NoAnswer(cause) => write!(formatter, "The server gave no answer: {cause}"),
             Self::AnotherStatus(status) => write!(
@@ -158,6 +161,26 @@ pub enum AnswerToAQuestion {
     QuestionEnded,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReceptionOfALeaving {
+    Taken,
+    NoLeavingsKnown,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StateOfASession {
+    Working,
+    Asking,
+    Idle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Lives(Option<StateOfASession>),
+    Gone,
+}
+
 #[derive(Serialize)]
 struct ToldQuestion {
     question: String,
@@ -230,6 +253,18 @@ impl SessionStep {
     }
 }
 
+impl Sign {
+    const fn body(self) -> &'static str {
+        match self {
+            Self::Lives(Some(StateOfASession::Working)) => r#"{"state":"working"}"#,
+            Self::Lives(Some(StateOfASession::Asking)) => r#"{"state":"asking"}"#,
+            Self::Lives(Some(StateOfASession::Idle)) => r#"{"state":"idle"}"#,
+            Self::Lives(None) => "{}",
+            Self::Gone => r#"{"state":"gone"}"#,
+        }
+    }
+}
+
 impl Step {
     fn body(&self) -> String {
         match self {
@@ -242,9 +277,11 @@ impl Step {
     }
 }
 
-fn failure_of_a_body(cause: ureq::Error) -> Failure {
+fn failure_of_an_answer(cause: ureq::Error, longest: Duration) -> Failure {
     if matches!(cause, ureq::Error::BodyExceedsLimit(_)) {
         Failure::TooLarge
+    } else if matches!(cause, ureq::Error::Timeout(_)) {
+        Failure::NoAnswerWithin(longest)
     } else {
         Failure::NoAnswer(cause)
     }
@@ -273,13 +310,29 @@ fn work_in(given: GivenWork) -> Result<Work, Failure> {
     })
 }
 
-fn body_of(mut answer: Response<Body>) -> Result<Vec<u8>, Failure> {
+fn body_of(mut answer: Response<Body>, longest: Duration) -> Result<Vec<u8>, Failure> {
     answer
         .body_mut()
         .with_config()
         .limit(MOST_BYTES_OF_AN_ANSWER)
         .read_to_vec()
-        .map_err(failure_of_a_body)
+        .map_err(|cause| failure_of_an_answer(cause, longest))
+}
+
+pub struct WholeAnswer {
+    pub status: StatusCode,
+    body: Vec<u8>,
+}
+
+impl WholeAnswer {
+    fn of(answer: Response<Body>, longest: Duration) -> Result<Self, Failure> {
+        let status = answer.status();
+        body_of(answer, longest).map(|body| Self { status, body })
+    }
+
+    pub fn read<T: DeserializeOwned>(&self) -> Result<T, Failure> {
+        serde_json::from_slice(&self.body).map_err(failure_of_a_form)
+    }
 }
 
 fn reception_by(status: StatusCode) -> Result<ReceptionOfAQuestion, Failure> {
@@ -359,29 +412,64 @@ impl Server {
     fn arrived(
         &mut self,
         answer: Result<Response<Body>, ureq::Error>,
+        longest: Duration,
     ) -> Result<Response<Body>, Failure> {
-        let answer = answer.map_err(Failure::NoAnswer)?;
+        let answer = answer.map_err(|cause| failure_of_an_answer(cause, longest))?;
         self.pause_named_last = answer.headers().get(RETRY_AFTER).and_then(seconds_in);
         Ok(answer)
     }
 
-    fn answer_to(&mut self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
-        let answer = self
-            .agent
+    fn post_to(&self, path: &str) -> RequestBuilder<WithBody> {
+        self.agent
             .post(self.address.followed_by(path))
             .header(AUTHORIZATION, self.header_with_the_key())
             .content_type("application/json")
-            .send(body);
-        self.arrived(answer)
     }
 
-    fn answer_at(&mut self, path: &str) -> Result<Response<Body>, Failure> {
+    fn answer_to(&mut self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
+        let answer = self.post_to(path).send(body);
+        self.arrived(answer, LONGEST_WAIT)
+    }
+
+    fn answer_at(&mut self, path: &str, longest: Duration) -> Result<Response<Body>, Failure> {
         let answer = self
             .agent
             .get(self.address.followed_by(path))
             .header(AUTHORIZATION, self.header_with_the_key())
+            .config()
+            .timeout_global(Some(longest))
+            .build()
             .call();
-        self.arrived(answer)
+        self.arrived(answer, longest)
+    }
+
+    pub fn whole_answer_to(&mut self, path: &str, body: &str) -> Result<WholeAnswer, Failure> {
+        self.answer_to(path, body)
+            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT))
+    }
+
+    pub fn whole_answer_to_a_hook(
+        &mut self,
+        path: &str,
+        body: &str,
+    ) -> Result<WholeAnswer, Failure> {
+        let answer = self
+            .post_to(path)
+            .config()
+            .timeout_global(Some(LONGEST_WAIT_OF_A_HOOK))
+            .build()
+            .send(body);
+        self.arrived(answer, LONGEST_WAIT_OF_A_HOOK)
+            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT_OF_A_HOOK))
+    }
+
+    pub fn whole_answer_at(
+        &mut self,
+        path: &str,
+        longest: Duration,
+    ) -> Result<WholeAnswer, Failure> {
+        self.answer_at(path, longest)
+            .and_then(|answer| WholeAnswer::of(answer, longest))
     }
 
     pub fn next_work(&mut self) -> Result<Option<Work>, Failure> {
@@ -390,7 +478,7 @@ impl Server {
             return Err(Failure::AnotherStatus(answer.status()));
         }
         let answer: Answer =
-            serde_json::from_slice(&body_of(answer)?).map_err(failure_of_a_form)?;
+            serde_json::from_slice(&body_of(answer, LONGEST_WAIT)?).map_err(failure_of_a_form)?;
         answer.work.map(work_in).transpose()
     }
 
@@ -410,6 +498,37 @@ impl Server {
     pub fn send_a_heartbeat_of(&mut self, id: &Identifier) -> Result<(), Failure> {
         self.answer_to(&format!("/works/{}/heartbeats", id.text()), "{}")
             .map(drop)
+    }
+
+    pub fn tell_the_leaving_of(
+        &mut self,
+        session: &Identifier,
+    ) -> Result<ReceptionOfALeaving, Failure> {
+        let status = self
+            .whole_answer_to_a_hook(&format!("/sessions/{}/leave", session.text()), "{}")?
+            .status;
+        if status.is_success() {
+            Ok(ReceptionOfALeaving::Taken)
+        } else if status == StatusCode::NOT_FOUND {
+            Ok(ReceptionOfALeaving::NoLeavingsKnown)
+        } else {
+            Err(Failure::AnotherStatus(status))
+        }
+    }
+
+    pub fn tell_how_a_session_is(
+        &mut self,
+        session: &Identifier,
+        sign: Sign,
+    ) -> Result<(), Failure> {
+        let status = self
+            .answer_to(&format!("/sessions/{}/sign", session.text()), sign.body())?
+            .status();
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(Failure::AnotherStatus(status))
+        }
     }
 
     pub fn tell_a_question(
@@ -447,15 +566,12 @@ impl Server {
         &mut self,
         id: &QuestionOfAWork,
     ) -> Result<AnswerToAQuestion, Failure> {
-        let answer = self.answer_at(&format!(
-            "/works/{}/questions/{}",
-            id.work.text(),
-            id.question.text()
-        ))?;
+        let path = format!("/works/{}/questions/{}", id.work.text(), id.question.text());
+        let answer = self.answer_at(&path, LONGEST_WAIT)?;
         match answer.status() {
             StatusCode::OK => {
-                let given: AnswerOnTheWeb =
-                    serde_json::from_slice(&body_of(answer)?).map_err(failure_of_a_form)?;
+                let given: AnswerOnTheWeb = serde_json::from_slice(&body_of(answer, LONGEST_WAIT)?)
+                    .map_err(failure_of_a_form)?;
                 Ok(given
                     .answer
                     .and_then(|text| Decision::in_the_text(&text))
