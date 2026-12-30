@@ -21,7 +21,9 @@ Held by other sessions: 3. Held by no session: 1. None of these is a work of thi
 
 - It happens at `/clear` alone. A session that is branched off, resumed or shortened, and one that begins in another window, takes on nothing.
 - It happens for sessions that a person opened. The works of a session that `hivemind` started for a work stay with it.
-- When the server did not pass the works on, the new session is told that and why, with the name of the earlier session and the command with which it takes a work over when the person asks for it by its name. The next `/clear` in that window tries again.
+- When the server did not pass the works on, the new session is told that and why, with the name of the earlier session and the command with which it takes a work over when the person asks for it by its name. The next `/clear` in that window tries again, unless the server refused it with 409: a refusal does not change when it is asked again, so these sessions are named no more.
+- The terminal shows the work that passed on, when it is one that `hivemind` tells the work of its session.
+- When more than 50 sessions of a window wait for their works to be passed on, the 50 that were cleared last go first, and the others with a later `/clear`.
 - When `/clear` is given twice in a row, the last session holds the works, also when the start of the one in between was cut off.
 - A cleared session that is resumed keeps what was not passed on. What was passed on stays with the later session.
 - The record keeps that the work was passed on, from which session to which, apart from a taking over for the words of a person. No command for a person or a session passes a work on: the hook does, when it is run as Claude Code runs it at `/clear`.
@@ -31,7 +33,8 @@ Held by other sessions: 3. Held by no session: 1. None of these is a work of thi
 
 - A person who gives `/clear` to begin something else has a session that holds works which it will not do. It is told where they come from, and gives them back with `hivemind work release`.
 - A person who goes back to the cleared conversation finds its works with the later session, and asks for them by their names.
-- `hivemind` keeps the id of a cleared session on the computer until the server has answered at the start of the next one, and as long as the process of the window lives when the server did not take the request. When that process is gone, the file stays until the next `/clear` in any window.
+- One earlier session for which the server refuses the request with 409 holds back the works of the others that the same request names. The session after `/clear` is told so once, and the person asks for these works by their names.
+- `hivemind` keeps the id of a cleared session on the computer until the server has taken or refused the request at the start of the next one, and as long as the process of the window lives when it did neither. When that process is gone, the file stays until the next `/clear` in any window.
 - A server that does not know the request gets one request more at each `/clear`, and the session after it reads a line on it each time.
 - When the person ends the session while its start still waits for the server, the works can stay held by the cleared one. Nobody is told.
 
@@ -60,7 +63,7 @@ Held by other sessions: 3. Held by no session: 1. None of these is a work of thi
 
 - `requests-to-the-server`: the request `POST /sessions/<session>/follow`, its answers, and what a server does with it.
 - `telling-a-session-its-works`: after `/clear` the list of works comes with the answer to that request.
-- `hook-of-claude-code`: the 5 seconds for the server hold for that request and a `GET /works` after it together.
+- `hook-of-claude-code`: the 5 seconds for the server hold for that request and a `GET /works` after it together, and the 1 second for the terminal comes after them.
 - `leaving-a-session`: an end with `clear` leaves a note on the computer.
 
 ## Impact

@@ -16,7 +16,7 @@ In the scenarios the settings are complete, a key is set, and the server is one 
 
 ### Requirement: The server is told which session follows a cleared one
 
-When a session begins after `/clear`, the hook sends one following for it that names each session of which a note of its process is there. It does so for each session that was cleared, because the computer does not know whether one holds a work. When the answer gives the list of works, the reminder tells the works of that list, and the hook asks for none with `GET /works`.
+When a session begins after `/clear`, the hook sends one following for it that names the sessions of which a note of its process is there. It does so for each session that was cleared, because the computer does not know whether one holds a work. When the answer gives the list of works, the reminder tells the works of that list, the terminal is told from it as the spec `telling-a-terminal-the-work` says, and the hook asks for none with `GET /works`.
 
 #### Scenario: A session after `/clear`
 
@@ -32,6 +32,25 @@ When a session begins after `/clear`, the hook sends one following for it that n
 
 - **WHEN** S is cleared, R begins after `/clear`, R is cleared, and U begins after `/clear`, and the server answers each following with a list
 - **THEN** the server gets a following of R that names S alone, and then one of U that names R alone
+
+#### Scenario: The terminal shows the work that passed on
+
+- **WHEN** `HANJI_HOLDER` is the path of a program that writes down its standard input, S is cleared, and R begins after `/clear`, once while the server answers the following with `move-the-button` and the request `Move it` as `yours`, and once with nothing in the three lists
+- **THEN** the program ran at no `/clear` and once at each start, and got `Move it` as `asked` and `move-the-button` as `place` in the first case and two empty texts in the second
+
+### Requirement: A following names at most 50 sessions
+
+When more than 50 notes of its process are there, the following names the 50 sessions that were cleared last, and the reminder speaks of these alone. The notes of the others stay as they are, whatever the answer is. So the next session that begins after `/clear` in that process names them, once the notes of later ones are gone.
+
+#### Scenario: 51 notes
+
+- **WHEN** 51 sessions were cleared one after the other in the process and each has its note, R begins after `/clear`, the server answers with a list, in another case with 409 and in a third with 500, and then R is cleared and U begins after `/clear`
+- **THEN** the following of R names each time the last 50 of the 51, its reminder does not hold the first eight characters of the first one, the note of the first one is there after it, the following of U names that first one and R in the first two cases, and in the third R and the last 49 of the 51
+
+#### Scenario: 50 notes
+
+- **WHEN** 50 sessions were cleared one after the other in the process, and R begins after `/clear`
+- **THEN** the following of R names each of them
 
 ### Requirement: A session is told where the works come from that passed on to it
 
@@ -99,18 +118,23 @@ The hook keeps no note at an end with another reason than `clear`, and sends no 
 - **WHEN** S is cleared, and the hook runs for the same process with R and with `startup`, `resume`, `compact`, `fork` and a word that no documentation names as `source`, and without that field, each in a case of its own
 - **THEN** the server gets one `GET /works` of R each time and no following, and the note of S is there after it
 
-### Requirement: A note stays until the server took the following
+### Requirement: A note stays until the server took or refused the following
 
-The hook takes the notes of the sessions that a following named away when the answer gives a list for which every place was read, and those notes alone. After every other end of a following they stay, and the next session that begins after `/clear` in that process names their sessions too, beside the one that was cleared last. A later session is never among those that its own following names.
+The hook takes the notes of the sessions that a following named away when the answer gives a list for which every place was read, and also after an answer with 409, and those notes alone. After a 409 it does so only when it has read the works, or could not. So a hook that is ended before leaves the notes, and the next session is told what this one was not. A note that was written anew since the hook read it, because its session was resumed and cleared once more, stays. After every other end of a following they stay, and the next session that begins after `/clear` in that process names their sessions too, beside the one that was cleared last. A later session is never among those that its own following names.
 
 #### Scenario: A following that was taken
 
 - **WHEN** S is cleared, R begins after `/clear`, and the server answers with a list without `notRead`
 - **THEN** no note is there
 
-#### Scenario: Followings that were not taken
+#### Scenario: A following that was refused
 
-- **WHEN** S is cleared, R begins after `/clear` while the server answers the following with 500, in other cases with 404, with 409, with a list that has `["Acme"]` as `notRead`, and not at all, and then R is cleared and U begins after `/clear`
+- **WHEN** notes of S and of R are there for the process, U begins after `/clear` while the server answers with 409, and then U is cleared, and a further session begins after `/clear` while the server answers with `move-the-button` as `yours`
+- **THEN** the following of U names S and R, no note is there after it, the following of the further session names U alone, and the reminder of that session holds neither `f06b9564` nor `1c9d2e7a`
+
+#### Scenario: Followings that were neither taken nor refused
+
+- **WHEN** S is cleared, R begins after `/clear` while the server answers the following with 500, in other cases with 401, 403 and 404, with 307 and an address, with 200 and `{}`, with a list that has `["Acme"]` as `notRead`, by closing the connection, and not at all, and in a last one while the settings hold a key that does not exist and are put right after it, and then R is cleared and U begins after `/clear`
 - **THEN** the following of U names S and R
 
 #### Scenario: A second `/clear` while the first start waits
@@ -122,6 +146,21 @@ The hook takes the notes of the sessions that a following named away when the an
 
 - **WHEN** S is cleared, R begins after `/clear`, R is cleared while its hook waits for the server, and the server then answers that hook with a list
 - **THEN** the note of S is gone, that of R is there, and the following of U, which begins after `/clear`, names R alone
+
+#### Scenario: A refusal after the second `/clear`
+
+- **WHEN** S is cleared, R begins after `/clear`, R is cleared while its hook waits for the server, and the server then answers that hook with 409
+- **THEN** the note of S is gone, and that of R is there
+
+#### Scenario: The hook is ended after a refusal
+
+- **WHEN** S is cleared, R begins after `/clear`, the server answers its following with 409 and the `GET /works` after it not at all, and that hook is ended with the signal 15 while it waits for the works, and then R is cleared and U begins after `/clear` while the server answers with 409
+- **THEN** the following of U names S and R, and the first line of its reminder holds `f06b9564` and `1c9d2e7a`
+
+#### Scenario: The earlier session is cleared once more meanwhile
+
+- **WHEN** S is cleared, R begins after `/clear`, and while its hook waits for the server S is resumed and cleared again in the same process, and the server then answers that hook with a list, in another case with 409, and U begins after `/clear`
+- **THEN** the following of U names S
 
 #### Scenario: A second `/clear` before the first start looked for notes
 
@@ -177,7 +216,12 @@ At a start after `/clear` the hook takes away each note whose process is gone, a
 
 ### Requirement: The works are read also when the following gave no list
 
-When the answer to the following gives no list, the hook asks with one `GET /works` in what is left of the 5 seconds, and the reminder tells the works of that answer, or that they were not read. A following that got no answer within the 5 seconds leaves nothing, and no `GET /works` is sent then.
+When the answer to the following gives no list, the hook asks with one `GET /works` in what is left of the 5 seconds, and the reminder tells the works of that answer, or that they were not read. A following that got no answer within the 5 seconds leaves nothing, and no `GET /works` is sent then. What the person has to mend is told from the answer to `GET /works` alone, as the spec `telling-a-person-what-to-mend` says.
+
+#### Scenario: A key that the server does not take
+
+- **WHEN** S is cleared, and R begins after `/clear` while the server answers each request with 401, in other cases the following with 401, with 404 and with 307 and an address and `GET /works` with a list, and in a last one while it never answers
+- **THEN** the output of the hook holds the notice for the person once in the first case, which says that the server does not take the key, and none in the others
 
 #### Scenario: An answer without a list
 
@@ -243,8 +287,8 @@ The hook keeps the note and sends the following also while `remind` is `false` a
 
 #### Scenario: Both are off
 
-- **WHEN** `remind` and `take` are `false`, S is cleared, and R begins after `/clear` while the server answers the following with a list, and in another case with 500
-- **THEN** the server gets one following of R that names S and no `GET /works`, and the hook ends with 0 without an output
+- **WHEN** `remind` and `take` are `false`, S is cleared, and R begins after `/clear` while the server answers the following with a list, in other cases with 404, 409 and 500, and in a last one not at all
+- **THEN** the server gets one following of R that names S and no `GET /works`, the hook ends with 0 without an output, and a program that `HANJI_HOLDER` names does not run
 
 ### Requirement: No command passes works on
 

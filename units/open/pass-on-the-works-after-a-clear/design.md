@@ -8,9 +8,9 @@ After this unit:
 
 1. A person gives `/clear`. Claude Code runs the hook with `SessionEnd`, `clear` and the old id. The hook writes a note: this session was cleared in this process.
 2. Claude Code runs the hook with `SessionStart`, `clear` and the new id. The hook finds the note and tells the server with `POST /sessions/<new>/follow` that the new session follows the old one.
-3. The server makes the new session the holder of the works of the old one, and answers with the list that `GET /works` gives. The hook takes the note away and tells the session its works.
+3. The server makes the new session the holder of the works of the old one, and answers with the list that `GET /works` gives. The hook takes the note away, tells the session its works, and tells the terminal the work that the session holds.
 
-What holds from before and is not opened here: the server decides who holds a work, and the computer keeps no copy of the record; the work of another session is taken over for the words of a person; the hook has 10 seconds, waits 2 for the companion and 5 for the server.
+What holds from before and is not opened here: the server decides who holds a work, and the computer keeps no copy of the record; the work of another session is taken over for the words of a person; the hook has 10 seconds, waits 2 for the companion, 5 for the server and 1 for the program of the terminal.
 
 An earlier set of commands passed works on at `/clear` already. "The earlier commands" are these. "The filed design of the leaving" is `units/filed/2026-12-30-let-go-of-the-works-of-a-left-session/design.md`, "the filed design of the telling" is `units/filed/2026-12-30-tell-a-session-its-works/design.md`, and "the filed design of the taking over" is `units/filed/2026-12-30-take-over-a-work/design.md`. S is the session that is cleared, R the one after it and U the one after R.
 
@@ -53,7 +53,7 @@ Reasons against the others:
 
 Cost: the filed design of the leaving kept nothing on the computer. That holds for a leaving on. The note of `clear` is the exception, and the model below is there for it.
 
-### One file for each cleared session, and it goes when the server took it
+### One file for each cleared session, and it goes when the server took or refused it
 
 A note is a file in `~/.hivemind/cleared` with the mode 600. Its name has the number and the begin of the process, as the lock of a companion has, and the id of the session. It holds the process with the boot of the computer, as the record of a work has it.
 
@@ -65,7 +65,10 @@ A note is a file in `~/.hivemind/cleared` with the mode 600. Its name has the nu
 | The number of a process is used again | The begin and the boot differ, so the note is not of this process |
 | The hook of the end was cut off or is not in the settings | No note. The start says that it has none |
 | The process ended before the start | The note stays for a process that is gone. The next start after `/clear` on the computer takes it away |
-| The server did not take the following | The note stays, and the next `/clear` in the window names S too |
+| The server did not take the following, and did not refuse it with 409 | The note stays, and the next `/clear` in the window names S too |
+| The server refused the following with 409 | The notes of the sessions that it named go. "After 409 the notes go" says why |
+| More than 50 notes are there for the window | The following names the 50 sessions cleared last. "A following names at most 50 sessions" says what becomes of the others |
+| S is resumed and cleared once more in the window while the hook of R waits for its answer | S has a new note under the same name. The hook of R takes away only the notes that it read, so the new one stays and U names S |
 | R is cleared before its start hook looked for notes | That hook names S alone and leaves the note of R. Nothing but a `/clear` after its start can have written it, because the id is new |
 | The hook of the end is ended while it writes | The file has a name that says its process, so it goes when that process is gone |
 | S is resumed, in this window or in another one | The start of S takes its note away, before anything else. S goes on and keeps what it holds |
@@ -73,6 +76,8 @@ A note is a file in `~/.hivemind/cleared` with the mode 600. Its name has the nu
 Reason for a file each: no hook changes what another one wrote, so none needs a lock, and none waits for one. Reason for the stay until the answer: a start hook can be ended at any moment, and then nobody reads what it would have said.
 
 A limit in time in the place of the last row was weighed: a note that counts for a minute needs no look at the start of S. It would drop the works after a server was away for longer, and it goes by the clock what the start of S says for certain.
+
+Which session was cleared last, and whether a note is still the one that a hook read, is told by the time at which its file was last changed. Reason: the file system keeps that time, so the note holds nothing beside the session and its process.
 
 Rejected: one file for a window with a list of ids. Two hooks change it at the same moment, and the later one writes over the other.
 
@@ -98,8 +103,13 @@ When the answer gives no list, the hook asks with `GET /works` in what is left o
 | --- | --- |
 | The companion begins | 2 seconds |
 | The following, and `GET /works` after it when it gave no list | 5 seconds together |
+| The program of the terminal | 1 second |
 
-The start of a session that begins without `/clear` is as before.
+The 8 seconds stand within the 10 that Claude Code gives the hook. The start of a session that begins without `/clear` is as before.
+
+The terminal is told from the list that the hook has, whichever of the two requests brought it. Reason: a session that got its works by the following holds one as much as a session that found it with `GET /works`, and a terminal that was told from the second alone would show no work after each `/clear` that went well.
+
+What the person has to mend is told from the answer to `GET /works` alone. Reason: the settings, the key and the address are the same for both requests, so what is wrong with them shows in the second too, and a notice from each would stand there twice.
 
 Rejected:
 
@@ -117,6 +127,41 @@ Reason: a following that the computer gave up can take effect after the one of t
 | "U follows R" and then "U follows S", each in an act | Between the two | R, which nothing runs, and U was told that it holds the works |
 
 The model shows both.
+
+### A following names at most 50 sessions
+
+A following names the 50 sessions of the window that were cleared last. The notes of the others stay, whatever the answer is.
+
+Reason: a server has to do the following in one act within 4 seconds, and a list without a limit gives it no size to hold that for. A window gets to more than 50 notes only when 50 followings in a row were neither taken nor refused, such as while the server was away. Those cleared last are named because the person who goes on is most likely to go on with their work.
+
+What becomes of the others:
+
+- The next session after `/clear` names them once the 50 are gone, with an answer that takes or refuses them. So after a server came back, each `/clear` clears away up to 50 notes, and each request has at most 50 names.
+- They go at the latest at a start after `/clear` on the computer after their process ended, like each other note.
+
+Rejected:
+
+- To take the notes of the others away. It would drop their works without a word, and the list of the next `/clear` has room for them.
+- To send several followings at one start. The start of a session would wait for each, and a following is one act for the reason in the section above.
+
+Cost: the reminder does not speak of the others, and the session that names them is told of them. With more notes than the limit, a following that the computer gave up and that takes effect after the answer to the one of the next `/clear` can leave a work with a session that nobody names any more. It needs more than 50 notes and an act that is late by a whole `/clear`. The model leaves the limit out.
+
+### After 409 the notes go
+
+After an answer with 409 the hook takes away the notes of the sessions that the following named, as after one that was taken. The session is told that the works were not passed on, and how it takes them over for the words of a person.
+
+Reason: a refusal comes from which computer a session is tied to and from the identifier of a work, and neither changes when it is asked again. The server refuses a following as a whole. So a note that stayed would have each later following of the window refused, with the works of the sessions that were cleared after it.
+
+The hook takes them away after the `GET /works` that follows, and not when the refusal arrives. Reason: a hook that is ended while it waits for the works has told nobody. The next session then names them again, is refused, and is told.
+
+Rejected: a second request that names the session cleared last alone. The start of a session would wait for one more answer.
+
+Cost:
+
+- One refused session among several keeps the works of the others from passing on with it. The later session is told the names of all.
+- When R is cleared while its following is being refused, and the hook of R lives on, nobody who goes on is told of S. `hivemind work list` still shows who holds the work.
+
+After each other end of a following without a full list, which is 404, another status, no answer, or places that were not read, the notes stay. Such an end can be another one the next time.
 
 ### It can be sent again, and the server gives it up after 4 seconds
 
@@ -166,7 +211,8 @@ Passing the works back when a person returns from R to S in the same window woul
 | A list, every place read, R holds something | It follows S, and holds the works that S held | T and the list | Goes |
 | A list, every place read, R holds nothing | None | T and the list | Goes |
 | A list with places in `notRead` | It is not known whether the works were passed on | T and the list, with the line on the places | Stays |
-| 404, 409 | The works were not passed on | T and the list of `GET /works` | Stays |
+| 404 | The works were not passed on | T and the list of `GET /works` | Stays |
+| 409 | The works were not passed on | T and the list of `GET /works` | Goes |
 | Another answer, or a closed connection | It is not known | T and the list of `GET /works`, or the line for works that were not read | Stays |
 | No answer within 5 seconds | It is not known | The line for works that were not read | Stays |
 | Settings that cannot be used | The works were not passed on | The line for works that were not read | Stays |
@@ -188,7 +234,7 @@ The end hook says nothing when it could not write the note. Reason: the start sa
 
 ### That works were not passed on is told once
 
-R is told so at its start after `/clear`, and at no later start, also when its conversation was shortened or it is resumed while S still holds the works.
+R is told so at its start after `/clear`, and at no later start, also when its conversation was shortened or it is resumed while S still holds the works. The session after R is told of S again only while the note of S is there, because its own following then names S. After 409 the note is gone, and no later session is told.
 
 Reason: the holder stays in sight without the line. `hivemind work list` names S, and a claim of R is refused and names the holder too.
 
@@ -217,19 +263,20 @@ Cost of the last row: such a work stays held by a session that is gone, and nobo
 
 ### A model of the notes, and no proof
 
-`models/following.qnt` has one window with a session that is cleared and the two that follow it, their start hooks, the notes, the requests on their way, one work and its holder. A hook can be ended at any point. A request can be lost, taken at any time or taken after its hook is gone, and a hook can give up before or after it was taken. The first session can be resumed in another window.
+`models/following.qnt` has one window with a session that is cleared and the two that follow it, their start hooks, the notes, the requests on their way, one work and its holder. A hook can be ended at any point. A request can be lost, refused, taken at any time or taken after its hook is gone, and a hook can give up before or after it was taken. The first session can be resumed in another window.
 
 Reason: the filed design of the leaving says that a note on the computer needs one, because a note, a start and a request can come in many orders.
 
 | Promise | The safeguard whose absence breaks it |
 | --- | --- |
-| `keepsTheWorkInReach`: the work is held by the session of the window, or its holder has a note that the next `/clear` finds, or its holder goes on elsewhere | A note for each session (`keepsOneNote`), the stay of the note until the answer (`takesTheNoteOutBeforeTheAnswer`), taking away only what was named (`takesOutEachNote`), one request for all (`namesEachInARequestOfItsOwn`), leaving a note of the later session itself (`takesOutTheNoteOfTheLaterSession`) |
+| `keepsTheWorkInReach`: the work is held by the session of the window, or its holder has a note that the next `/clear` finds, or a later session was told that it was refused, or its holder goes on elsewhere | A note for each session (`keepsOneNote`), the stay of the note until the answer (`takesTheNoteOutBeforeTheAnswer`), taking away only what was named (`takesOutEachNote`), one request for all (`namesEachInARequestOfItsOwn`), leaving a note of the later session itself (`takesOutTheNoteOfTheLaterSession`) |
 | `saysPassedOnOnlyWhenItWas`: no hook says that it passed on a work which an earlier session still holds | One request for all (`namesEachInARequestOfItsOwn`) |
 | `takesNothingFromASessionThatGoesOn`: a session that was resumed keeps its work | The start of a session takes its note away (`keepsTheNoteOfASessionThatStarts`) |
+| `namesNoRefusedSessionAgain`: no note is there for a session of which a later one was told that it was refused | The notes go after a refusal (`keepsTheNotesAfterARefusal`) |
 
-Each safeguard is a constant, and a run for each ends in the broken state. TLC went through all 351 states of `asBuilt` and found no promise broken. The runs and searches are in the job `model` of the checks.
+Each safeguard is a constant, and a run for each ends in the broken state. TLC went through all 670 states of `asBuilt` and found no promise broken. The runs and searches are in the job `model` of the checks.
 
-What it takes as given: the hook of the end is done with its note before the start begins, as the trials saw it, and nobody resumes the first session in the seconds in which a request that names it is on its way. What it leaves out: the leaving, claims, several works and places, and a second window, whose notes have another process.
+What it takes as given: the hook of the end is done with its note before the start begins, as the trials saw it, and nobody resumes the first session in the seconds in which a request that names it is on its way. That a hook takes the notes away and tells what became of them is one step in it. What it leaves out: the leaving, claims, several works and places, the limit of 50 names, a session that is cleared a second time, and a second window, whose notes have another process.
 
 A proof is for a function of numbers and choices whose every value counts. There is none here.
 
@@ -253,11 +300,12 @@ The contract is in `specs/requests-to-the-server/spec.md` of this unit, under "W
 
 | What | What is there | What is missing |
 | --- | --- | --- |
-| `POST /sessions/<session>/follow` with `{"earlier":[…]}` | The check of the key and of the form of a session. An open unit adds the first address under `/sessions/` | The address, and the check of a list of one or more names |
+| `POST /sessions/<session>/follow` with `{"earlier":[…]}` | The check of the key and of the form of a session. An open unit adds the first address under `/sessions/` | The address, and the check of a list of 1 to 50 names |
 | To pass on in one act | The record that it uses has a function that passes the works of one session on to a later one in one statement, keeps the change with both, leaves works that are done, and refuses without a later session | It takes one earlier session. For several, all calls have to stand in one transaction that no other following of these sessions comes between, or it needs a function for a list. The record does not promise the function to this server, so it has to be promised first |
 | To refuse what is not of this computer | The tie of a session to a computer, and the comparison of the two | The refusal with 409 for the later session and each earlier one, and for an earlier one that holds a work and has no tie |
 | To refuse a session that is named by the identifier of a work | The server knows such a session from its holds | The refusal with 409, before anything is passed on |
 | To tie the later session | The first command of a session does it | The same here |
+| To keep 409 for what it would refuse again | The two refusals above | Another status for what can pass, because the computer names the sessions no more after 409 |
 | The sign of the later session | Each command ends with it | The same here, and none for an earlier one |
 | The answer | The function that gives the three lists for `GET /works` | To give it in the same transaction, after the passing on |
 | To give up before the 5 seconds of the computer | A limit of 4 seconds for a leaving, in the open unit | The same limit here |
@@ -271,10 +319,6 @@ The server unit has to weigh a model for its side: two followings and a taking o
 | Unit | What is ready after this one |
 | --- | --- |
 | A leaving that lets go of what was not passed on | The notes of the window, which the hook of the end can read |
-| Telling the terminal the work of its session, which is planned | It tells what the list at the start gives, and that list comes with the following after `/clear` |
-| Telling a person what to mend for the record, which is being built | The status of a following can say the same as that of `GET /works` |
-
-Two open units change the requirement "The hook does not hold the session back" of `hook-of-claude-code`, as this one does. The one that is filed later writes its delta on the text that stands then. With the second that the terminal gets, a start after `/clear` still ends before the 10 seconds, since the following shares the 5 of the server.
 
 ## Details
 
@@ -283,7 +327,7 @@ Two open units change the requirement "The hook does not hold the session back" 
 | Module | What it gets |
 | --- | --- |
 | `input_of_a_hook` | An end by `/clear`, and a start by `/clear` |
-| `cleared_sessions` | New. Writes, finds and takes away notes. Knows no server |
+| `cleared_sessions` | New. Writes, finds and takes away notes, and gives the 50 written last. Knows no server |
 | `requests` | The following, with what its status says, and a limit that a `GET /works` after it shares |
 | `record_of_works` | Nothing. The answer has the form that it reads |
 | `reminder` | The first line, in the four forms |
@@ -338,7 +382,7 @@ Claude Code 2.1.358 on macOS, on 2026-12-30, with a folder of settings of its ow
 | Architecture | Who owns the data and the rules? | The server owns who holds a work. The computer owns which session follows which. When both differ, such as after a taking over, the server wins | "A session that held nothing", "The session after `/clear`" |
 | Architecture | Do the dependencies point in the intended direction? | The hook knows the notes and the record. The companion, the watcher and the commands know neither note nor following | "The commands while a note is there" |
 | Architecture | What is compatible? | The table under "A server and a program of different ages" | "The server does not take it", "No note" |
-| Architecture | How far does a partial failure reach? | The works stay with the earlier session, which is what holds without this unit, and the next `/clear` tries again | "Followings that were not taken", "A second `/clear` while the first start waits" |
+| Architecture | How far does a partial failure reach? | The works stay with the earlier session, which is what holds without this unit, and the next `/clear` tries again | "Followings that were neither taken nor refused", "A following that was refused", "A second `/clear` while the first start waits" |
 | Architecture | Is something of its own put right in silence? | No. What was not passed on is told at that start, and a later passing on is told as such | "Works that were not passed on are told as such" |
 | Content | Does a message say what happened, what it means and what to do? | Each first line does, in this order | "The server does not take it", "No note" |
 | Content | Which words does the text use? | "Follows" of a session and "passed on" of a work, in the spec, the contract and the reminder. "Taken over" is kept for the words of a person | "A session that held a work" |
@@ -362,7 +406,11 @@ Claude Code 2.1.358 on macOS, on 2026-12-30, with a folder of settings of its ow
 
 22 requirements with 71 scenarios were searched by one run, which read them and ran nothing. It returned 96 clauses, 23 of them not shown or shown in part, and 4 behaviors.
 
+After the limit of 50 names, the taking away after 409 and the telling of the terminal were written, a second run searched the 8 requirements that they change, with 35 scenarios. These are "The server is told which session follows a cleared one", "A following names at most 50 sessions", "A note stays until the server took or refused the following", "The works are read also when the following gave no list" and "The settings of the telling and of the taking change nothing of a following" of `following-a-cleared-session`, both added ones of `requests-to-the-server`, and the one of `hook-of-claude-code`. It returned 53 clauses, 14 of them not shown or shown in part, and 1 behavior.
+
 Ended: 2026-12-29T23:02:21Z
+
+Ended: 2026-12-30T01:35:54Z
 
 Cut:
 
@@ -371,6 +419,8 @@ Cut:
 - "Works that were not passed on are told as such": "The works are read also when the following gave no list" is split off, with "An answer without a list" and "No answer". "The server does not take it" and "A server that cannot be reached" were reworded to show the line alone
 - The other requirements of `following-a-cleared-session` and the added ones of `requests-to-the-server` stayed as they were written
 - The modified requirements stayed whole, with each scenario of the main specs under its name. "The session after `/clear`" of `telling-a-session-its-works` was reworded, because what it shows is what changes
+- Before the second search: "A note stays until the server took the following" was renamed to "A note stays until the server took or refused the following", and "Followings that were not taken" to "Followings that were neither taken nor refused", because 409 is treated in a way of its own. "A following that was refused", "A refusal after the second `/clear`" and "The hook is ended after a refusal" were written for it, and "A following names at most 50 sessions" is a requirement of its own with "51 notes" and "50 notes"
+- Before the second search: "The terminal shows the work that passed on", "A key that the server does not take" and "Each wait after `/clear` is long" were written for the terminal and for the notice for the person, and "More sessions were cleared than a following names" and "A refused session is cleared once more" of `requests-to-the-server` for the limit and for 409. The second sorting gave the last one the name "An earlier session is cleared once more"
 
 Added:
 
@@ -389,6 +439,14 @@ Added:
 | The later session among the earlier ones | | "The later session is cleared before its following" of `requests-to-the-server` |
 | A computer that holds the next following back for `Retry-After` | | "A pause that is named to a following" |
 | The time in T after a following | | "The session after `/clear`" of `telling-a-session-its-works` |
+| The hook of R takes away the note that a second `/clear` of S has just written, and the next session does not name S (second search) | "A note that was written anew since the hook read it, because its session was resumed and cleared once more, stays", new, from the proposal, by which each `/clear` passes the works on | "The earlier session is cleared once more meanwhile" |
+| The reminder speaks of the 50 named sessions alone (second search) | | "51 notes" |
+| The notes stay after 401, 403, 307, a body without a list, a closed connection and a following that was not sent (second search) | | "Followings that were neither taken nor refused" |
+| The session after a hook that was ended after a refusal is told of it (second search) | | "The hook is ended after a refusal" |
+| No notice for the person when the following alone gets 404 or 307 (second search) | | "A key that the server does not take" |
+| No text with `remind` as `false` after 404, 409 and no answer (second search) | | "Both are off" |
+| A session that is cleared once more after a list (second search) | | "An earlier session is cleared once more" of `requests-to-the-server` |
+| The program of the terminal after a following that brings the list late (second search) | | "Each wait after `/clear` is long" of `hook-of-claude-code` |
 
 Asked:
 
@@ -397,10 +455,16 @@ Asked:
 Dropped:
 
 - A session that runs `hivemind hook run` with the inputs of a `/clear` passes works on: "cannot tell a program of the same person that hands it these from Claude Code" allows it, which the requirement and the proposal now say in words. The limit stands under "Who may pass on what".
-- A following that names several notes, and an empty list: shown by "Followings that were not taken" and "No note" of `following-a-cleared-session`.
+- A following that names several notes, and an empty list: shown by "Followings that were neither taken nor refused" and "No note" of `following-a-cleared-session`.
 - What is left of the 5 seconds: shown by "A following that is refused late" of `hook-of-claude-code`.
 - No other request of the hook: shown by "An answer without a list" and "What a note holds", which count the requests.
 - The key in a following: shown by "One session was cleared" of `requests-to-the-server`.
 - That a session takes a work over with the words of a person: the sentence pointed to `holding-work` and was taken out.
+- Second search, several notes and a note of another process: shown by "A following that was refused" and "Two terminals".
+- Second search, what is left of the 5 seconds: shown by "A following that is refused late" of `hook-of-claude-code`.
+- Second search, a list of at least one name: shown by "Nothing to follow".
+- Second search, that the order of the names says nothing: it binds the server that reads the list, and nothing of the computer.
+- Second search, that 404 and 409 differ and that no later following names a session again: shown by "A following that was refused", "Followings that were neither taken nor refused" and "An answer after the second `/clear`". The sentence of `requests-to-the-server` now says that the later session was told.
+- Second search, that the notes go after a 409 and before the output: nobody can see which of the two came first, and the words were taken out.
 
-Not searched: the 5 scenarios and the 5 sentences that this sorting added, and the scenarios that it reworded.
+Not searched: the 5 scenarios and the 5 sentences that the first sorting added, the scenarios that it reworded, and the scenario, the sentence and the reworded scenarios of the second one.

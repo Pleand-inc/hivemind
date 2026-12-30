@@ -105,7 +105,7 @@ What a server does when a person left a session:
 
 What a server does when a session follows a cleared one:
 
-- It gets a following when a person gave `/clear` in a session. The session after it has a new name and goes on in the same window. The following names the later session in its path and one or more earlier ones in its body: the one that was cleared last, and those of the same window whose following it did not take before.
+- It gets a following when a person gave `/clear` in a session. The session after it has a new name and goes on in the same window. The following names the later session in its path and 1 to 50 earlier ones in its body: the one that was cleared last, and those of the same window that no following named before which the server took or refused with 409. When these are more than 50, it names the 50 that were cleared last, and one that comes after it the others.
 - It makes the later session the holder of each work that one of the earlier ones holds, in every place of the person, and leaves the request, the parts, the notes and the branches as they are. It does so also with a work that was handed over and that an earlier session claimed or took over. Works that are open, done or held by a session that the following does not name stay as they are.
 - It decides in one act for each place which works the earlier sessions hold, all of them together, and that the later one holds them. The computer can have given an earlier following up that arrives after this one. With one act that one finds nothing to pass on. With an act for each earlier session, it can move a work from one of them to another that was dealt with already.
 - It takes a following that arrives again like the first, and passes on what is still held then. It takes one whose earlier sessions hold nothing, or that it never heard of, and changes nothing. The computer does not know what a session holds.
@@ -114,6 +114,7 @@ What a server does when a session follows a cleared one:
 - It passes works on within one computer alone. When it ties sessions to computers, it changes nothing and answers with 409 when the later session or an earlier one is tied to another computer than that of the key, and when an earlier one holds a work and is tied to none. It ties the later session to the computer of the key as the first command of a session does, because that session can hold works from then on.
 - It cannot check that the later session follows the earlier ones after `/clear`. It has the word of the computer for it, as it has it for the name of the session in each command. What it can hold a computer to is that both sessions are its own.
 - It changes nothing and answers with 409 when the later session or an earlier one is named by the identifier of a work. The computer sends no such following. The work of such a session ends with a step.
+- It answers with 409 only what it would refuse again. Once the later session was told of a 409, the computer names the earlier sessions of that following no more, and their works stay with them until a person has them taken over. For what can pass, such as a record that it does not reach, it answers with another status than 404 and 409, and the next following of that window names these sessions again.
 - It counts a following as a sign that the later session is there, and as none of an earlier one.
 - It answers so soon after the arrival that the answer comes within the 5 seconds after which the computer gives the following up, such as 4 seconds after its arrival. It undoes then what it had begun, and does nothing of it later. The later session works meanwhile, and its person can have cleared it too.
 - It gives the mark `wasYours` to no later session. A work that was let go of when the person left the earlier session is open, and stays so.
@@ -126,7 +127,7 @@ In the scenarios the server is one that the test starts, its address is `https:/
 
 ### Requirement: The computer tells a following with `POST /sessions/<session>/follow`
 
-`<session>` is the later session. The body is an object with the one field `earlier`, a list of one or more whole names of sessions, each once and none of them the later one. Their order says nothing. The request has the headers of a command, and holds beside these names and the key nothing of the computer or of the sessions: no reason, no folder, no process and no name of a work.
+`<session>` is the later session. The body is an object with the one field `earlier`, a list of 1 to 50 whole names of sessions, each once and none of them the later one. Their order says nothing. The request has the headers of a command, and holds beside these names and the key nothing of the computer or of the sessions: no reason, no folder, no process and no name of a work.
 
 #### Scenario: One session was cleared
 
@@ -138,6 +139,11 @@ In the scenarios the server is one that the test starts, its address is `https:/
 - **WHEN** the server does not answer the following of R that names S, R is cleared, and a further session begins after it
 - **THEN** `earlier` of the following of that session holds the whole names of S and of R, each once, and nothing else
 
+#### Scenario: More sessions were cleared than a following names
+
+- **WHEN** 60 sessions were cleared in one window while the server answered each following with 500, and R begins after the last of them
+- **THEN** `earlier` of the following of R holds 50 whole names, each once, among them the one that was cleared last
+
 #### Scenario: The later session is cleared before its following
 
 - **WHEN** S is cleared, R begins after it, and R is cleared before the hook of its start sent the following
@@ -145,7 +151,7 @@ In the scenarios the server is one that the test starts, its address is `https:/
 
 ### Requirement: The answer to a following says whether the works were passed on
 
-The status 200 with a body of the form of the answer to `GET /works` gives the works as they are after the following, with `yours` of the later session. When every place was read, it says that the works of the earlier sessions were passed on. When `notRead` names a place, it leaves open whether those of that place were. 404 says that the server knows no followings, and 409 that it refuses this one, and both that no work was passed on. The computer reads the body of neither. Any other answer, and none, leave open whether the works were passed on.
+The status 200 with a body of the form of the answer to `GET /works` gives the works as they are after the following, with `yours` of the later session. When every place was read, it says that the works of the earlier sessions were passed on. When `notRead` names a place, it leaves open whether those of that place were. 404 says that the server knows no followings, and 409 that it refuses this one and would refuse it again, and both that no work was passed on. The computer reads the body of neither. After a 409 of which the later session was told, and after a list for which every place was read, no later following names the earlier sessions of this one again, unless they are cleared once more. Any other answer, and none, leave open whether the works were passed on.
 
 #### Scenario: A list
 
@@ -156,6 +162,11 @@ The status 200 with a body of the form of the answer to `GET /works` gives the w
 
 - **WHEN** the server answers the following of R with 404, and in another case with 409, each once with an empty body and once with the body of the answer to `GET /works`
 - **THEN** the computer has no list, and counts the works as not passed on
+
+#### Scenario: An earlier session is cleared once more
+
+- **WHEN** the server answered the following of R that names S with 409, in another case with a list, S is resumed in the same window and cleared again, and a further session begins after it
+- **THEN** the following of that session names S
 
 #### Scenario: Other answers
 
