@@ -136,9 +136,9 @@ Rejected: the id that the hook had at the start, as a second source. The two wou
 
 ### It is on, and one key turns it off
 
-`signs` is `true` without a word in the settings. This decision is open, and what stands here is the recommendation.
+`signs` is `true` without a word in the settings.
 
-Reason: a person who set a server, a key and the hook did so to have the works of the computer seen there. The server gets the id of each session already, at its start, at its end and with each command, and the hook has told the first three of these without a key of the settings. The sign adds one word and nothing of what was written. With the setting off by itself, most sessions would show nothing, and somebody who looks at the web could not tell a computer that is off from one whose person never heard of the setting.
+Reason: the earlier commands, whose signs these replace, sent them without a setting, and `remind` is on without a word in the same way. A person who set a server, a key and the hook did so to have the works of the computer seen there. The server gets the id of each session already, at its start, at its end and with each command, and the hook has told the first three of these without a key of the settings. The sign adds one word and nothing of what was written. With the setting off by itself, most sessions would show nothing, and somebody who looks at the web could not tell a computer that is off from one whose person never heard of the setting.
 
 Rejected: `false` without a word in the settings. It is what `answers` has, which sends what a session asks and lets the web allow it. What speaks for it here is that the hours of a person's work are told to a server by a new version, without a question. The release has to say it, `hivemind hook add` says it, and the contract asks a server to keep the last state alone.
 
