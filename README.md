@@ -182,15 +182,27 @@ The hook also asks the server which works of [the record](#the-record-of-works) 
 - When the works could not be read, the session is told that and why. The start waits up to 5 seconds for the server.
 - When you have to mend something before the works can be read, such as the settings, the key or the address of the server, a line on the screen says what is wrong and what to do. It comes at each start until that is done, and not after a compaction. A server that gives no answer or is not well brings no line.
 - Claude Code keeps this line in the conversation. A session that you resume shows the lines of its earlier starts again, and the time in each, in UTC, says when it was true.
-- The server gets the id of each session that you open, at each start, or the identifier of its work. The hook writes nothing into the record.
+- The server gets the id of each session that you open, at each start, or the identifier of its work. The hook writes nothing into the record but [what `/clear` changes](#what-happens-to-the-works-after-clear).
 - `"remind": false` in the settings turns this off, with the line on the screen, and the companions go on.
+
+### What happens to the works after `/clear`
+
+`/clear` ends the session and begins another one in the same window. The works that the first one held pass on to the second, which is told at its start whose works it holds. Nothing passes on at `/branch`, and nothing passes back when you resume the first session: take a work over there [with your words](#taking-a-work-over-from-another-session).
+
+- This holds for the sessions that you open. The session of a work keeps its work, because its watcher tells of its end.
+- The hook at the end of the first session writes a note into `~/.hivemind/cleared`: the id of the session and its process. The hook at the start of the second one reads it. An earlier `hivemind hook add` that put the hook in at the start alone leaves no note, and the second session is then told to have it put in anew.
+- The server gets the id of the second session and those of the sessions before it in that window, 50 at most.
+- When the server did not pass the works on, the second session is told so once, with the reason and with the command that takes a work over when you ask for it by its name. The works stay with the first one.
+- When it is not known whether they were passed on, or when the server does not know the request and answers with 404, the note stays, and the next `/clear` in that window asks for the works again. After an answer with 409, by which the server refuses them for good, the note goes.
+- A note that nothing used goes at the first `/clear` on the computer after its window was closed.
+- `take` and `remind` do not turn this off. With `"remind": false` the second session is told nothing.
 
 ### What happens to the works when you leave a session
 
 When you end a session at its prompt, such as with `/exit`, the hook tells the server that you left, and the server lets go of each work that the session holds. Another session can then claim it, and yours can when you resume it.
 
 - `/background` is such an end too. The session goes on under a new id and holds none of these works until it claims them.
-- The works stay held when the terminal is closed or the process is stopped, and the session holds them still when it is resumed. They stay held after `/clear` too, by the session before it.
+- The works stay held when the terminal is closed or the process is stopped, and the session holds them still when it is resumed. After `/clear` they [pass on to the session that follows](#what-happens-to-the-works-after-clear).
 - Told are the sessions that you opened. The session of a work is left out, because its watcher tells of its end.
 - The server gets the id of each session that you leave, and not why it ended. A server that knows no leavings and answers 404 changes nothing, and the works stay held. When yours answers the address with another status, such as 403, give `hivemind hook add` again only after it knows leavings: until then each end shows the line of a leaving that was not taken.
 - The end waits up to 5 seconds for the server. When the server did not take it, Claude Code shows a line that says so, and nothing is sent later.
@@ -276,7 +288,7 @@ hivemind work claim move-the-button --said 'take over move-the-button'
 - The words go to the server and stay in its record. The rest of the conversation does not leave the computer.
 - The text with which a session was started in the background does not count. Open such a session with `claude attach` and write there.
 - The session from which the work was taken is not told before its next start. End it when it still runs.
-- After `/clear` the session is a new one for the record. Take the works of the one before back in this way.
+- After `/clear` the works [pass on without this](#what-happens-to-the-works-after-clear). When the session was told that they did not, take them over in this way.
 
 ## Checks
 
@@ -288,7 +300,7 @@ pnpm run lint:rust
 pnpm run format:check
 pnpm run specs:check
 pnpm run comments:check
-for model in models/taking.qnt models/telling.qnt models/watching.qnt models/accompanying.qnt models/questioning.qnt; do
+for model in models/taking.qnt models/telling.qnt models/watching.qnt models/accompanying.qnt models/questioning.qnt models/passing.qnt models/following.qnt; do
   code-checks/node_modules/.bin/quint test "$model" --main asBuilt --backend typescript
   code-checks/node_modules/.bin/quint verify "$model" --main asBuilt --backend tlc --invariant safe
 done

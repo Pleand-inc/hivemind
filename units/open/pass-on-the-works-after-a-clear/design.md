@@ -87,6 +87,7 @@ Cost:
 - When the server did not take the following, and the person changes to a session X in the same window with `/resume` and clears that one, the session after X gets the works of S too. They come from the same window and nobody is at them.
 - When the note of R could not be written and one of S is still there, U names S alone and nobody is told of R. It needs a disk that fails between two `/clear`.
 - A session that is open at two terminals under one id and is cleared at one of them passes its works on, although it goes on at the other. The filed design of the leaving took the same cost.
+- When the note of a session that starts again cannot be taken away, nobody is told, and a later following can name that session although it goes on. It needs a disk that fails.
 - When S is resumed in the seconds in which a following that names it is on its way, the works pass on although S runs again. S is refused at its next command and asks its person.
 
 ### One request passes the works on and brings the list
@@ -217,6 +218,7 @@ Passing the works back when a person returns from R to S in the same window woul
 | No answer within 5 seconds | It is not known | The line for works that were not read | Stays |
 | Settings that cannot be used | The works were not passed on | The line for works that were not read | Stays |
 | No settings file, no key | None. No command of this computer reached a server | The line for works that were not read | Stays |
+| The hook does not know the id of the later session | None. No command of that session can take a work over | The line for works that were not read | Stays |
 | No note | `hivemind` has no note of the session before | T and the list of `GET /works` | |
 
 The texts, with the cause as the sentence that a command has for it:
@@ -328,8 +330,11 @@ The server unit has to weigh a model for its side: two followings and a taking o
 | --- | --- |
 | `input_of_a_hook` | An end by `/clear`, and a start by `/clear` |
 | `cleared_sessions` | New. Writes, finds and takes away notes, and gives the 50 written last. Knows no server |
-| `requests` | The following, with what its status says, and a limit that a `GET /works` after it shares |
-| `record_of_works` | Nothing. The answer has the form that it reads |
+| `following` | New. Sends the following, and says what became of it: the first line, the notes that go, and the works, which it reads with `GET /works` in the time that is left when the following gave none |
+| `requests` | A `POST` with the 5 seconds of a hook, which the leaving and the following share |
+| `record_of_works` | The body of a following. The answer has the form that it reads |
+| `own_folder` | The name that a file gets when it is written whole, for a note that was not |
+| `session_of_a_command` | The id of the session alone, for the start that takes its own notes away |
 | `reminder` | The first line, in the four forms |
 | `main` | The end: the note. A start after `/clear`: the companion, the following, `GET /works` when that gave no list, the reminder. Any other start: the notes of the session itself go, then as before |
 
@@ -467,4 +472,4 @@ Dropped:
 - Second search, that 404 and 409 differ and that no later following names a session again: shown by "A following that was refused", "Followings that were neither taken nor refused" and "An answer after the second `/clear`". The sentence of `requests-to-the-server` now says that the later session was told.
 - Second search, that the notes go after a 409 and before the output: nobody can see which of the two came first, and the words were taken out.
 
-Not searched: the 5 scenarios and the 5 sentences that the first sorting added, the scenarios that it reworded, and the scenario, the sentence and the reworded scenarios of the second one.
+Not searched: the 5 scenarios and the 5 sentences that the first sorting added, the scenarios that it reworded, and the scenario, the sentence and the reworded scenarios of the second one. Nor were the words on a hook that does not know its session, and "A session that is not known", which came with the building of "Works that were not passed on are told as such".

@@ -240,7 +240,7 @@ When the answer to the following gives no list, the hook asks with one `GET /wor
 
 ### Requirement: Works that were not passed on are told as such
 
-When the server did not say that it passed the works on, the reminder begins with one line. The line names each earlier session by the first eight characters of its id. It says that its works were not passed on after an answer with 404 or 409 and when the hook could send no request, and that it is not known whether they were in every other case, one in which places were not read among them. It then says why, and that a work which `hivemind work list` gives to one of these sessions is taken over with `hivemind work claim` and `--said` when the person asks for it by its name. When there is no settings file, and when no key is set, the line is not there.
+When the server did not say that it passed the works on, the reminder begins with one line. The line names each earlier session by the first eight characters of its id. It says that its works were not passed on after an answer with 404 or 409 and when the hook could send no request, and that it is not known whether they were in every other case, one in which places were not read among them. It then says why, and that a work which `hivemind work list` gives to one of these sessions is taken over with `hivemind work claim` and `--said` when the person asks for it by its name. When there is no settings file, when no key is set, and when the hook does not know for which session it runs, the line is not there.
 
 #### Scenario: The server does not take it
 
@@ -266,6 +266,11 @@ When the server did not say that it passed the works on, the reminder begins wit
 
 - **WHEN** there is no settings file, in another case no key is set, S is cleared, and R begins after `/clear`
 - **THEN** the reminder is the line for works that were not read alone, and the server gets no request
+
+#### Scenario: A session that is not known
+
+- **WHEN** S is cleared, the hook runs with `7` in `CLAUDE_CODE_SESSION_ID` and with `clear` as `source`, and R begins after `/clear` after it
+- **THEN** the first of the two reminders is the line for works that were not read alone, the server gets no request at the first start, and the following of R names S
 
 ### Requirement: A session whose earlier one is not known is told so
 
