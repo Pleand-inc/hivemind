@@ -289,7 +289,7 @@ The computer reads the status of the answer to a step and nothing of its body.
 | --- | --- |
 | 200 to 299 | The server has the step. The computer does not send it again unless the server gives the work once more |
 | 404, 409 | The server does not count the work as one of this computer. The computer gives the step up and does not send it again unless the server gives the work once more |
-| Any other, or no answer | The computer sends the same step again: before its next heartbeat for that work, when the session tells a further step or ends, or at its next run, whichever comes first |
+| Any other, or no answer | The computer sends the same step again: before its next heartbeat for that work, when the session tells a further step or ends, or at its next run, whichever comes first. When another process of `hivemind` is at work at the time of that heartbeat, such as one that tells a step of another work, the heartbeat goes first, unless `session-started` waits, and the step follows as soon as that process is done, if it still waits |
 
 #### Scenario: The server has the step
 
@@ -328,8 +328,13 @@ The computer reads the status of the answer to a step and nothing of its body.
 
 #### Scenario: The server fails and no run follows
 
-- **WHEN** the server answers `pull-request-opened` with P with 500 once, the session tells nothing more and lives on, and nobody runs a command
+- **WHEN** the server answers `pull-request-opened` with P with 500 once, the session tells nothing more and lives on, no step of another work waits, and nobody runs a command
 - **THEN** the server gets the same body a second time within 75 seconds, and no third time
+
+#### Scenario: The server fails, and a step of another work is told at the next heartbeat
+
+- **WHEN** the server answers `pull-request-opened` with P with 500 once, the session tells nothing more and lives on, and the next heartbeat of W is due while the server holds its answer to a step of a second work back for 9 seconds
+- **THEN** the server gets that heartbeat before that answer, the same body a second time within 2 seconds after that answer, and no third time
 
 ### Requirement: The computer follows no redirect
 

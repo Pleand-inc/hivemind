@@ -15,7 +15,7 @@ use crate::watch::{Act, Clock, TIME_BETWEEN_LOOKS, Watch};
 use crate::watched_work::WatchedWork;
 
 const FOLDER_OF_THE_LOCKS: &str = "sessions";
-const TIME_BETWEEN_LOOKS_AT_THE_QUESTIONS: Duration = Duration::from_secs(1);
+const TIME_BETWEEN_TWO_TRIES: Duration = Duration::from_secs(1);
 
 #[derive(Debug)]
 pub enum Failure {
@@ -61,14 +61,16 @@ pub fn start(own: &OwnFolder, id: &Identifier, hivemind: &Path) -> Result<(), de
     watcher_of(own, id).start(hivemind, &["session", "watch", id.text()])
 }
 
-fn look_at_the_questions_until_the_next_look(
+fn tell_until_the_next_look(
     ends: &mut EndsOfQuestions,
+    watched: &mut WatchedWork,
     clock: &Clock<impl Fn() -> Moment, impl Fn(Duration)>,
 ) {
     let last_look = (clock.now)();
     while (clock.now)().gone_since(&last_look).on_the_steady_clock < TIME_BETWEEN_LOOKS {
         ends.tell_until_one_is_not_taken();
-        (clock.pause)(TIME_BETWEEN_LOOKS_AT_THE_QUESTIONS);
+        watched.tell_what_it_passed_over();
+        (clock.pause)(TIME_BETWEEN_TWO_TRIES);
     }
 }
 
@@ -108,6 +110,6 @@ pub fn watch(
                 return Ok(());
             }
         }
-        look_at_the_questions_until_the_next_look(&mut ends, clock);
+        tell_until_the_next_look(&mut ends, &mut watched, clock);
     }
 }
