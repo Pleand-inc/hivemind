@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use std::fs;
+use std::path::PathBuf;
 use std::process::Command;
 use std::thread;
 
@@ -15,17 +16,23 @@ use crate::holding_work::left_behind::files_in;
 use crate::hook_of_claude_code::assert_done;
 use crate::processes::processes_with_the_file;
 use crate::quick_watcher::{said_in, seconds};
-use crate::runs::{copy_of_hivemind_in, ran_with};
+use crate::runs::{Ran, copy_of_hivemind_in, ran_with};
 use crate::server::{ASKED_FOR_A_WORK, Reply};
 use crate::session::Session;
 use crate::session_on_the_record::{S, address_at_which_nothing_listens, command_in_the_session};
 use crate::work::W;
 
+const CLEARED: &str = r#""clear""#;
+
 fn session_answered(replies: Vec<Reply>) -> Session {
     Session::of_a_server_that_goes_on_after(replies, TestAgent::that_starts_a_session())
 }
 
-fn assert_that_an_end_leaves_nothing(session: &Session, has_a_companion: bool, status: i32) {
+fn files_of_an_end_for(
+    reason: &str,
+    session: &Session,
+    has_a_companion: bool,
+) -> (Ran, Vec<PathBuf>) {
     let computer = &session.computer;
     let around = TempDir::new().unwrap();
     let hivemind = copy_of_hivemind_in(around.path());
@@ -41,20 +48,31 @@ fn assert_that_an_end_leaves_nothing(session: &Session, has_a_companion: bool, s
         assert_done(&ran_with(&mut hook()));
         computer.waits_for_the_end_of_the_round();
     }
-    let what_is_there = || {
-        (
-            processes_with_the_file(&hivemind),
-            [computer.home(), temporary.path()].map(files_in),
-        )
+    let processes = processes_with_the_file(&hivemind);
+    let files = || {
+        let mut files = files_in(computer.home());
+        files.extend(files_in(temporary.path()));
+        files
     };
-    let before = what_is_there();
-    assert_eq!(before.0.len(), usize::from(has_a_companion));
+    let before = files();
+    assert_eq!(processes.len(), usize::from(has_a_companion));
     session.server.arrivals_since_the_last_look();
 
-    let hook = left_with(&mut hook());
+    let hook = ended_for(reason, &mut hook());
+
+    assert_eq!(processes_with_the_file(&hivemind), processes);
+    let mut after = files();
+    for (path, bytes) in before {
+        assert_eq!(after.remove(&path), Some(bytes), "{}", path.display());
+    }
+    (hook, after.into_keys().collect())
+}
+
+fn assert_that_an_end_leaves_nothing(session: &Session, has_a_companion: bool, status: i32) {
+    let (hook, files) = files_of_an_end_for(THE_PERSON_LEFT, session, has_a_companion);
 
     assert_eq!(hook.status, Some(status), "{}", hook.errors());
-    assert_eq!(what_is_there(), before);
+    assert_eq!(files, [""; 0].map(PathBuf::from));
     assert_eq!(
         session.server.arrivals_since_the_last_look(),
         [told_the_leaving_of(S)]
@@ -72,8 +90,27 @@ fn what_an_end_leaves() {
 }
 
 #[test]
+fn an_end_by_clear() {
+    for has_a_companion in [false, true] {
+        let session = session_answered(vec![Reply::without_a_work()]);
+
+        let (hook, files) = files_of_an_end_for(CLEARED, &session, has_a_companion);
+
+        assert_ends_without_a_word(&hook);
+        let folder = session.computer.folder().join("cleared");
+        let [the_folder, note] = &files[..] else {
+            panic!("{files:?}")
+        };
+        assert_eq!(the_folder, &folder);
+        assert_eq!(note.parent(), Some(&*folder));
+        assert!(note.to_str().unwrap().ends_with(S), "{files:?}");
+        assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
+    }
+}
+
+#[test]
 fn an_end_that_is_no_leaving() {
-    for (reason, is_the_session_of_a_work) in [(r#""clear""#, false), (THE_PERSON_LEFT, true)] {
+    for (reason, is_the_session_of_a_work) in [(CLEARED, false), (THE_PERSON_LEFT, true)] {
         let session = Session::that_waits_for_a_work();
         if is_the_session_of_a_work {
             session.computer.holds_the_id_of_a_session_of(W, S);

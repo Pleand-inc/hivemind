@@ -9,16 +9,18 @@ use std::time::{Duration, SystemTime};
 
 use hivemind::answer_of_a_hook::AnswerAtAStart;
 use hivemind::asking;
+use hivemind::cleared_sessions::{self, Note};
 use hivemind::command_line::{self, Command};
 use hivemind::command_on_the_record;
 use hivemind::companion;
 use hivemind::detached;
 use hivemind::event_of_a_hook::{self, Event};
+use hivemind::following::{Followed, ReadWorks};
 use hivemind::hook::{self, Opened};
 use hivemind::identifier::Identifier;
-use hivemind::input_of_a_hook::WhatHappened;
+use hivemind::input_of_a_hook::{Start, WhatHappened};
 use hivemind::kept_questions::{self, QuestionsOfAWork};
-use hivemind::key;
+use hivemind::key::{self, Key};
 use hivemind::leaving;
 use hivemind::living_sessions;
 use hivemind::moment::{Moment, millisecond_of};
@@ -30,11 +32,10 @@ use hivemind::own_path;
 use hivemind::process::Process;
 use hivemind::question::{self, OpenQuestion, Question};
 use hivemind::record;
-use hivemind::record_of_works::works_told_to;
 use hivemind::reminder;
-use hivemind::requests::{LONGEST_WAIT_OF_A_HOOK, Server};
+use hivemind::requests::Server;
 use hivemind::round::Rounds;
-use hivemind::session_of_a_command::{Session, session_that_runs_it};
+use hivemind::session_of_a_command::{Session, session_of_claude_code, session_that_runs_it};
 use hivemind::settings::{self, Settings};
 use hivemind::settings_of_claude_code::{self, SettingsFile};
 use hivemind::show;
@@ -222,61 +223,128 @@ fn line_on_the_work_of(session: &Session) -> Result<String, own_path::Failure> {
     )
 }
 
-fn works_of(
-    session: &Session,
+fn server_with(
     settings: Result<Settings, settings::Failure>,
-    own: &OwnFolder,
-) -> Result<String, Cause> {
+    key: Result<Key, key::Failure>,
+) -> Result<Server, Cause> {
     let settings = settings.map_err(Cause::Settings)?;
-    let key = key::of_this_computer(own).map_err(Cause::Key)?;
-    let line_on_the_work = line_on_the_work_of(session).map_err(Cause::OwnPathNotKnown)?;
-    let read_at = SystemTime::now();
-    let works = works_told_to(
-        Some(session.at_the_server()),
-        &mut Server::at(settings.server, key),
-        LONGEST_WAIT_OF_A_HOOK,
-    )
-    .map_err(|cause| Cause::NoListAtTheAddressIn(settings::file_of(own), cause))?;
-    Ok(reminder::with_the_works(&line_on_the_work, &works, read_at))
+    key.map(|key| Server::at(settings.server, key))
+        .map_err(Cause::Key)
 }
 
-fn telling_without_the_works(line_on_the_work: &str, cause: &Cause) -> Telling {
+fn telling_without_the_works(line_before: &str, cause: &Cause) -> Telling {
     Telling {
-        reminder: format!(
-            "{line_on_the_work}{}",
-            reminder::line_without_the_works(cause)
-        ),
+        reminder: format!("{line_before}{}", reminder::line_without_the_works(cause)),
         notice: notice_for_a_person::line_on(cause, SystemTime::now()),
     }
 }
 
-fn telling_of_the_session(own: &OwnFolder, is_opened_by_a_person: bool) -> Option<Telling> {
-    let settings = settings::of_this_computer(own);
-    if settings.as_ref().is_ok_and(|settings| !settings.remind) {
-        return None;
-    }
-    let session = session_that_runs_it(own, |name| env::var_os(name));
-    let told = reminder::session_that_is_told(session, is_opened_by_a_person)?;
-    Some(match told {
-        Ok(session) => match works_of(&session, settings, own) {
-            Ok(reminder) => Telling {
-                reminder,
-                notice: None,
-            },
-            Err(cause) => {
-                let line_on_the_work = line_on_the_work_of(&session).unwrap_or_default();
-                telling_without_the_works(&line_on_the_work, &cause)
-            }
+fn telling_to(
+    session: &Session,
+    line_on_the_following: &str,
+    read: Result<ReadWorks, Cause>,
+) -> Telling {
+    let line_on_the_work = line_on_the_work_of(session);
+    let line_before = format!(
+        "{line_on_the_following}{}",
+        line_on_the_work.as_deref().unwrap_or_default()
+    );
+    match read.and_then(|read| {
+        line_on_the_work
+            .map(|_| read)
+            .map_err(Cause::OwnPathNotKnown)
+    }) {
+        Ok(read) => Telling {
+            reminder: reminder::with_the_works(&line_before, &read.works, read.read_at),
+            notice: None,
         },
-        Err(cause) => telling_without_the_works("", &Cause::SessionNotKnown(cause)),
+        Err(cause) => telling_without_the_works(&line_before, &cause),
+    }
+}
+
+fn notes_before(session: &Session, process: &Process, own: &OwnFolder) -> Option<Vec<Note>> {
+    session.work.is_none().then(|| {
+        cleared_sessions::that_a_following_names(&session.of_claude_code, process, own)
+            .unwrap_or_default()
     })
+}
+
+fn telling_of_the_session(
+    own: &OwnFolder,
+    is_opened_by_a_person: bool,
+    cleared_in: Option<&Process>,
+) -> Option<Telling> {
+    let settings = settings::of_this_computer(own);
+    let key = key::of_this_computer(own);
+    let is_told_its_works = !settings.as_ref().is_ok_and(|settings| !settings.remind);
+    let cleared_in = cleared_in.filter(|_| !leaving::is_not_set_up(&settings, &key));
+    let session = session_that_runs_it(own, |name| env::var_os(name));
+    let mut server = server_with(settings, key);
+    let mut followed = session
+        .as_ref()
+        .ok()
+        .zip(cleared_in)
+        .and_then(|(session, process)| {
+            let notes = notes_before(session, process, own)?;
+            let server = server.as_mut().map_err(|cause| &*cause);
+            Some(Followed::by(&session.of_claude_code, notes, server))
+        })
+        .unwrap_or_else(|| Followed::that_sent_nothing(String::new()));
+    let telling = is_told_its_works
+        .then(|| reminder::session_that_is_told(session, is_opened_by_a_person))
+        .flatten()
+        .map(|told| match told {
+            Ok(session) => {
+                let read = server.and_then(|mut server| {
+                    followed
+                        .works_of(session.at_the_server(), &mut server)
+                        .map_err(|cause| Cause::NoListAtTheAddressIn(settings::file_of(own), cause))
+                });
+                telling_to(&session, &followed.line, read)
+            }
+            Err(cause) => telling_without_the_works("", &Cause::SessionNotKnown(cause)),
+        });
+    go_on_also_when_it_failed(&cleared_sessions::take_away(&followed.settled, own));
+    telling
+}
+
+const fn go_on_also_when_it_failed(done: &Result<(), cleared_sessions::Failure>) {
+    match done {
+        Ok(()) | Err(_) => {}
+    }
+}
+
+fn take_notes_away_at(start: Start, own: &OwnFolder) {
+    let done = match start {
+        Start::AfterAClear => cleared_sessions::take_away_those_of_processes_that_are_gone(own),
+        Start::AfterACompaction | Start::Another => {
+            session_of_claude_code(|name| env::var_os(name)).map_or(Ok(()), |session| {
+                cleared_sessions::take_away_those_of(&session, own)
+            })
+        }
+    };
+    go_on_also_when_it_failed(&done);
+}
+
+fn keep_a_note_of_the_cleared_session(own: &OwnFolder) {
+    let opened = hook::how_the_session_was_opened(|name| env::var_os(name));
+    let session = session_that_runs_it(own, |name| env::var_os(name));
+    if let (Ok(Opened::ByAPerson(process)), Ok(session)) = (opened, session)
+        && session.work.is_none()
+    {
+        go_on_also_when_it_failed(&cleared_sessions::keep(
+            own,
+            process,
+            &session.of_claude_code,
+        ));
+    }
 }
 
 fn line_on_a_companion_that_did_not_begin(cause: &impl fmt::Display) -> String {
     in_one_line(&format!("This session takes no work. {cause}"))
 }
 
-fn begin_the_companion_and_tell(own: &OwnFolder, process: &Process) -> ToldToAPerson {
+fn begin_the_companion_and_tell(own: &OwnFolder, process: &Process, start: Start) -> ToldToAPerson {
     let begun = own_path().and_then(|hivemind| {
         companion::start(own, process, &hivemind).map_err(Failure::CompanionNotStarted)
     });
@@ -284,7 +352,11 @@ fn begin_the_companion_and_tell(own: &OwnFolder, process: &Process) -> ToldToAPe
         on_the_companion: begun
             .err()
             .map(|cause| line_on_a_companion_that_did_not_begin(&cause)),
-        telling: telling_of_the_session(own, true),
+        telling: telling_of_the_session(
+            own,
+            true,
+            (start == Start::AfterAClear).then_some(process),
+        ),
     }
 }
 
@@ -299,31 +371,34 @@ fn told_without_a_home(cause: own_folder::Failure) -> ToldToAPerson {
 }
 
 impl ToldToAPerson {
-    fn answer(self, is_after_a_compaction: bool) -> AnswerAtAStart {
+    fn answer(self, start: Start) -> AnswerAtAStart {
         let (reminder, notice) = self.telling.map_or((None, None), |telling| {
             (Some(telling.reminder), telling.notice)
         });
-        let notice = notice.filter(|_| !is_after_a_compaction);
+        let notice = notice.filter(|_| start != Start::AfterACompaction);
         let lines: Vec<_> = self.on_the_companion.into_iter().chain(notice).collect();
         AnswerAtAStart::of(reminder, &lines)
     }
 }
 
-fn answer_at_the_start_of_a_session(is_after_a_compaction: bool) -> Result<(), Failure> {
-    let opened = hook::how_the_session_was_opened(|name| env::var_os(name))
-        .map_err(Failure::SessionNotKnown)?;
-    let answer = match (opened, own_folder()) {
+fn answer_at_the_start_of_a_session(start: Start) -> Result<(), Failure> {
+    let opened = hook::how_the_session_was_opened(|name| env::var_os(name));
+    let own = own_folder();
+    if let Ok(own) = &own
+        && !matches!(opened, Ok(Opened::InTheCloud))
+    {
+        take_notes_away_at(start, own);
+    }
+    let answer = match (opened.map_err(Failure::SessionNotKnown)?, own) {
         (Opened::InTheCloud, _) | (Opened::ByNoPerson, Err(_)) => AnswerAtAStart::of(None, &[]),
         (Opened::ByNoPerson, Ok(own)) => {
-            let telling = telling_of_the_session(&own, false);
+            let telling = telling_of_the_session(&own, false, None);
             AnswerAtAStart::of(telling.map(|telling| telling.reminder), &[])
         }
         (Opened::ByAPerson(process), Ok(own)) => {
-            begin_the_companion_and_tell(&own, &process).answer(is_after_a_compaction)
+            begin_the_companion_and_tell(&own, &process, start).answer(start)
         }
-        (Opened::ByAPerson(_), Err(cause)) => {
-            told_without_a_home(cause).answer(is_after_a_compaction)
-        }
+        (Opened::ByAPerson(_), Err(cause)) => told_without_a_home(cause).answer(start),
     };
     let output = answer.output().map_err(Failure::AnswerNotPutIntoJson)?;
     print(&output).map_err(Failure::NotPrinted)
@@ -426,10 +501,14 @@ fn run(command: &Command) -> Result<(), Failure> {
         Command::HookAdd => add_the_hook(),
         Command::HookRemove => remove_the_hook(&own()?),
         Command::HookRun => match WhatHappened::read_from(io::stdin().lock()) {
-            WhatHappened::Start {
-                is_after_a_compaction,
-            } => answer_at_the_start_of_a_session(is_after_a_compaction),
+            WhatHappened::Start(start) => answer_at_the_start_of_a_session(start),
             WhatHappened::ThePersonLeft => tell_that_the_person_left(own),
+            WhatHappened::ThePersonClearedIt => {
+                if let Ok(own) = own_folder() {
+                    keep_a_note_of_the_cleared_session(&own);
+                }
+                Ok(())
+            }
             WhatHappened::AnotherEnd => Ok(()),
         },
         Command::HookShow => show_the_hook(&own()?),

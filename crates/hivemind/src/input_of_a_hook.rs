@@ -7,12 +7,21 @@ use crate::field::Field;
 
 const END_OF_A_SESSION: &str = "SessionEnd";
 const ENDED_AT_THE_PROMPT: &str = "prompt_input_exit";
+const CLEAR: &str = "clear";
 const COMPACTION: &str = "compact";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    AfterAClear,
+    AfterACompaction,
+    Another,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhatHappened {
-    Start { is_after_a_compaction: bool },
+    Start(Start),
     ThePersonLeft,
+    ThePersonClearedIt,
     AnotherEnd,
 }
 
@@ -29,20 +38,30 @@ struct Input {
     _others: IgnoredAny,
 }
 
+fn start_from(source: Option<&str>) -> Start {
+    match source {
+        Some(CLEAR) => Start::AfterAClear,
+        Some(COMPACTION) => Start::AfterACompaction,
+        Some(_) | None => Start::Another,
+    }
+}
+
+fn end_for(reason: Option<&str>) -> WhatHappened {
+    match reason {
+        Some(ENDED_AT_THE_PROMPT) => WhatHappened::ThePersonLeft,
+        Some(CLEAR) => WhatHappened::ThePersonClearedIt,
+        Some(_) | None => WhatHappened::AnotherEnd,
+    }
+}
+
 impl WhatHappened {
-    const START: Self = Self::Start {
-        is_after_a_compaction: false,
-    };
+    const START: Self = Self::Start(Start::Another);
 
     fn told_by(input: Input) -> Self {
-        if input.hook_event_name.read().as_deref() != Some(END_OF_A_SESSION) {
-            Self::Start {
-                is_after_a_compaction: input.source.read().as_deref() == Some(COMPACTION),
-            }
-        } else if input.reason.read().as_deref() == Some(ENDED_AT_THE_PROMPT) {
-            Self::ThePersonLeft
+        if input.hook_event_name.read().as_deref() == Some(END_OF_A_SESSION) {
+            end_for(input.reason.read().as_deref())
         } else {
-            Self::AnotherEnd
+            Self::Start(start_from(input.source.read().as_deref()))
         }
     }
 
