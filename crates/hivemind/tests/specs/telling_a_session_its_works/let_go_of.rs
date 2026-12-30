@@ -24,7 +24,7 @@ fn a_session_that_is_resumed() {
             "free":[
             {"name":"oil-the-lift","wasYours":true},
             {"name":"paint-the-door"},
-            {"name":"move-the-button","wasYours":true,"organisation":"Lifts & Sons","request":"Move it","next":"Look at the phone"}]}"#,
+            {"name":"move-the-button","wasYours":true,"organization":"Lifts & Sons","request":"Move it","next":"Look at the phone"}]}"#,
     );
 
     let reminder = start.reminder();
@@ -37,23 +37,23 @@ Held by this session:
   none
 Let go of when the person left this session, and held by no session now. A claim holds one again:
   hivemind work claim oil-the-lift
-  hivemind work claim move-the-button --organisation 'Lifts & Sons'
+  hivemind work claim move-the-button --organization 'Lifts & Sons'
 Held by other sessions: 2. Held by no session, beside the ones above: 1. None of these is a work of this session, and `hivemind work list` prints them."
         )
     );
 }
 
 #[test]
-fn a_work_without_an_organisation_beside_one_that_the_session_holds() {
+fn a_work_without_an_organization_beside_one_that_the_session_holds() {
     let start = Start::answered_with(&list_with(
         HOLDS_PAINT_THE_DOOR,
-        r#"{"name":"oil-the-lift","wasYours":true,"organisation":null}"#,
+        r#"{"name":"oil-the-lift","wasYours":true,"organization":null}"#,
     ));
 
     assert_holds_each(
         &start.reminder(),
         &[&format!(
-            "\nHeld by this session:\n  paint-the-door\n{LET_GO_OF}  hivemind work claim oil-the-lift --without-organisation\n"
+            "\nHeld by this session:\n  paint-the-door\n{LET_GO_OF}  hivemind work claim oil-the-lift --without-organization\n"
         )],
     );
 }
@@ -74,25 +74,25 @@ fn said_by_a_shell_that_runs(command: &str) -> Vec<String> {
 fn names_that_a_shell_or_the_command_would_read_otherwise() {
     let start = Start::answered_with(&list_with(
         "",
-        r#"{"name":"oil-the-lift","wasYours":true,"organisation":"Ada's $HOME"},{"name":"-a","wasYours":true,"organisation":"Acme"}"#,
+        r#"{"name":"oil-the-lift","wasYours":true,"organization":"Ada's $HOME"},{"name":"-a","wasYours":true,"organization":"Acme"}"#,
     ));
 
     let reminder = start.reminder();
 
-    let first = r"hivemind work claim oil-the-lift --organisation 'Ada'\''s $HOME'";
-    let second = "hivemind work claim --organisation Acme -- -a";
+    let first = r"hivemind work claim oil-the-lift --organization 'Ada'\''s $HOME'";
+    let second = "hivemind work claim --organization Acme -- -a";
     assert_holds_each(
         &reminder,
         &[&format!("\n{LET_GO_OF}  {first}\n  {second}\n")],
     );
-    for (command, name, organisation) in [
+    for (command, name, organization) in [
         (first, "oil-the-lift", "Ada's $HOME"),
         (second, "-a", "Acme"),
     ] {
         assert_eq!(
             said_by_a_shell_that_runs(command),
             [format!(
-                r#"POST /works/{name}/claim {{"session":"{S}","organisation":"{organisation}"}}"#
+                r#"POST /works/{name}/claim {{"session":"{S}","organization":"{organization}"}}"#
             )]
         );
     }

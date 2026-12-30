@@ -74,7 +74,7 @@ fn two_places_are_missing() {
         &errors,
         &[
             "Lifts & Sons",
-            "without an organisation",
+            "without an organization",
             "are missing from the list",
             "It is not known who holds them, this session among them",
         ],

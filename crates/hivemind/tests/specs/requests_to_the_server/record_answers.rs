@@ -163,12 +163,12 @@ fn parts_of_another_form() {
 }
 
 #[test]
-fn the_organisation_of_the_request() {
-    const ACME: &str = r#","organisation":"Acme""#;
-    const NONE: &str = r#","organisation":null"#;
+fn the_organization_of_the_request() {
+    const ACME: &str = r#","organization":"Acme""#;
+    const NONE: &str = r#","organization":null"#;
     for (options, answered) in [
-        (&["--organisation", "Acme"][..], &[ACME][..]),
-        (&["--without-organisation"], &[NONE, ""]),
+        (&["--organization", "Acme"][..], &[ACME][..]),
+        (&["--without-organization"], &[NONE, ""]),
         (&[], &[ACME, NONE, ""]),
     ] {
         for (act, answered) in EACH_THAT_WRITES
@@ -185,15 +185,15 @@ fn the_organisation_of_the_request() {
 }
 
 #[test]
-fn another_organisation_than_that_of_the_request() {
-    let of_acme = ["--organisation", "Acme"];
+fn another_organization_than_that_of_the_request() {
+    let of_acme = ["--organization", "Acme"];
     for (options, answered) in [
-        (&of_acme[..], r#","organisation":"Lifts & Sons""#),
-        (&of_acme, r#","organisation":"acme""#),
-        (&of_acme, r#","organisation":null"#),
+        (&of_acme[..], r#","organization":"Lifts & Sons""#),
+        (&of_acme, r#","organization":"acme""#),
+        (&of_acme, r#","organization":null"#),
         (&of_acme, ""),
-        (&["--without-organisation"], r#","organisation":"Acme""#),
-        (&[], r#","organisation":7"#),
+        (&["--without-organization"], r#","organization":"Acme""#),
+        (&[], r#","organization":7"#),
     ] {
         assert_eq!(
             counted_with(START.done_with(answered), &START.words_with(options)),

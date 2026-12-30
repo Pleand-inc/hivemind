@@ -152,19 +152,19 @@ fn a_work_with_every_value() {
 }
 
 #[test]
-fn works_of_several_organisations() {
+fn works_of_several_organizations() {
     let works = [
-        r#","organisation":"Acme""#,
-        r#","organisation":"org-1""#,
-        r#","organisation":null"#,
+        r#","organization":"Acme""#,
+        r#","organization":"org-1""#,
+        r#","organization":null"#,
         "",
     ]
     .map(|place| format!(r#""name":"move-the-button"{place}"#));
     let entries = |holder: &str| {
         [
-            "organisation: Acme",
-            "organisation: org-1",
-            "without an organisation",
+            "organization: Acme",
+            "organization: org-1",
+            "without an organization",
         ]
         .map(|place| format!("  move-the-button\n    {place}\n{holder}"))
         .concat()
@@ -183,7 +183,7 @@ fn works_of_several_organisations() {
         )
     );
     assert_no_list(&listed(
-        r#"{"yours":[{"name":"move-the-button","organisation":7}],"others":[],"free":[]}"#,
+        r#"{"yours":[{"name":"move-the-button","organization":7}],"others":[],"free":[]}"#,
     ));
 }
 
@@ -196,7 +196,7 @@ fn places_that_were_not_read() {
     assert_eq!(some_missing.status, Some(1));
     assert_holds_each(
         &some_missing.errors(),
-        &["Acme, org-1, those without an organisation"],
+        &["Acme, org-1, those without an organization"],
     );
     for places in ["null", "[]"] {
         assert_eq!(output_of(&list_with_not_read(places)), whole);

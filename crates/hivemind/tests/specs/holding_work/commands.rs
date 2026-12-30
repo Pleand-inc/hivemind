@@ -91,9 +91,9 @@ fn a_work_that_is_taken_over() {
     for (options, answered, sent) in [
         ("", "", ""),
         (
-            " --organisation Acme",
-            r#","organisation":"Acme""#,
-            r#","organisation":"Acme""#,
+            " --organization Acme",
+            r#","organization":"Acme""#,
+            r#","organization":"Acme""#,
         ),
     ] {
         let session = SessionOnTheRecord::with(vec![CLAIM.done_with(answered)]);
@@ -276,7 +276,7 @@ fn one_value_an_empty_one_and_one_that_begins_with_a_hyphen() {
 #[test]
 fn values_that_look_like_options() {
     let session = SessionOnTheRecord::with(vec![
-        START.done_with(r#","organisation":"-Acme""#),
+        START.done_with(r#","organization":"-Acme""#),
         NOTE.done(),
         RELEASE.done(),
         REQUEST.done_with_the_request(
@@ -290,7 +290,7 @@ fn values_that_look_like_options() {
             NAME,
             "--what",
             "- the button",
-            "--organisation",
+            "--organization",
             "-Acme",
         ],
         vec![
@@ -322,7 +322,7 @@ fn values_that_look_like_options() {
     assert_eq!(
         session.bodies(),
         [
-            r#""what":"- the button","organisation":"-Acme""#,
+            r#""what":"- the button","organization":"-Acme""#,
             r#""progress":"","waits":"--next","branch":{"repository":"-engine","name":"-feat"}"#,
             r#""next":"--what""#,
             r#""request":"--part","parts":["- the button","--request"]"#,

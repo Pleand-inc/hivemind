@@ -164,7 +164,7 @@ fn completion_in(words: &ArgMatches) -> Option<Command> {
     })
 }
 
-fn names_an_organisation_for_a_work_that_was_handed_over(words: &ArgMatches) -> bool {
+fn names_an_organization_for_a_work_that_was_handed_over(words: &ArgMatches) -> bool {
     let Some(("work", words)) = words.subcommand() else {
         return false;
     };
@@ -245,10 +245,10 @@ pub fn command_in(words: impl IntoIterator<Item = OsString>) -> Result<Command, 
     let read = commands()
         .try_get_matches_from(&words)
         .map_err(|failure| without_the_words_typed(failure, &words))?;
-    if names_an_organisation_for_a_work_that_was_handed_over(&read) {
+    if names_an_organization_for_a_work_that_was_handed_over(&read) {
         return Err(Error::raw(
             ErrorKind::ArgumentConflict,
-            "a work that was handed over takes no organisation",
+            "a work that was handed over takes no organization",
         )
         .format(&mut words_on_the_record::complete()));
     }

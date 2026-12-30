@@ -28,7 +28,7 @@ impl fmt::Display for Failure {
             }
             Self::Request(cause) => cause.fmt(formatter),
             Self::OfAnotherCommand => formatter.write_str(
-                "The server answered with a work, but its name, its state, its session, its organisation, its request or a part of the request is not the one that this command leads to.",
+                "The server answered with a work, but its name, its state, its session, its organization, its request or a part of the request is not the one that this command leads to.",
             ),
         }
     }
@@ -50,7 +50,7 @@ pub enum Act {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Place {
-    WithoutAnOrganisation,
+    WithoutAnOrganization,
     Of(String),
     #[default]
     #[serde(skip)]
@@ -85,7 +85,7 @@ pub struct Given {
     pub next: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch: Option<NotedBranch>,
-    #[serde(rename = "organisation", skip_serializing_if = "Place::is_not_said")]
+    #[serde(rename = "organization", skip_serializing_if = "Place::is_not_said")]
     pub place: Place,
 }
 
@@ -133,7 +133,7 @@ pub struct Part {
 #[serde(expecting = "an object")]
 pub struct Work {
     pub name: NameInTheRecord,
-    #[serde(default, rename = "organisation")]
+    #[serde(default, rename = "organization")]
     pub place: Place,
     pub request: Option<String>,
     #[serde(default)]
@@ -202,8 +202,8 @@ pub enum Refusal {
     NoSuchPart,
     BranchOfAnotherWork(Option<String>),
     HandedOver,
-    UnknownOrganisation,
-    AmbiguousOrganisation(Vec<Place>),
+    UnknownOrganization,
+    AmbiguousOrganization(Vec<Place>),
     HeldInSeveralPlaces(Vec<Place>),
     SessionOfAnotherComputer,
     ForAnotherReason(String),
@@ -242,7 +242,7 @@ struct AnswerWithARefusal {
     #[serde(default)]
     work: Field<String>,
     #[serde(default)]
-    organisations: Field<Vec<Place>>,
+    organizations: Field<Vec<Place>>,
     #[serde(flatten)]
     _others: IgnoredAny,
 }
@@ -255,7 +255,7 @@ impl Place {
     fn is_answered_with(&self, answered: &Self) -> bool {
         match self {
             Self::NotSaid => true,
-            Self::WithoutAnOrganisation => !matches!(answered, Self::Of(_)),
+            Self::WithoutAnOrganization => !matches!(answered, Self::Of(_)),
             Self::Of(_) => self == answered,
         }
     }
@@ -371,12 +371,12 @@ impl AnswerWithARefusal {
             "no-part" => Some(Refusal::NoSuchPart),
             "branch-taken" => Some(Refusal::BranchOfAnotherWork(self.work.read())),
             "handed-over" => Some(Refusal::HandedOver),
-            "unknown-organisation" => Some(Refusal::UnknownOrganisation),
-            "ambiguous-organisation" => Some(Refusal::AmbiguousOrganisation(
-                self.organisations.read().unwrap_or_default(),
+            "unknown-organization" => Some(Refusal::UnknownOrganization),
+            "ambiguous-organization" => Some(Refusal::AmbiguousOrganization(
+                self.organizations.read().unwrap_or_default(),
             )),
             "held-twice" => Some(Refusal::HeldInSeveralPlaces(
-                self.organisations.read().unwrap_or_default(),
+                self.organizations.read().unwrap_or_default(),
             )),
             "session-of-another-computer" => Some(Refusal::SessionOfAnotherComputer),
             word => {

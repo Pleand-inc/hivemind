@@ -24,8 +24,8 @@ fn line_of(label: &str, value: Option<&str>) -> Option<String> {
 fn line_of_the_place(place: &Place) -> Option<String> {
     match place {
         Place::NotSaid => None,
-        Place::WithoutAnOrganisation => Some("    without an organisation\n".to_owned()),
-        Place::Of(organisation) => line_of("organisation", Some(organisation)),
+        Place::WithoutAnOrganization => Some("    without an organization\n".to_owned()),
+        Place::Of(organization) => line_of("organization", Some(organization)),
     }
 }
 
@@ -150,9 +150,9 @@ pub fn names_of(places: &[Place]) -> String {
     let names: Vec<_> = places
         .iter()
         .map(|place| match place {
-            Place::Of(organisation) => in_one_line(organisation),
-            Place::WithoutAnOrganisation | Place::NotSaid => {
-                "those without an organisation".to_owned()
+            Place::Of(organization) => in_one_line(organization),
+            Place::WithoutAnOrganization | Place::NotSaid => {
+                "those without an organization".to_owned()
             }
         })
         .collect();
@@ -175,10 +175,10 @@ fn as_one_word_of_a_shell(text: &str) -> String {
 pub fn option_that_names(place: &Place) -> Option<String> {
     match place {
         Place::NotSaid => None,
-        Place::WithoutAnOrganisation => Some("--without-organisation".to_owned()),
-        Place::Of(organisation) => Some(format!(
-            "--organisation {}",
-            as_one_word_of_a_shell(&in_one_line(organisation))
+        Place::WithoutAnOrganization => Some("--without-organization".to_owned()),
+        Place::Of(organization) => Some(format!(
+            "--organization {}",
+            as_one_word_of_a_shell(&in_one_line(organization))
         )),
     }
 }

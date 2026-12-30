@@ -102,11 +102,11 @@ fn a_server_that_keeps_no_request() {
 #[test]
 fn the_place_of_a_work_that_was_opened() {
     for (place, option) in [
-        (r#""Lifts & Sons""#, "--organisation 'Lifts & Sons'"),
-        ("null", "--without-organisation"),
+        (r#""Lifts & Sons""#, "--organization 'Lifts & Sons'"),
+        ("null", "--without-organization"),
     ] {
         let output =
-            output_when_answered(OPEN, &OIL_IT[..2], &format!(r#","organisation":{place}"#));
+            output_when_answered(OPEN, &OIL_IT[..2], &format!(r#","organization":{place}"#));
 
         let line = output.lines().last().unwrap();
         assert_holds_each(

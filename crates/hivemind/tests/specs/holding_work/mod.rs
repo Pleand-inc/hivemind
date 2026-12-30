@@ -12,7 +12,7 @@ mod list;
 mod messages_of_a_person;
 mod names;
 mod one_line;
-mod organisations;
+mod organizations;
 mod parts_that_are_left;
 mod printed;
 mod refusals;

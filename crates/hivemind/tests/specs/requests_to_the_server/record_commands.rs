@@ -163,11 +163,11 @@ fn words_of_every_kind() {
 fn the_words_of_a_person() {
     const TEXT: &str = " \"Take\" \\\n\n\tover \u{e9}\u{1f600} move-the-button ";
     let said = format!(r#""said":{}"#, in_json(TEXT));
-    for (options, organisation) in [
+    for (options, organization) in [
         (&[][..], ""),
-        (&["--organisation", "Acme"], r#","organisation":"Acme""#),
+        (&["--organization", "Acme"], r#","organization":"Acme""#),
     ] {
-        let session = SessionOnTheRecord::with(vec![CLAIM.done_with(organisation)]);
+        let session = SessionOnTheRecord::with(vec![CLAIM.done_with(organization)]);
         keep(&conversation_of(&session.computer), &[typed(TEXT)]);
 
         assert_done(&session.runs(CLAIM.words_with(&[&["--said", TEXT], options].concat())));
@@ -176,7 +176,7 @@ fn the_words_of_a_person() {
             session.said(),
             [format!(
                 "POST /works/{NAME}/claim {}",
-                body_with(&format!("{said}{organisation}"))
+                body_with(&format!("{said}{organization}"))
             )]
         );
     }

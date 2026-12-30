@@ -11,8 +11,8 @@ const WAITS: &str = "waits";
 const NEXT: &str = "next";
 const BRANCH: &str = "branch";
 const PULL_REQUEST: &str = "pr";
-const ORGANISATION: &str = "organisation";
-const WITHOUT_ORGANISATION: &str = "without-organisation";
+const ORGANIZATION: &str = "organization";
+const WITHOUT_ORGANIZATION: &str = "without-organization";
 const SAID: &str = "said";
 const REQUEST: &str = "request";
 const PART: &str = "part";
@@ -101,26 +101,26 @@ fn pull_request() -> Arg {
         .requires(BRANCH)
 }
 
-fn organisation() -> Arg {
+fn organization() -> Arg {
     option(
-        ORGANISATION,
-        "The organisation that the work is of, by its name or by the identifier that the server has for it",
+        ORGANIZATION,
+        "The organization that the work is of, by its name or by the identifier that the server has for it",
     )
-    .value_name(ORGANISATION)
+    .value_name(ORGANIZATION)
     .value_parser(NonEmptyStringValueParser::new())
 }
 
-fn without_organisation() -> Arg {
-    Arg::new(WITHOUT_ORGANISATION)
-        .long(WITHOUT_ORGANISATION)
-        .help("Say that the work is of no organisation")
+fn without_organization() -> Arg {
+    Arg::new(WITHOUT_ORGANIZATION)
+        .long(WITHOUT_ORGANIZATION)
+        .help("Say that the work is of no organization")
         .action(ArgAction::SetTrue)
-        .conflicts_with(ORGANISATION)
+        .conflicts_with(ORGANIZATION)
 }
 
 fn usage_of(act: Act, words: &str) -> String {
     format!(
-        "hivemind work {} {words} [--organisation <organisation> | --without-organisation]",
+        "hivemind work {} {words} [--organization <organization> | --without-organization]",
         act.word()
     )
 }
@@ -135,7 +135,7 @@ fn command_on_a_name(act: Act, words: &str, about: &'static str) -> Command {
 }
 
 fn with_a_place(command: Command) -> Command {
-    command.arg(organisation()).arg(without_organisation())
+    command.arg(organization()).arg(without_organization())
 }
 
 #[must_use]
@@ -227,11 +227,11 @@ pub fn commands_that_take_a_name_alone() -> [Command; 8] {
 }
 
 fn place_in(words: &ArgMatches) -> Place {
-    if words.get_flag(WITHOUT_ORGANISATION) {
-        Place::WithoutAnOrganisation
+    if words.get_flag(WITHOUT_ORGANIZATION) {
+        Place::WithoutAnOrganization
     } else {
         words
-            .get_one::<String>(ORGANISATION)
+            .get_one::<String>(ORGANIZATION)
             .cloned()
             .map_or(Place::NotSaid, Place::Of)
     }

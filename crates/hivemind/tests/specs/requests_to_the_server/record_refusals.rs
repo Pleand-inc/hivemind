@@ -32,16 +32,16 @@ fn each_word() {
         ("no-part", &[TICK, UNTICK], &[""]),
         ("branch-taken", &[NOTE], &[r#","work":"move-the-door""#]),
         ("handed-over", &[RELEASE, COMPLETE], &[""]),
-        ("unknown-organisation", &EACH_THAT_WRITES, &[""]),
+        ("unknown-organization", &EACH_THAT_WRITES, &[""]),
         (
-            "ambiguous-organisation",
+            "ambiguous-organization",
             &EACH_THAT_WRITES,
-            &[r#","organisations":["org-1","org-2"]"#, ""],
+            &[r#","organizations":["org-1","org-2"]"#, ""],
         ),
         (
             "held-twice",
             &OF_THE_HOLDER,
-            &[r#","organisations":["Acme",null]"#, ""],
+            &[r#","organizations":["Acme",null]"#, ""],
         ),
         ("session-of-another-computer", &EACH_THAT_WRITES, &[""]),
     ] {
@@ -72,7 +72,7 @@ fn a_field_of_another_form_beside_the_word() {
         (
             COMPLETE,
             "held-twice",
-            "organisations",
+            "organizations",
             &[r#""Acme""#, "[7]"],
         ),
     ] {

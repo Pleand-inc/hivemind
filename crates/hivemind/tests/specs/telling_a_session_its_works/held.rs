@@ -23,7 +23,7 @@ fn a_session_that_holds_two_works() {
     let start = Start::answered_with(
         r#"{"yours":[
             {"name":"oil-the-lift"},
-            {"name":"move-the-button","organisation":"Acme","request":"Move it, and look at the phone",
+            {"name":"move-the-button","organization":"Acme","request":"Move it, and look at the phone",
              "parts":[{"text":"Move it","done":true},{"text":"Look at the phone","done":false}],
              "what":"a","progress":"b","waits":"c","next":"d"}],
           "others":[
@@ -43,7 +43,7 @@ fn a_session_that_holds_two_works() {
 Held by this session:
   oil-the-lift
   move-the-button
-    organisation: Acme
+    organization: Acme
     request: Move it, and look at the phone
     part 1, done: Move it
     part 2, not done: Look at the phone
@@ -74,11 +74,11 @@ fn a_session_that_holds_nothing() {
 }
 
 #[test]
-fn works_with_branches_and_without_an_organisation() {
+fn works_with_branches_and_without_an_organization() {
     let start = Start::answered_with(&list_of(
-        r#"{"name":"move-the-button","organisation":null,"branches":[{"repository":"engine","name":"feat/move","pullRequest":12}]}"#,
+        r#"{"name":"move-the-button","organization":null,"branches":[{"repository":"engine","name":"feat/move","pullRequest":12}]}"#,
     ));
-    let entry = "Held by this session:\n  move-the-button\n    without an organisation\n    branch: engine:feat/move #12\n";
+    let entry = "Held by this session:\n  move-the-button\n    without an organization\n    branch: engine:feat/move #12\n";
 
     let reminder = start.reminder();
     let list = ran_with(&mut command_in_the_session(
