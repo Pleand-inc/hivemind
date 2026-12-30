@@ -83,8 +83,12 @@ lines_of_the_readme() {
   [ -s "$work/lines" ]
 }
 
-command_of_the_hook() {
+commands_of_the_hooks() {
   sed -n 's/^ *"command": "\(.*\)",*$/\1/p' "$HOME/.claude/settings.json"
+}
+
+both_hooks_name() {
+  is "the programs of the two hooks" "$(commands_of_the_hooks)" "$1"$'\n'"$1"
 }
 
 makes_a_package_of 0.0.1
@@ -157,19 +161,19 @@ echo "== The hook after an update, and an older release over a newer one"
 installs "$newer"
 holds_the_version 999.0.0
 is "the notices of the newer version" "$(cat "$place_of_the_notices")" "the notices of 999.0.0"
-is "the hook" "$(command_of_the_hook)" "$place"
+both_hooks_name "$place"
 installs "$package"
 holds_the_released_program
-is "the hook as it is shown" "$("$place" hook show | sed -n 1p)" $'hook\t'"$place"
+is "the hooks as they are shown" "$("$place" hook show | sed -n 1,2p)" $'hook\t'"$place"$'\nleaving\t'"$place"
 
 echo "== The line of the readme for a hook of another build"
 mkdir "$work/build"
 cp "$place" "$work/build/hivemind"
 "$work/build/hivemind" hook add
-is "the hook of the other build" "$(command_of_the_hook)" "$work/build/hivemind"
+both_hooks_name "$work/build/hivemind"
 lines=$(lines_of_the_readme "When a hook names another build" 1)
 PATH=$work/build:$PATH sh -c "$lines"
-is "the hook after the line" "$(command_of_the_hook)" "$place"
+both_hooks_name "$place"
 
 echo "== The lines of the readme that take the program away"
 mkdir -p "$HOME/.hivemind"
@@ -185,7 +189,7 @@ holds_the_released_program
 cp "$work/settings" "$HOME/.claude/settings.json"
 own_files=$(cd "$HOME/.hivemind" && find . -type f -exec shasum {} +)
 sh -c "$lines"
-is "the hook" "$(command_of_the_hook)" ""
+is "the programs of the hooks" "$(commands_of_the_hooks)" ""
 is "the files in ~/.hivemind" "$(cd "$HOME/.hivemind" && find . -type f -exec shasum {} +)" "$own_files"
 for gone in "$place" "$folder_of_the_notices"; do
   if [ -e "$gone" ]; then
