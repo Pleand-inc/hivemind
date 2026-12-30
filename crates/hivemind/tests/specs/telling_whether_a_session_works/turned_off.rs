@@ -5,7 +5,7 @@ use std::thread;
 use crate::hook_of_claude_code::assert_done;
 use crate::quick_watcher::{said_in, seconds};
 use crate::session_on_the_record::S;
-use crate::signs_of_a_session::{IDLE, ListedSession, WORKING, sign_of, within};
+use crate::signs_of_a_session::{GONE, IDLE, ListedSession, R, WORKING, listed, sign_of, within};
 
 const A_LOOK_IS_OVER: u64 = 13;
 
@@ -48,6 +48,20 @@ fn a_sign_comes_after_the_signs_were_off_also_when_nothing_changed() {
     signs.session.computer.tells_signs();
 
     assert_eq!(signs.says_at(20), [sign_of(S, IDLE)]);
+}
+
+#[test]
+fn another_session_came_into_the_window_while_the_signs_were_off() {
+    let mut signs = ListedSession::new().timed();
+    assert_eq!(signs.says_at(0), [sign_of(S, IDLE)]);
+    signs.session.computer.tells_no_signs();
+    let entry = listed("idle", R, &signs.window.open.process);
+    signs.session.agent.keeps_as_the_list(&[entry]);
+    assert_eq!(signs.says_at(10), [""; 0]);
+
+    signs.session.computer.tells_signs();
+
+    assert_eq!(signs.says_at(20), [sign_of(S, GONE), sign_of(R, IDLE)]);
 }
 
 #[test]
