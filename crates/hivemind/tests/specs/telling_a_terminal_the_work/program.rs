@@ -14,7 +14,7 @@ const KEEPS_WHAT_IT_HAS: &str = r#"
 printf '%s\n' "$@" > "$here/arguments"
 pwd -P > "$here/folder"
 env > "$here/environment"
-exec 7< "$here/manner"
+exec 7< "$here/manner" 8>&1 9>&2
 for file in /dev/fd/*; do
   [ "${file##*/}" -gt 2 ] && [ -f "$file" ] && cat "$file" >> "$here/open-files"
 done
