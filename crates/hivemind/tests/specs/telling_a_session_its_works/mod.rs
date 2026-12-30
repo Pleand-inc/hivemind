@@ -63,7 +63,7 @@ fn reminder_after(hook: &mut Command) -> String {
     said_at_a_start(&ran_with(hook)).to_the_session.unwrap()
 }
 
-fn at_the_time_of_the_scenarios(reminder: &str) -> String {
+pub fn at_the_time_of_the_scenarios(reminder: &str) -> String {
     reminder.replace(time_in(reminder), TIME_OF_THE_SCENARIOS)
 }
 

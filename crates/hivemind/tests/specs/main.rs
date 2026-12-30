@@ -26,6 +26,8 @@ mod steps_of_a_session;
 mod taking_work;
 mod telling_a_person_what_to_mend;
 mod telling_a_session_its_works;
+mod telling_a_terminal_the_work;
+mod terminal;
 mod timed_rounds;
 mod watching_a_session;
 mod work;
