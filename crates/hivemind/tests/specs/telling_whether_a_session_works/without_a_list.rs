@@ -71,6 +71,18 @@ fn each_fault_of_the_list() {
 }
 
 #[test]
+fn a_session_that_gave_a_sign_before_the_fault() {
+    for script in ["exit 1", "printf '[]'"] {
+        let mut signs = ListedSession::new().timed();
+        assert_eq!(signs.says_at(0), [sign_of(S, IDLE)]);
+
+        signs.session.agent.lists_with(script);
+
+        assert_eq!(signs.says_from_to(10, 400), [], "{script}");
+    }
+}
+
+#[test]
 fn a_program_that_runs_on_is_ended_with_what_it_started() {
     let mut signs = ListedSession::new().timed();
     signs

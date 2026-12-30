@@ -203,6 +203,11 @@ While `signs` in the settings is `false`, no companion sends a sign and none sta
 - **WHEN** a sign of S was taken, the person sets `signs` to `false`, the state changes and the process then ends, in another case the person sets `signs` to `true` again 60 seconds later while the process is there
 - **THEN** from the first look after the setting was `false` on the server gets no sign and the program of the list is not started, and in the other case the server gets one within 12 seconds after it was `true`
 
+#### Scenario: Another session while the signs are off
+
+- **WHEN** a sign of S was taken, the person sets `signs` to `false`, the list then names the process with R and `idle` and no longer names S, and the person sets `signs` to `true` again
+- **THEN** at the next look the server gets `{"state":"gone"}` of S and then `{"state":"idle"}` of R
+
 #### Scenario: The hook is removed
 
 - **WHEN** a sign of S was taken, `hivemind hook remove` runs, and the process of S ends 5 seconds later
@@ -245,6 +250,11 @@ When the program of the list cannot be started, ends with another status than 0,
 
 - **WHEN** the program of the list does not exist, ends with 1, starts a second program and runs on with it, prints `{`, prints `[]`, and names the process without a `sessionId`, each in a case of its own, and does as it should after 60 seconds
 - **THEN** the server gets no sign of S in these 60 seconds and one within 22 seconds after them, the companion is the one that it was, and neither the program nor the second one is left
+
+#### Scenario: A fault after a sign
+
+- **WHEN** a sign of S was taken, and the program of the list then ends with 1 for 400 seconds, in another case prints `[]`, while the process of S is there
+- **THEN** the server gets no sign of S in these 400 seconds
 
 ### Requirement: The companions of a computer read the list together
 
