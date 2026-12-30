@@ -448,6 +448,21 @@ impl Server {
             .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT))
     }
 
+    pub fn whole_answer_to_a_hook(
+        &mut self,
+        path: &str,
+        body: &str,
+    ) -> Result<WholeAnswer, Failure> {
+        let answer = self
+            .post_to(path)
+            .config()
+            .timeout_global(Some(LONGEST_WAIT_OF_A_HOOK))
+            .build()
+            .send(body);
+        self.arrived(answer, LONGEST_WAIT_OF_A_HOOK)
+            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT_OF_A_HOOK))
+    }
+
     pub fn whole_answer_at(
         &mut self,
         path: &str,
@@ -489,15 +504,8 @@ impl Server {
         &mut self,
         session: &Identifier,
     ) -> Result<ReceptionOfALeaving, Failure> {
-        let answer = self
-            .post_to(&format!("/sessions/{}/leave", session.text()))
-            .config()
-            .timeout_global(Some(LONGEST_WAIT_OF_A_HOOK))
-            .build()
-            .send("{}");
         let status = self
-            .arrived(answer, LONGEST_WAIT_OF_A_HOOK)
-            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT_OF_A_HOOK))?
+            .whole_answer_to_a_hook(&format!("/sessions/{}/leave", session.text()), "{}")?
             .status;
         if status.is_success() {
             Ok(ReceptionOfALeaving::Taken)

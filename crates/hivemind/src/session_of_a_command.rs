@@ -72,15 +72,21 @@ pub fn is_of_the_session(record: &Record, session: &Identifier) -> bool {
         .is_some_and(|started| [session.text(), first_part_of(session)].contains(&&*started.id))
 }
 
+pub fn session_of_claude_code(
+    variable: impl Fn(&str) -> Option<OsString>,
+) -> Result<Identifier, Failure> {
+    variable(SESSION)
+        .as_deref()
+        .and_then(OsStr::to_str)
+        .and_then(Identifier::of)
+        .ok_or(Failure::NoSession)
+}
+
 pub fn session_that_runs_it(
     own: &OwnFolder,
     variable: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Session, Failure> {
-    let of_claude_code = variable(SESSION)
-        .as_deref()
-        .and_then(OsStr::to_str)
-        .and_then(Identifier::of)
-        .ok_or(Failure::NoSession)?;
+    let of_claude_code = session_of_claude_code(variable)?;
     let mut works = record::all(own)
         .map_err(Failure::RecordsNotListed)?
         .read

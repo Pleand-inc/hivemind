@@ -8,6 +8,7 @@ mod failed;
 mod kept;
 mod met;
 mod not_waited_for;
+mod not_waited_for_after_a_clear;
 mod once;
 mod others;
 mod removed;

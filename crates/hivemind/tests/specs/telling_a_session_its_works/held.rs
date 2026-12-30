@@ -7,15 +7,15 @@ use super::{
     list_of, numbers_of, reminder_after, time_in,
 };
 use crate::companions::{OpenSession, hook_on, hook_with_a_closed_input_on};
+use crate::following_a_cleared_session::{
+    R, Window, asked_for_the_works_of, beginning_with, followed,
+};
 use crate::hook_of_claude_code::shown::second_named_by;
 use crate::hook_of_claude_code::{ATTENDED, said_at_a_start};
 use crate::runs::{ran_with, start_with};
 use crate::server::{Reply, Then, answer};
-use crate::session_on_the_record::{
-    S, VARIABLE_OF_THE_SESSION, assert_done, assert_holds_each, command_in_the_session,
-};
+use crate::session_on_the_record::{S, assert_done, assert_holds_each, command_in_the_session};
 
-const ANOTHER_SESSION: &str = "1d2c3b4a-0f1e-4d2c-8b3a-5e6f7a8b9c0d";
 const ENTRY_OF_MOVE_THE_BUTTON: &str = "Held by this session:\n  move-the-button\n";
 
 #[test]
@@ -141,16 +141,20 @@ fn each_thing_that_brings_a_start() {
 
 #[test]
 fn the_session_after_clear() {
-    let start = Start::answered_with(&list_of(HOLDS_MOVE_THE_BUTTON));
-    start.reminder();
-    start.is_answered_with(&list_of(HOLDS_PAINT_THE_DOOR));
+    let window = Window::answered_with(vec![Reply::of(200, &list_of(HOLDS_PAINT_THE_DOOR))]);
+    window
+        .server
+        .answers_each_list_with(Reply::of(200, &list_of(HOLDS_MOVE_THE_BUTTON)));
+    beginning_with(r#","source":"startup""#, S, &mut window.hook()).ended();
+    window.is_cleared_of(S);
 
-    let reminder = reminder_after(start.hook().env(VARIABLE_OF_THE_SESSION, ANOTHER_SESSION));
+    let reminder = window.reminder_after_a_clear(R);
 
     assert_holds_each(&reminder, &["Held by this session:\n  paint-the-door\n"]);
+    assert!(!reminder.contains("move-the-button"), "{reminder}");
     assert_eq!(
-        start.said(),
-        [S, ANOTHER_SESSION].map(|session| format!("GET /works?session={session} "))
+        window.server.arrivals_since_the_last_look(),
+        [asked_for_the_works_of(S), followed(R, &[S])]
     );
 }
 

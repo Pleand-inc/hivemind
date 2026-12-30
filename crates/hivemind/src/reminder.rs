@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::agent::in_single_quotes;
+use crate::identifier::Identifier;
 use crate::moment::{millisecond_of, second_in_utc_of};
 use crate::one_line::in_one_line;
 use crate::printed_work::{
@@ -15,6 +16,12 @@ use crate::session_of_a_command::{Failure, Session, WorkOfTheSession};
 
 const MOST_UNITS_OF_UTF_16: usize = 10_000;
 const LENGTHS_OF_A_SHORTENED_TEXT: [usize; 3] = [300, 60, 20];
+
+#[derive(Clone, Copy, Debug)]
+pub enum PassedOn {
+    No,
+    NotKnown,
+}
 
 #[derive(Clone, Copy)]
 enum FormOfTheHeld {
@@ -60,6 +67,54 @@ pub fn line_on(work: &WorkOfTheSession, hivemind: &Path) -> String {
         Some(End::Completed) => ended_as("completed"),
         Some(End::Failed) => ended_as("failed"),
     }
+}
+
+#[must_use]
+pub fn line_without_a_note() -> String {
+    "This session follows another one after `/clear`. hivemind has no note of that one, and its works were not passed on. A note is kept when `hivemind hook add` has put the hook at the end of a session too, and none is kept of a session that hivemind started for a work. When the person asks here for a work by its name, `hivemind work claim` with `--said` takes it over.\n".to_owned()
+}
+
+fn names_in_a_sentence(earlier: &[&Identifier]) -> String {
+    let names: Vec<_> = earlier
+        .iter()
+        .map(|session| session.text().chars().take(8).collect::<String>())
+        .collect();
+    match names.split_last() {
+        Some((last, others)) if !others.is_empty() => format!("{} and {last}", others.join(", ")),
+        Some(_) | None => names.concat(),
+    }
+}
+
+#[must_use]
+pub fn line_on_works_that_passed_on(earlier: &[&Identifier]) -> String {
+    let names = names_in_a_sentence(earlier);
+    let holders = if earlier.len() == 1 { &names } else { "they" };
+    format!(
+        "This session follows {names} after `/clear`, and holds the works that {holders} held.\n"
+    )
+}
+
+#[must_use]
+pub fn line_on_works_that_stayed(
+    earlier: &[&Identifier],
+    passed_on: PassedOn,
+    cause: &str,
+) -> String {
+    let names = names_in_a_sentence(earlier);
+    let (works, holder) = if earlier.len() == 1 {
+        (format!("the works of {names}"), names.as_str())
+    } else {
+        ("the works that they held".to_owned(), "one of them")
+    };
+    let what_happened = match passed_on {
+        PassedOn::No => format!("{works} were not passed on to it"),
+        PassedOn::NotKnown => {
+            format!("it is not known whether {works} were passed on to it")
+        }
+    };
+    format!(
+        "This session follows {names} after `/clear`, and {what_happened}. {cause} When the person asks here by its name for a work that `hivemind work list` gives to {holder}, `hivemind work claim` with `--said` takes it over.\n"
+    )
 }
 
 #[must_use]

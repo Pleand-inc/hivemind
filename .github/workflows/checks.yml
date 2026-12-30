@@ -18,7 +18,7 @@ env:
     --package hivemind-rules --
     --package hivemind --test specs -- holding_work:: installing_the_program:: releases:: requests_to_the_server:: sessions_of_a_work:: settings_of_a_computer:: steps_of_a_session:: taking_work::
   TESTS_2: |-
-    --package hivemind --test specs -- asking_while_a_session_is_open:: hook_of_claude_code:: leaving_a_session:: telling_a_person_what_to_mend:: telling_a_session_its_works:: telling_a_terminal_the_work:: telling_whether_a_session_works:: companions::
+    --package hivemind --test specs -- asking_while_a_session_is_open:: following_a_cleared_session:: hook_of_claude_code:: leaving_a_session:: telling_a_person_what_to_mend:: telling_a_session_its_works:: telling_a_terminal_the_work:: telling_whether_a_session_works:: companions::
   TESTS_3: |-
     --package hivemind --test specs -- questions_of_a_session:: watching_a_session:: quick_watcher::
 
@@ -166,6 +166,7 @@ jobs:
       ACCOMPANYING: models/accompanying.qnt
       QUESTIONING: models/questioning.qnt
       PASSING: models/passing.qnt
+      FOLLOWING: models/following.qnt
     steps:
       - *checkout
       - *pnpm
@@ -190,6 +191,7 @@ jobs:
           makes_its_runs "$ACCOMPANYING" asBuilt asBuiltForTwo locksNoRun readsThePauseOnce looksOnlyBeforeItsTurn countsBeforeTheLock readsTheRecordsBeforeTheLock looksForNoProcess makesTheFileAnew
           makes_its_runs "$QUESTIONING" asBuilt asBuiltWithACutInput allowsACutInput readsNoSettingsBeforeARequest readsNoSettingsAfterAnAnswer takesTheInputAsIdentifier locksNoHook tellsTheEndFromTheHook forgetsTheEndsThatWait looksForNoProcess tellsOneEndAlone endsEachEqualQuestionAtOnce countsTheOpenQuestionsAlone
           makes_its_runs "$PASSING" asBuilt asksForItsTurnWithoutAStep leavesItsTurnForTheNextHeartbeat
+          makes_its_runs "$FOLLOWING" asBuilt keepsOneNote takesTheNoteOutBeforeTheAnswer takesOutEachNote namesEachInARequestOfItsOwn takesOutTheNoteOfTheLaterSession keepsTheNoteOfASessionThatStarts keepsTheNotesAfterARefusal
       - name: Search each state of each model
         timeout-minutes: 10
         run: |
@@ -205,6 +207,7 @@ jobs:
           is_safe "$QUESTIONING" asBuilt
           is_safe "$QUESTIONING" asBuiltWithACutInput
           is_safe "$PASSING" asBuilt
+          is_safe "$FOLLOWING" asBuilt
       - name: Find the broken promise of each changed model
         timeout-minutes: 10
         run: |
@@ -252,3 +255,10 @@ jobs:
           breaks "$QUESTIONING" countsTheOpenQuestionsAlone keepsAnEqualQuestionOnTheWeb
           breaks "$PASSING" asksForItsTurnWithoutAStep passesOnlyBesideATelling
           breaks "$PASSING" leavesItsTurnForTheNextHeartbeat triesEachStepInItsMinute
+          breaks "$FOLLOWING" keepsOneNote keepsTheWorkInReach
+          breaks "$FOLLOWING" takesTheNoteOutBeforeTheAnswer keepsTheWorkInReach
+          breaks "$FOLLOWING" takesOutEachNote keepsTheWorkInReach
+          breaks "$FOLLOWING" takesOutTheNoteOfTheLaterSession keepsTheWorkInReach
+          breaks "$FOLLOWING" namesEachInARequestOfItsOwn saysPassedOnOnlyWhenItWas
+          breaks "$FOLLOWING" keepsTheNoteOfASessionThatStarts takesNothingFromASessionThatGoesOn
+          breaks "$FOLLOWING" keepsTheNotesAfterARefusal namesNoRefusedSessionAgain

@@ -6,7 +6,7 @@ States what a computer and a server say to each other when the computer takes wo
 
 A work is one thing that is to be done. A person handed it over on a web, or a session wrote it into the record itself. One that was handed over has an identifier, a kind, and a text that says what it asks. A computer is one on which the program `hivemind` runs, and its key tells the server which computer it is. A hold is the time for which a work that was handed over belongs to one computer. A session is one of Claude Code or of another agent, which does what a work asks. The computer started it for a work that was handed over, or a person opened it. A session lives as long as its process on the computer. A step is what the computer tells of a work that it took: how the start of its session ended, which pull request the session opened, that the session ended, and how the work ended. A heartbeat is a request that says that the session of a work lives. A question is one call of a tool that waits until somebody allows or denies it. It ended when nobody can answer it on the web any more.
 
-The record is what the server keeps of all works. In it each work has a name, and a work is `held` by one session, `open` when no session holds it, or `done`. The session that holds a work is its holder. The request of a work is what a person asked for with it, a text in the words of that person. It can have parts, one text for each thing that it asks for, and each part is done or not done. The number of a part is its place in the list of the parts, and the first has the number 1. In this spec "the request of a work" always means that text, and every other request is one that the computer sends. A command is one of `start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release` and `complete`, with which a session writes the record. A leaving is the request with which the computer tells that the person left a session that a person had opened, by ending it at its prompt.
+The record is what the server keeps of all works. In it each work has a name, and a work is `held` by one session, `open` when no session holds it, or `done`. The session that holds a work is its holder. The request of a work is what a person asked for with it, a text in the words of that person. It can have parts, one text for each thing that it asks for, and each part is done or not done. The number of a part is its place in the list of the parts, and the first has the number 1. In this spec "the request of a work" always means that text, and every other request is one that the computer sends. A command is one of `start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release` and `complete`, with which a session writes the record. A leaving is the request with which the computer tells that the person left a session that a person had opened, by ending it at its prompt. A following is the request with which the computer tells that a session goes on in the window of earlier ones after a person cleared these with `/clear`.
 
 When a computer asks for a work:
 
@@ -103,7 +103,25 @@ What a server does when a person left a session:
 - It gets no leaving when the terminal was closed, when the process was killed, when the computer was turned off, sleeps or has no network, and when the person has no hook for it. The works then stay held. That no leaving came says nothing of the session, and neither does the time since its last sign.
 - When it knows no leaving, it answers with 404, and gives no `wasYours`.
 
-In the scenarios the server is one that the test starts, its address is `https://work.example/hivemind`, the key of the computer is `k-3f9a`, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`, Q is the identifier of a question, and P is the address `https://code.example/ada/engine/pull/12`. The commands with which a session tells a step are those of the spec `steps-of-a-session`, the watcher, which sends the heartbeats, is that of the spec `watching-a-session`, the companion of an open session, which asks by itself, is that of the spec `asking-while-a-session-is-open`, the spec `leaving-a-session` says when the computer tells a leaving, and the spec `questions-of-a-session` says when a session has a question, when it is told with what it asks, and when it ended. In the scenarios on a question it asks for the call of `Bash` with the input `{"command":"uname -s"}`, and `answers` is `true` in the settings of the computer, unless a scenario says otherwise. The spec `holding-work` says how a session gives the commands and what they print. In the scenarios on the record S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened, and the work has the name `move-the-button`.
+What a server does when a session follows a cleared one:
+
+- It gets a following when a person gave `/clear` in a session. The session after it has a new name and goes on in the same window. The following names the later session in its path and 1 to 50 earlier ones in its body: the one that was cleared last, and those of the same window that no following named before which the server took or refused with 409. When these are more than 50, it names the 50 that were cleared last, and one that comes after it the others.
+- It makes the later session the holder of each work that one of the earlier ones holds, in every place of the person, and leaves the request, the parts, the notes and the branches as they are. It does so also with a work that was handed over and that an earlier session claimed or took over. Works that are open, done or held by a session that the following does not name stay as they are.
+- It decides in one act for each place which works the earlier sessions hold, all of them together, and that the later one holds them. The computer can have given an earlier following up that arrives after this one. With one act that one finds nothing to pass on. With an act for each earlier session, it can move a work from one of them to another that was dealt with already.
+- It takes a following that arrives again like the first, and passes on what is still held then. It takes one whose earlier sessions hold nothing, or that it never heard of, and changes nothing. The computer does not know what a session holds.
+- It answers with what `GET /works` gives for the later session after that. A place in which it could not pass the works on, or that it could not read, stands in `notRead`, and its works are left out. When it could do both in no place, it answers with another status than 200, 404 and 409.
+- It keeps with each work the earlier session, the later one and the time, as a change of its own kind. So a person can tell it from a taking over, which has the words of a person.
+- It passes works on within one computer alone. When it ties sessions to computers, it changes nothing and answers with 409 when the later session or an earlier one is tied to another computer than that of the key, and when an earlier one holds a work and is tied to none. It ties the later session to the computer of the key as the first command of a session does, because that session can hold works from then on.
+- It cannot check that the later session follows the earlier ones after `/clear`. It has the word of the computer for it, as it has it for the name of the session in each command. What it can hold a computer to is that both sessions are its own.
+- It changes nothing and answers with 409 when the later session or an earlier one is named by the identifier of a work. The computer sends no such following. The work of such a session ends with a step.
+- It answers with 409 only what it would refuse again. Once the later session was told of a 409, the computer names the earlier sessions of that following no more, and their works stay with them until a person has them taken over. For what can pass, such as a record that it does not reach, it answers with another status than 404 and 409, and the next following of that window names these sessions again.
+- It counts a following as a sign that the later session is there, and as none of an earlier one.
+- It answers so soon after the arrival that the answer comes within the 5 seconds after which the computer gives the following up, such as 4 seconds after its arrival. It undoes then what it had begun, and does nothing of it later. The later session works meanwhile, and its person can have cleared it too.
+- It gives the mark `wasYours` to no later session. A work that was let go of when the person left the earlier session is open, and stays so.
+- It says to the earlier session nothing of it. When a person resumes that one, `GET /works` gives it the works under `others`, and it gets them back with the words of a person.
+- When it knows no following, it answers with 404.
+
+In the scenarios the server is one that the test starts, its address is `https://work.example/hivemind`, the key of the computer is `k-3f9a`, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`, Q is the identifier of a question, and P is the address `https://code.example/ada/engine/pull/12`. The commands with which a session tells a step are those of the spec `steps-of-a-session`, the watcher, which sends the heartbeats, is that of the spec `watching-a-session`, the companion of an open session, which asks by itself, is that of the spec `asking-while-a-session-is-open`, the spec `leaving-a-session` says when the computer tells a leaving, the spec `following-a-cleared-session` says when it tells a following, and the spec `questions-of-a-session` says when a session has a question, when it is told with what it asks, and when it ended. In the scenarios on a question it asks for the call of `Bash` with the input `{"command":"uname -s"}`, and `answers` is `true` in the settings of the computer, unless a scenario says otherwise. The spec `holding-work` says how a session gives the commands and what they print. In the scenarios on the record S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened, and the work has the name `move-the-button`. In those on a following R is the session `1c9d2e7a-40b8-4f5e-9a61-7d3b0c2f8e15`, which begins after `/clear` in the window of S.
 
 ## Requirements
 
@@ -1046,7 +1064,7 @@ One command is one request. Whatever the answer is, and also without one, the co
 
 ### Requirement: The rules on a request hold for the record
 
-The rules of this spec on the address, the proxy, the key, redirects, the 10 seconds and the certificate hold for the request of a command, for `GET /works` and for a leaving. An answer of each has arrived when it is whole. The `GET /works` that the hook of the spec `telling-a-session-its-works` sends, and a leaving, have 5 seconds in the place of the 10, which begin at the same moment.
+The rules of this spec on the address, the proxy, the key, redirects, the 10 seconds and the certificate hold for the request of a command, for `GET /works`, for a leaving and for a following. An answer of each has arrived when it is whole. The `GET /works` that the hook of the spec `telling-a-session-its-works` sends, a leaving, and a following have 5 seconds in the place of the 10, which begin at the same moment. A `GET /works` that the hook sends after a following has what is left of the 5 seconds of that one.
 
 #### Scenario: An answer that does not come
 
@@ -1078,6 +1096,21 @@ The rules of this spec on the address, the proxy, the key, redirects, the 10 sec
 - **WHEN** the address is `https://work.example`, and in another case `https://work.example/hivemind/`, and a person leaves S
 - **THEN** the leaving arrives at `/sessions/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/leave`, and in the other case at `/hivemind/sessions/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/leave`
 
+#### Scenario: An answer to a following that does not come
+
+- **WHEN** R follows S, and the server sends nothing, in another case the status 200, the header `Content-Length: 100` and no body, in a third one byte of the body in each second, and in a fourth the connection is never taken
+- **THEN** the computer gives the request up between 4.9 and 7 seconds after it began it, has no answer, sends the request no second time, and sends no `GET /works`
+
+#### Scenario: A following on the way to the server
+
+- **WHEN** R follows S while `ALL_PROXY` names a second server, in another case while the server answers with 307 and the address of a second server, and in a third while it shows a certificate that the system does not trust
+- **THEN** the second server gets nothing, in the first two cases the server gets one following, and in the third no request
+
+#### Scenario: A following at two addresses of the server
+
+- **WHEN** the address is `https://work.example`, and in another case `https://work.example/hivemind/`, and R follows S
+- **THEN** the following arrives at `/sessions/1c9d2e7a-40b8-4f5e-9a61-7d3b0c2f8e15/follow`, and in the other case at `/hivemind/sessions/1c9d2e7a-40b8-4f5e-9a61-7d3b0c2f8e15/follow`
+
 #### Scenario: The key
 
 - **WHEN** S gives each of the nine commands
@@ -1095,7 +1128,12 @@ The rules of this spec on the address, the proxy, the key, redirects, the 10 sec
 
 ### Requirement: `Retry-After` of the record changes no pause
 
-The header `Retry-After` in an answer to a command, to `GET /works` or to a leaving changes nothing on the computer.
+The header `Retry-After` in an answer to a command, to `GET /works`, to a leaving or to a following changes nothing on the computer.
+
+#### Scenario: A pause that is named to a following
+
+- **WHEN** a second session is open whose companion ended a round, and in the pause after it the server answers the following of R with 503 and `Retry-After: 600`
+- **THEN** the next request of a round arrives between 30 and 43 seconds after the end of the last one, the server gets the `GET /works` of R at once, and no second following of R in that time, and when R is cleared in that time, the following of the session after it comes at once
 
 #### Scenario: A pause that is named to a leaving
 
@@ -1245,3 +1283,51 @@ When the server answers the `GET /works` of the hook with 401, the computer read
 
 - **WHEN** the server closes the connection of the hook for S, in other cases answers with 200 and `{}`, with 401 and one byte of the body in each second, and with 401 and 1,000,001 bytes
 - **THEN** the person is told nothing in any of them
+
+### Requirement: The computer tells a following with `POST /sessions/<session>/follow`
+
+`<session>` is the later session. The body is an object with the one field `earlier`, a list of 1 to 50 whole names of sessions, each once and none of them the later one. Their order says nothing. The request has the headers of a command, and holds beside these names and the key nothing of the computer or of the sessions: no reason, no folder, no process and no name of a work.
+
+#### Scenario: One session was cleared
+
+- **WHEN** S runs in the folder `/Users/ada/engine`, holds `move-the-button` and is cleared, and R begins after it
+- **THEN** the server gets one `POST` at `/hivemind/sessions/1c9d2e7a-40b8-4f5e-9a61-7d3b0c2f8e15/follow` with the body `{"earlier":["f06b9564-ce5c-4a33-83f4-94fa9bf3be6f"]}` and the headers `Authorization: Bearer k-3f9a` and `Content-Type: application/json`, and `k-3f9a` in no other part of it, and `/Users/ada`, `move-the-button`, `clear`, the name of the computer, the number of the process of the session and the name of the person's account in none
+
+#### Scenario: Two sessions were cleared
+
+- **WHEN** the server does not answer the following of R that names S, R is cleared, and a further session begins after it
+- **THEN** `earlier` of the following of that session holds the whole names of S and of R, each once, and nothing else
+
+#### Scenario: More sessions were cleared than a following names
+
+- **WHEN** 60 sessions were cleared in one window while the server answered each following with 500, and R begins after the last of them
+- **THEN** `earlier` of the following of R holds 50 whole names, each once, among them the one that was cleared last
+
+#### Scenario: The later session is cleared before its following
+
+- **WHEN** S is cleared, R begins after it, and R is cleared before the hook of its start sent the following
+- **THEN** `earlier` of the following of R holds the name of S and not that of R, and that of the following of the session after R holds the name of R alone
+
+### Requirement: The answer to a following says whether the works were passed on
+
+The status 200 with a body of the form of the answer to `GET /works` gives the works as they are after the following, with `yours` of the later session. When every place was read, it says that the works of the earlier sessions were passed on. When `notRead` names a place, it leaves open whether those of that place were. 404 says that the server knows no followings, and 409 that it refuses this one and would refuse it again, and both that no work was passed on. The computer reads the body of neither. After a 409 of which the later session was told, and after a list for which every place was read, no later following names the earlier sessions of this one again, unless they are cleared once more. Any other answer, and none, leave open whether the works were passed on.
+
+#### Scenario: A list
+
+- **WHEN** the server answers the following of R with 200 and `{"yours":[{"name":"move-the-button"}],"others":[],"free":[]}`, in another case with `"notRead":["Acme"]` beside the three lists, and in a third with `"notRead":[]`
+- **THEN** the computer has the list with `move-the-button` as a work of R each time, counts the works as passed on in the first case and the third, and in the second leaves it open
+
+#### Scenario: Refusals
+
+- **WHEN** the server answers the following of R with 404, and in another case with 409, each once with an empty body and once with the body of the answer to `GET /works`
+- **THEN** the computer has no list, and counts the works as not passed on
+
+#### Scenario: An earlier session is cleared once more
+
+- **WHEN** the server answered the following of R that names S with 409, in another case with a list, S is resumed in the same window and cleared again, and a further session begins after it
+- **THEN** the following of that session names S
+
+#### Scenario: Other answers
+
+- **WHEN** the server answers the following of R with 201, 204, 307, 400, 401, 403, 500 and 503, with 200 and a body that is no JSON, that lacks one of the three lists or that has 1,000,001 bytes, and in a further case closes the connection, each in a case of its own
+- **THEN** the computer has no list, and leaves open whether the works were passed on
