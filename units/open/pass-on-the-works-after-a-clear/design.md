@@ -350,8 +350,9 @@ The server unit has to weigh a model for its side: two followings and a taking o
 
 - The scenarios, with a server, settings and processes of the test. No test starts Claude Code.
 - The model, in the job `model`.
-- With Claude Code at a terminal and a server of the trial that keeps works and knows followings: a session starts a work and is cleared, and is asked to go on with the work. The same with two `/clear` in a row while the server waits 3 seconds, with a server that answers 404, and with one that is not there. What the session does with each first line is looked at.
-- The time from `/clear` to the prompt with the server that is built, once after a rest of 10 minutes and once right after.
+- With Claude Code at a terminal and a server of the trial that keeps works and knows followings, as the second table of the next section has it.
+- With a model, still to be done: what a session does with each first line.
+- Still to be done: the time from `/clear` to the prompt with the server that is built, once after a rest of 10 minutes and once right after.
 
 ## What the trials showed
 
@@ -375,6 +376,18 @@ Claude Code 2.1.358 on macOS, on 2026-12-30, with a folder of settings of its ow
 | `/branch`, and `--resume` with `--fork-session` | An end `resume` and a start `fork` in the same process, and a start `fork` in another one |
 | A hook of the end that failed at `/clear` | The terminal showed its line after `SessionEnd hook error:` |
 | `/rewind` after `/clear` | The menu has the earlier session as an entry that names `/resume` and its id. It was not chosen |
+
+The built program was then tried in the same way, each case once, with a server of the trial that keeps works and knows followings. S held the works at its start. What the session was told was read in the requests to the program in the place of the model.
+
+| What was done | What was seen |
+| --- | --- |
+| `/clear` with one held work | One following that names S and no `GET /works`. The session read the line on S and the work, the terminal was told the work again, and no note was left |
+| The same with two held works | Both passed on. The terminal was told nothing, as at each start with several works |
+| Two `/clear` within a second, while the server took 3 seconds for each following | The following of R named S, and that of U named S and R 1 second later. U held the work in the end and read the line on both |
+| 409 to the following of R, then a second `/clear` | R read that the works were not passed on, with the taking over by name, and the terminal was told that there is no work. U named R alone and read no line. S held the work |
+| 404 to the following of R, then a second `/clear` | R read the same with 404. U named S and R, and held the work |
+| No answer to the following of R, then a second `/clear` | R read that it is not known, and that its works were not read, and the terminal was told nothing. U named S and R, and held the work |
+| 404 to the following of R, then `/resume` of S in the same window | The note of S was gone, and S read that it holds its work |
 
 ## The questions of the design levels
 
@@ -405,7 +418,7 @@ Claude Code 2.1.358 on macOS, on 2026-12-30, with a folder of settings of its ow
 - A session through a bridge, one that no person opened and a compaction were not tried.
 - Whether Claude Code lets a person end a start hook in another way, such as with Escape, was not tried. The note stays then, as after each other end of the hook.
 - The entry of `/rewind` that goes back to the cleared session was seen and not chosen. By its text it is a `/resume`.
-- Nothing was tried on Linux.
+- Nothing was tried with Claude Code on Linux. The scenarios run there in the checks.
 
 ## Scenario review
 
