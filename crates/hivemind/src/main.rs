@@ -176,7 +176,7 @@ fn add_the_hook() -> Result<(), Failure> {
         .put_the_hook_in(&own_path()?)
         .map_err(Failure::SettingsOfClaudeCode)?;
     print(&format!(
-        "The hook stands in {}. The sessions of Claude Code that begin from now on take work and are told the works that they hold. The works of a session that its person leaves at the prompt are let go of.\n",
+        "The hook stands in {}. The sessions of Claude Code that begin from now on take work and are told the works that they hold. The server learns of each whether it works or waits. The works of a session that its person leaves at the prompt are let go of.\n",
         settings.path().display()
     ))
     .map_err(Failure::NotPrinted)
@@ -208,8 +208,8 @@ fn show_the_hook(own: &OwnFolder) -> Result<(), Failure> {
     let of_the_hook = programs
         .as_ref()
         .map_or_else(|_| String::new(), asking::lines_of_the_hook);
-    let others = asking::lines_of_the_companions_and_the_last_round(own)
-        .map_err(Failure::CompanionsNotCounted)?;
+    let others =
+        asking::lines_on_what_the_companions_do(own).map_err(Failure::CompanionsNotCounted)?;
     let of_the_questions = asking::line_of_the_questions(own, &hivemind);
     print(&format!("{of_the_hook}{others}{of_the_questions}")).map_err(Failure::NotPrinted)?;
     programs.map(drop)

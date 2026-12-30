@@ -1,8 +1,8 @@
 use std::ffi::OsStr;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::identifier::Identifier;
-use crate::list_of_sessions::{Session, listed_by};
+use crate::list_of_sessions::{LONGEST_LIST, Session, listed_by};
 use crate::own_folder::OwnFolder;
 use crate::process::Process;
 use crate::record::{self, Record};
@@ -11,8 +11,6 @@ use crate::settings::{self, Program};
 use crate::steps::Keeping;
 use crate::tell::server_of_this_computer;
 use crate::waiting_steps::{self, Told, tell_the_first, turn_that_is_free};
-
-const LONGEST_LIST: Duration = Duration::from_secs(10);
 
 pub struct WatchedWork {
     own: OwnFolder,

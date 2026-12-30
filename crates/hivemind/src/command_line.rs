@@ -68,7 +68,7 @@ fn commands() -> clap::Command {
                     "Have the session that begins take work, and tell it the works that it holds. Tell the server when the person leaves a session at its prompt, so that its works are let go of. Claude Code runs this command itself, and you have no need of it",
                 ))
                 .subcommand(clap::Command::new("show").about(
-                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met. Print also whether the sessions of works tell the server when they ask for a permission",
+                    "Print whether this computer asks for work: the hook, the companions of the open sessions, and what the last round met. Print also what became of the last sign with which the server learns how the open sessions are, and whether the sessions of works tell the server when they ask for a permission",
                 )),
         )
         .subcommand(
@@ -98,7 +98,7 @@ fn commands() -> clap::Command {
                 .about("The sessions that hivemind started on this computer")
                 .subcommand(
                     clap::Command::new("accompany")
-                        .about("Take work for as long as an open session lives. hivemind starts this command itself, and you have no need of it")
+                        .about("Take work for as long as an open session lives, and tell the server whether that session works, asks something or waits, and when its process is gone. hivemind starts this command itself, and you have no need of it")
                         .arg(
                             Arg::new(NUMBER)
                                 .help("The number of the process of the open session")

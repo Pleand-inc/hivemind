@@ -64,7 +64,8 @@ fn first_part_of(session: &Identifier) -> &str {
         .map_or_else(|| session.text(), |(first, _)| first)
 }
 
-fn is_of_the_session(record: &Record, session: &Identifier) -> bool {
+#[must_use]
+pub fn is_of_the_session(record: &Record, session: &Identifier) -> bool {
     record
         .session
         .as_ref()

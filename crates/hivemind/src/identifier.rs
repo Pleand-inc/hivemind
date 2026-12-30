@@ -1,9 +1,30 @@
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 const LENGTHS_OF_THE_PARTS: [usize; 5] = [8, 4, 4, 4, 12];
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Debug)]
+pub struct NoIdentifier;
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[serde(try_from = "String")]
 pub struct Identifier(String);
+
+impl fmt::Display for NoIdentifier {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("no UUID in lower case with its four hyphens")
+    }
+}
+
+impl TryFrom<String> for Identifier {
+    type Error = NoIdentifier;
+
+    fn try_from(text: String) -> Result<Self, NoIdentifier> {
+        Self::of(&text).ok_or(NoIdentifier)
+    }
+}
 
 fn is_written_in_lower_case(part: &str) -> bool {
     part.bytes()

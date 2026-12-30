@@ -17,6 +17,11 @@ impl AccompaniedSession {
     }
 
     #[must_use]
+    pub fn has_ended(&self) -> bool {
+        !self.process.is_there() && !self.lost_its_companion()
+    }
+
+    #[must_use]
     pub fn goes_on(&self) -> bool {
         self.process.is_there() && !self.lost_its_companion()
     }
