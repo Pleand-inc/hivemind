@@ -104,6 +104,11 @@ struct Body {
     given: Given,
 }
 
+#[derive(Serialize)]
+struct Following {
+    earlier: Vec<String>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(expecting = "an object")]
 pub struct Branch {
@@ -294,6 +299,13 @@ impl Work {
     }
 }
 
+impl Works {
+    #[must_use]
+    pub fn are_those_of_each_place(&self) -> bool {
+        self.not_read.as_ref().is_none_or(Vec::is_empty)
+    }
+}
+
 impl WorkOfNoSession {
     #[must_use]
     pub fn was_let_go_of(&self) -> bool {
@@ -432,6 +444,30 @@ impl Command {
     }
 }
 
+fn works_in(answer: &WholeAnswer) -> Result<Works, requests::Failure> {
+    if answer.status == StatusCode::OK {
+        answer.read()
+    } else {
+        Err(requests::Failure::AnotherStatus(answer.status))
+    }
+}
+
+pub fn works_told_after_a_following(
+    later: &Identifier,
+    earlier: &[&Identifier],
+    server: &mut Server,
+) -> Result<Works, requests::Failure> {
+    let following = Following {
+        earlier: earlier
+            .iter()
+            .map(|session| session.text().to_owned())
+            .collect(),
+    };
+    let body = serde_json::to_string(&following).map_err(requests::Failure::NotPutIntoJson)?;
+    let path = format!("/sessions/{}/follow", later.text());
+    works_in(&server.whole_answer_to_a_hook(&path, &body)?)
+}
+
 pub fn works_told_to(
     session: Option<&Identifier>,
     server: &mut Server,
@@ -440,10 +476,5 @@ pub fn works_told_to(
     let query = session.map_or_else(String::new, |session| {
         format!("?session={}", session.text())
     });
-    let answer = server.whole_answer_at(&format!("/works{query}"), longest)?;
-    if answer.status == StatusCode::OK {
-        answer.read()
-    } else {
-        Err(requests::Failure::AnotherStatus(answer.status))
-    }
+    works_in(&server.whole_answer_at(&format!("/works{query}"), longest)?)
 }

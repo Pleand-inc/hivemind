@@ -50,7 +50,8 @@ pub const fn nobody_was_there(opened: &Result<Opened, hook::Failure>) -> bool {
     matches!(opened, Ok(Opened::ByNoPerson | Opened::InTheCloud))
 }
 
-fn is_not_set_up(
+#[must_use]
+pub fn is_not_set_up(
     settings: &Result<Settings, settings::Failure>,
     key: &Result<Key, key::Failure>,
 ) -> bool {

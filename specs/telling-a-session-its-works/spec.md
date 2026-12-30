@@ -4,7 +4,7 @@
 
 States what a session of Claude Code is told of the record of works at each start: the works that it holds, those that were let go of when its person left it, and how many others there are.
 
-A start of a session is the event `SessionStart` of Claude Code. It comes when a session begins, when it is resumed, when it is branched off another one, and after `/clear` and a compaction. After `/clear` and in a branch the session has a new id, and holds nothing of what the one before held. The hook of the spec `hook-of-claude-code`, `hivemind hook run`, runs at each start and does the telling, beside what that spec says of it.
+A start of a session is the event `SessionStart` of Claude Code. It comes when a session begins, when it is resumed, when it is branched off another one, and after `/clear` and a compaction. After `/clear` and in a branch the session has a new id. In a branch it holds nothing of what the one before held, and the spec `following-a-cleared-session` says how the works pass on after `/clear`. The hook of the spec `hook-of-claude-code`, `hivemind hook run`, runs at each start and does the telling, beside what that spec says of it.
 
 The record, a work, its name, its holder, its request with the parts, the groups `yours`, `others` and `free`, the field `wasYours` and `notRead` are those of the spec `requests-to-the-server`. A work that was let go of is one of `free` whose `wasYours` is `true`. The entry of a work, the lines `Held by this session:` and `Held by no session:`, and the name of a session at the server are those of the spec `holding-work`. The settings and the key are those of `settings-of-a-computer`. A session that a person opened is one for which the hook starts a companion, or finds one there. The reminder is the text that the hook hands to Claude Code for the session. Claude Code puts it into the conversation, where the reminders of earlier starts stay.
 
@@ -18,7 +18,7 @@ The record of works, as hivemind read it at 2026-12-30T03:12:05Z for this sessio
 
 ### Requirement: A session that a person opened is told at each start which works it holds
 
-The hook asks the server with one `GET /works` that names the session, and tells the session the line T with the time in UTC right before that request, the line `Held by this session:`, and under it the entry of each work of `yours` as `hivemind work list` prints it, in the order of the answer, or `  none`. It does so whatever brought the start.
+The hook asks the server with one `GET /works` that names the session, and tells the session the line T with the time in UTC right before that request, the line `Held by this session:`, and under it the entry of each work of `yours` as `hivemind work list` prints it, in the order of the answer, or `  none`. It does so whatever brought the start. After `/clear` the answer to a following, as the spec `following-a-cleared-session` has it, takes the place of the one to `GET /works` when it gives the list, and the time in T is then the one right before the following.
 
 #### Scenario: A session that holds two works
 
@@ -62,8 +62,8 @@ Held by other sessions: 3. Held by no session: 1. None of these is a work of thi
 
 #### Scenario: The session after `/clear`
 
-- **WHEN** S holds `move-the-button`, and the hook runs for the same process with another id in `CLAUDE_CODE_SESSION_ID`
-- **THEN** the server gets `GET /works` with that id, and the reminder says what the answer to it gives
+- **WHEN** S held `move-the-button` and was cleared, the hook runs for the same process with `clear` as `source` and another id in `CLAUDE_CODE_SESSION_ID`, and the server answers the following of that id with `paint-the-door` as `yours`
+- **THEN** the server gets no `GET /works`, the time in T is the one right before the following, and the reminder has the entry of `paint-the-door` under `Held by this session:` and does not hold `move-the-button`
 
 #### Scenario: A session through a bridge
 
