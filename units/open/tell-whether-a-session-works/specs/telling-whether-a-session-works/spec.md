@@ -210,7 +210,7 @@ While `signs` in the settings is `false`, no companion sends a sign and none sta
 
 ### Requirement: A sign that was not taken is followed by one a minute later
 
-When the server answers with another status than 200 to 299 or not at all, the next sign comes at the first look 60 seconds after it, with the state of that time, and none comes before it for a change. The sign `gone` neither waits for that time nor begins one. The companion goes on whatever the server answers, and nothing of the session waits for a sign.
+When the server answers with another status than 200 to 299 or not at all, the next sign comes at the first look 60 seconds after it, with the state of that time, and none comes before it, neither for a change nor for another session in the window. The sign `gone` neither waits for that time nor begins one. The companion goes on whatever the server answers, and nothing of the session waits for a sign.
 
 #### Scenario: A server that takes no signs
 
@@ -219,8 +219,8 @@ When the server answers with another status than 200 to 299 or not at all, the n
 
 #### Scenario: The server takes signs again
 
-- **WHEN** the server answers a sign with 500 and then takes signs, and the state changes 5 seconds after that answer
-- **THEN** the next sign comes between 60 and 90 seconds after the first and has the new state
+- **WHEN** the server answers a sign of S with 500 and then takes signs, and 5 seconds after that answer the state changes, in another case the list names the process with R, and S with another process
+- **THEN** the next sign comes between 60 and 90 seconds after the first and has the new state, in the other case it is the one of R
 
 #### Scenario: The end comes right after a sign that was not taken
 

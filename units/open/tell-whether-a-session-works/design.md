@@ -151,7 +151,8 @@ Cost: a program of an earlier version refuses settings with `signs` and names th
 The rules are the server's, and the contract says what the computer means:
 
 - `gone` and silence take no work from a session. Reason: a closed window, a killed process and a computer that was started again do not say that a work was given up. The session comes back under the same id. The filed design of the leaving decided this for the end of a session, and a restart of a computer would otherwise let go of all its works at once. A person who wants the work asks for it by its name.
-- After about 15 minutes without a sign the server says when it last heard of the session, and no longer what the session does. Reason: the state is as old as the sign, and a computer that sleeps cannot say so.
+- After about 15 minutes without a sign the server says when it last heard of the session, and no longer that it works, asks or is idle. Reason: the state is as old as the sign, and a computer that sleeps cannot say so. `gone` holds until the next sign comes, because nothing follows it by itself.
+- It keeps as little as it shows. A server on whose page only the holder of a work is seen needs nothing of a session without one, and one whose reader does the same for a question and for the end of a turn needs one word for both. The computer sends all of it, because it does not know what a server shows.
 
 ### Orders that can meet
 
@@ -202,11 +203,11 @@ For a person who builds a server. The spec `requests-to-the-server` has the form
 | A command of a session | It counts as the time at which the session last worked, which ends a turn | It changes no state. A session gives its commands in the middle of a turn, so each would turn `working` into its opposite until the next sign, up to 5 minutes later |
 | A heartbeat | It is a sign with no word on the turn | Nothing |
 | A leaving | It makes the session one that its person left, and the next sign makes it one that is there | The same, but `gone` does not make it one that is there |
-| The tie to a computer | The first command ties the session, and another computer is refused with 409 | The same for a sign request |
-| The page | It shows a session as stopped when its last sign is older than 15 minutes | The states in words that a person reads, `gone` at once, and after 15 minutes when it was last heard of |
+| The tie to a computer | The first command ties the session, and another computer is refused with 409 | The same for a sign request of a session that holds a work. For one that holds none it can keep nothing, not even the computer. A session that is named by the identifier of a work gives none, and one that comes can be refused with 409 |
+| The page | It shows a session as stopped when its last sign is older than 15 minutes | The states in words that a person reads, with one word or two for `asking` and `idle`, `gone` at once and until the next sign, and for the others after 15 minutes when it was last heard of |
 | The state of a holder in `GET /works` | `alive`, `silent` or `left` | Nothing. A session needs no more to know whether somebody is at a work. Another word is allowed there already |
 
-A session that a person opens and that holds nothing gives signs too. The server keeps one row for it, with the id, the computer, the last state and its time, or answers with 204 and keeps nothing until the session has a work. The second shows a state 5 minutes late for a session that takes a work and stays as it is.
+A session that a person opens and that holds nothing gives signs too. The server keeps one row for it, with the id, the computer, the last state and its time, or answers with 204 and keeps nothing until the session has a work. The contract allows both. The second shows a state 5 minutes late for a session that takes a work and stays as it is.
 
 ## What later units need
 
@@ -235,13 +236,13 @@ Two open units meet this one:
 | `requests` | `POST /sessions/<session>/sign`, whose status alone is read |
 | `settings` | The key `signs` |
 | `asking` | The line `signs` of `hivemind hook show`, beside the one on the last round |
-| `record` | Whether a record names a process or a session. Both are there for the rounds and the commands |
+
+Whether a record names the process or the session is asked of `record` and `session_of_a_command`, which have it for the rounds and for the commands.
 
 ### The `README.md`
 
 - "While Claude Code is open": that the server learns whether each session works, asks, waits or is gone, with `"signs": false` beside it, and the line `signs` of `hivemind hook show`.
 - What is kept on the computer: `listed.json` and `sign.json`. What leaves it: the id of the session and one word, about every 5 minutes and at each change, also for a session without a work.
-- "Setting a computer up": the key `signs` in the table of the settings.
 - The table of the commands: `hivemind session accompany` also tells how its session is.
 
 ## How it is to be checked
@@ -322,6 +323,7 @@ Cut:
 - "Only a session that a person attends gives signs" of `telling-whether-a-session-works`: split. "The session of a work gives no signs" got the two scenarios on records, because which sessions the hook gives a companion and which companion stays silent are two behaviors
 - "What became of the last sign is kept" of `telling-whether-a-session-works`: "The settings and the key are read anew at each look" is split off, with "A computer that is not set up", which it showed. "Another server, key and list" was written for it
 - "A sign that was not taken is followed by one a minute later": "The end comes right after a sign that was not taken" was written, with the sentence on `gone`, because no scenario treated that end
+- "The server takes signs again" got its second case, and its requirement the words "neither for a change nor for another session in the window", because "The first sign of a session comes at the first look at which the list names it" let another session in the window come before the minute was over
 - The modified requirements of `hook-of-claude-code`, `settings-of-a-computer` and `asking-while-a-session-is-open` stayed whole, with each scenario of the main specs under its name. "Every key", "No settings file", "A computer that asks", "A computer without the hook" and "Settings that cannot be read" were reworded, because what they show is what changes
 - The added requirements of `requests-to-the-server` stayed as they were written
 
@@ -366,4 +368,4 @@ Dropped:
 - No other key in the settings, and the forms of `folder`, `take` and `agent`: shown by "A key that does not exist" and "A value of another form" of the main spec `settings-of-a-computer`
 - What `answers` and `remind` do: shown in the main specs that own them. What `signs` does: shown by "The setting"
 
-Not searched: the 12 scenarios and the 3 sentences that this sorting added, and the scenarios and sentences that it reworded.
+Not searched: the 12 scenarios and the 3 sentences that this sorting added, and the scenarios and sentences that it reworded. They were read against the shape of a requirement and of a scenario before the code was written.
