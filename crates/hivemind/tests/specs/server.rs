@@ -66,6 +66,7 @@ pub struct TestServer {
     arrivals: Receiver<Arrival>,
     works: Sender<Reply>,
     lists: Sender<Reply>,
+    signs: Sender<Reply>,
     answers: Sender<AnswerToOneQuestion>,
     ends: Sender<RepliesToEnds>,
 }
@@ -353,6 +354,8 @@ struct Desk {
     works: Receiver<Reply>,
     lists: Receiver<Reply>,
     list_that_it_got_last: Option<Reply>,
+    signs: Receiver<Reply>,
+    answer_to_each_sign: Option<Reply>,
     answers: Receiver<AnswerToOneQuestion>,
     answers_that_it_got: Vec<AnswerToOneQuestion>,
     ends: Receiver<RepliesToEnds>,
@@ -378,6 +381,13 @@ impl Desk {
             Afterwards::GivesTheWorksThatItGets => Some(Reply::of(200, EMPTY_LIST)),
         };
         self.list_that_it_got_last.clone().or(without_one)
+    }
+
+    fn reply_to_each_sign(&mut self) -> Option<Reply> {
+        if let Some(answer) = self.signs.try_iter().last() {
+            self.answer_to_each_sign = Some(answer);
+        }
+        self.answer_to_each_sign.clone()
     }
 
     fn reply_with_the_answer_for(&mut self, arrival: &Arrival) -> Reply {
@@ -426,7 +436,12 @@ impl Desk {
                 .asks_for_the_works()
                 .then(|| self.reply_with_a_list())
                 .flatten();
-            list.or_else(|| self.reply_for_the_end_in(&arrival))
+            let to_a_sign = arrival
+                .is_a_sign()
+                .then(|| self.reply_to_each_sign())
+                .flatten();
+            list.or(to_a_sign)
+                .or_else(|| self.reply_for_the_end_in(&arrival))
                 .or_else(|| self.to_others.next())
                 .unwrap_or_else(|| self.reply_afterwards_to(&arrival))
         };
@@ -486,6 +501,10 @@ impl Arrival {
         self.said.contains("/heartbeats")
     }
 
+    pub fn is_a_sign(&self) -> bool {
+        self.said.starts_with("POST /sessions/") && self.said.contains("/sign {")
+    }
+
     pub fn asks_for_the_works(&self) -> bool {
         self.said.starts_with("GET ") && self.said.contains("/works?session=")
     }
@@ -512,6 +531,7 @@ impl TestServer {
         let (arrived, arrivals) = channel();
         let (works, works_that_it_gets) = channel();
         let (lists, lists_that_it_gets) = channel();
+        let (signs, answers_to_signs) = channel();
         let (answers, answers_that_it_gets) = channel();
         let (ends, ends_that_it_gets) = channel();
         let desk = Desk {
@@ -521,6 +541,8 @@ impl TestServer {
             works: works_that_it_gets,
             lists: lists_that_it_gets,
             list_that_it_got_last: None,
+            signs: answers_to_signs,
+            answer_to_each_sign: None,
             answers: answers_that_it_gets,
             answers_that_it_got: Vec::new(),
             ends: ends_that_it_gets,
@@ -533,6 +555,7 @@ impl TestServer {
             arrivals,
             works,
             lists,
+            signs,
             answers,
             ends,
         }
@@ -560,6 +583,10 @@ impl TestServer {
 
     pub fn answers_each_list_with(&self, reply: Reply) {
         self.lists.send(reply).unwrap();
+    }
+
+    pub fn answers_each_sign_with(&self, reply: Reply) {
+        self.signs.send(reply).unwrap();
     }
 
     pub fn answers_each_question_about(&self, question: &str, reply: Reply) {

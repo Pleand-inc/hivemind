@@ -8,13 +8,15 @@ use hivemind::agent::text_of_the_start;
 use tempfile::TempDir;
 
 use super::{assert_refused_for, errors_of_a_run_refused_with};
-use crate::agent::TestAgent;
-use crate::companions::Accompanied;
+use crate::agent::{TestAgent, copy_a_program};
+use crate::companions::{Accompanied, companion_on};
 use crate::computer::{Computer, PROGRAM};
-use crate::quick_watcher::said_in;
+use crate::quick_watcher::{said_in, seconds};
 use crate::runs::{computer_with, ran_on, ran_with, run_on};
 use crate::server::{Reply, TestServer};
 use crate::session::Session;
+use crate::session_on_the_record::S;
+use crate::signs_of_a_session::{IDLE, ListedSession, sign_of};
 use crate::work::{KEY, W, w};
 
 const IS_THE_PROGRAM_OF_THE_LIST_TOO: &str = r#"
@@ -34,7 +36,7 @@ fn every_key() {
     ));
     let projects = TempDir::new().unwrap();
     let text = format!(
-        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"remind":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"remind":false,"signs":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
         server.address(),
         projects.path(),
         agent.program(),
@@ -138,6 +140,7 @@ fn a_key_that_does_not_exist() {
         "concurrent",
         "answers",
         "remind",
+        "signs",
         "agent",
         "sessions",
     ] {
@@ -174,6 +177,42 @@ fn answers_of_another_form() {
 fn a_reminder_of_another_form() {
     for remind in [r#""false""#, "0", "null"] {
         assert_that_the_key_cannot_have("remind", remind);
+    }
+}
+
+#[test]
+fn nothing_is_said_of_the_signs() {
+    let ListedSession { session, open } = ListedSession::new();
+    let agent = &session.agent;
+    copy_a_program(&agent.program_of_the_list(), &agent.folder().join("claude"));
+    let settings = format!(
+        r#"{{"server":"{}","folder":"/"}}"#,
+        session.server.address()
+    );
+    fs::write(session.computer.settings_file(), settings).unwrap();
+    let mut companion = companion_on(&session.computer, &open.process);
+    companion.env("PATH", agent.path_that_finds_it());
+
+    let _open = open.accompanied_by(&mut companion);
+
+    assert_eq!(session.server.next_arrival(), sign_of(S, IDLE));
+}
+
+#[test]
+fn signs_of_another_form() {
+    for signs in [r#""false""#, "0", "null"] {
+        assert_that_the_key_cannot_have("signs", signs);
+
+        let listed = ListedSession::new();
+        listed
+            .session
+            .computer
+            .replace_in_the_settings(r#""signs":true"#, &format!(r#""signs":{signs}"#));
+        let mut of_a_person = listed.gets_a_quick_companion();
+        let arrivals = of_a_person.session.server.arrivals_within(seconds(25));
+
+        assert_eq!(said_in(&arrivals), [""; 0], "{signs}");
+        assert!(of_a_person.open.has_its_companion(), "{signs}");
     }
 }
 

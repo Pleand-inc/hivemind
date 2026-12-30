@@ -39,6 +39,7 @@ fn no_settings_file() {
             "begin from now on",
             "take work",
             "are told the works that they hold",
+            "server learns of each whether it works or waits",
             "leaves at the prompt are let go of",
         ] {
             assert!(ran.output.contains(part), "{part}: {}", ran.output);
