@@ -188,7 +188,7 @@ A following names the sessions of notes that stand for the process of the later 
 #### Scenario: The number of a process that is gone
 
 - **WHEN** the one note that is there names S, the number of the process of R and another begin, in another case that number, that begin and another boot of the computer, and R begins after `/clear`
-- **THEN** the server gets no following
+- **THEN** the server gets no following, and that note is gone
 
 #### Scenario: Another file in the folder
 

@@ -147,7 +147,7 @@ In the scenarios the server is one that the test starts, its address is `https:/
 #### Scenario: The later session is cleared before its following
 
 - **WHEN** S is cleared, R begins after it, and R is cleared before the hook of its start sent the following
-- **THEN** `earlier` of the following of R holds the name of S and not that of R
+- **THEN** `earlier` of the following of R holds the name of S and not that of R, and that of the following of the session after R holds the name of R alone
 
 ### Requirement: The answer to a following says whether the works were passed on
 
