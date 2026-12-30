@@ -191,7 +191,7 @@ jobs:
           makes_its_runs "$ACCOMPANYING" asBuilt asBuiltForTwo locksNoRun readsThePauseOnce looksOnlyBeforeItsTurn countsBeforeTheLock readsTheRecordsBeforeTheLock looksForNoProcess makesTheFileAnew
           makes_its_runs "$QUESTIONING" asBuilt asBuiltWithACutInput allowsACutInput readsNoSettingsBeforeARequest readsNoSettingsAfterAnAnswer takesTheInputAsIdentifier locksNoHook tellsTheEndFromTheHook forgetsTheEndsThatWait looksForNoProcess tellsOneEndAlone endsEachEqualQuestionAtOnce countsTheOpenQuestionsAlone
           makes_its_runs "$PASSING" asBuilt asksForItsTurnWithoutAStep leavesItsTurnForTheNextHeartbeat
-          makes_its_runs "$FOLLOWING" asBuilt keepsOneNote takesTheNoteOutBeforeTheAnswer takesOutEachNote namesEachInARequestOfItsOwn takesOutTheNoteOfTheLaterSession keepsTheNoteOfASessionThatStarts
+          makes_its_runs "$FOLLOWING" asBuilt keepsOneNote takesTheNoteOutBeforeTheAnswer takesOutEachNote namesEachInARequestOfItsOwn takesOutTheNoteOfTheLaterSession keepsTheNoteOfASessionThatStarts keepsTheNotesAfterARefusal
       - name: Search each state of each model
         timeout-minutes: 10
         run: |
@@ -261,3 +261,4 @@ jobs:
           breaks "$FOLLOWING" takesOutTheNoteOfTheLaterSession keepsTheWorkInReach
           breaks "$FOLLOWING" namesEachInARequestOfItsOwn saysPassedOnOnlyWhenItWas
           breaks "$FOLLOWING" keepsTheNoteOfASessionThatStarts takesNothingFromASessionThatGoesOn
+          breaks "$FOLLOWING" keepsTheNotesAfterARefusal namesNoRefusedSessionAgain
