@@ -170,7 +170,7 @@ fn a_text_that_is_not_utf_8() {
     ] {
         cases.push([typed_without_values(act, &[option]), vec![no_text()]].concat());
     }
-    cases.push([typed_with(CLAIM, &["--organisation"]), vec![no_text()]].concat());
+    cases.push([typed_with(CLAIM, &["--organization"]), vec![no_text()]].concat());
 
     assert_each_sends_nothing(cases);
 }
@@ -257,23 +257,23 @@ fn faults_of_the_words_of_a_person() {
 }
 
 #[test]
-fn faults_of_the_two_options_on_the_organisation() {
+fn faults_of_the_two_options_on_the_organization() {
     let mut cases = vec![
-        typed_without_values(NOTE, &["--organisation", SECRET]),
-        typed_without_values(NOTE, &["--without-organisation"]),
-        typed_without_values(REQUEST, &["--organisation", SECRET]),
-        typed_without_values(REQUEST, &["--without-organisation"]),
-        typed(&["list", "--organisation", SECRET]),
-        typed(&["list", "--without-organisation"]),
-        typed(&["complete", W, "--organisation", SECRET]),
+        typed_without_values(NOTE, &["--organization", SECRET]),
+        typed_without_values(NOTE, &["--without-organization"]),
+        typed_without_values(REQUEST, &["--organization", SECRET]),
+        typed_without_values(REQUEST, &["--without-organization"]),
+        typed(&["list", "--organization", SECRET]),
+        typed(&["list", "--without-organization"]),
+        typed(&["complete", W, "--organization", SECRET]),
     ];
     for act in EACH_THAT_WRITES {
         for options in [
-            vec!["--organisation"],
-            vec!["--organisation", ""],
-            vec!["--organisation", SECRET, "--organisation", SECRET],
-            vec!["--without-organisation", "--without-organisation"],
-            vec!["--organisation", SECRET, "--without-organisation"],
+            vec!["--organization"],
+            vec!["--organization", ""],
+            vec!["--organization", SECRET, "--organization", SECRET],
+            vec!["--without-organization", "--without-organization"],
+            vec!["--organization", SECRET, "--without-organization"],
         ] {
             cases.push(typed_with(act, &options));
         }

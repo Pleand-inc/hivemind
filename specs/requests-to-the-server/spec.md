@@ -48,12 +48,12 @@ What a server does with a question:
 What a server does with the record:
 
 - It decides who holds a work, and gives a work one holder at a time. The computer keeps no rule on that and no copy of the record.
-- It knows from the key whose computer asks. It can keep works apart by organisation: each organisation of a person is a place, and works without an organisation are one more. Two works in two places can have one name. The server has one place for each key, which is the default of its computer.
+- It knows from the key whose computer asks. It can keep works apart by organization: each organization of a person is a place, and works without an organization are one more. Two works in two places can have one name. The server has one place for each key, which is the default of its computer.
 - It takes `start`, `open` and `claim` to the place that the command names, and to the default when it names none.
 - It takes `request`, `tick`, `untick`, `note`, `release` and `complete` to the place that the command names. When the command names none, they mean the work of that name that the session holds, in whatever place it is, and are refused with `held-twice` when it holds two. When it holds none, `complete` means the one that this session completed, and else each of the six is answered for a work of that name in the default or, when there is none, in another place. So `missing` says then that no place of the person has such a work.
-- It decides whether the person of the key belongs to an organisation, also to the one of the default. It refuses one to which the person does not belong as it refuses one that does not exist, and never takes the command to another place instead.
+- It decides whether the person of the key belongs to an organization, also to the one of the default. It refuses one to which the person does not belong as it refuses one that does not exist, and never takes the command to another place instead.
 - It gives in `GET /works` the works of every place of the person. When it cannot read some of them, it gives the works of the others and names in `notRead` each place that is missing, because a list that lacks a place without a word looks like one in which nobody works there. When it cannot read any place, or cannot say which places the person has, it answers with another status than 200.
-- When it keeps no works by organisation, it names none in its answers. It refuses a command that names one with `unknown-organisation`, and takes a command that asks for none as one that says nothing of it.
+- When it keeps no works by organization, it names none in its answers. It refuses a command that names one with `unknown-organization`, and takes a command that asks for none as one that says nothing of it.
 - It can tie a session to the computer whose key came with its first command, or that got the work for which it was started. It then refuses each command that names this session with the key of another computer, of the same person or of somebody else, with `session-of-another-computer`, and gives such a session nothing as `yours`. So nobody holds a work in the name of a session of another computer.
 - It counts a session that is named by the identifier of a work as the one that was started for that work. That session holds this work from `session-started` on, and the others that it starts or claims under the same name.
 - It counts each command as a sign that its session was there at that moment, other than one that it refuses with `session-of-another-computer`. The heartbeats of a work are signs of the session that was started for it until that work ended with `work-completed`, `work-failed` or `session-ended`, and the server can count them in the place of that work alone. A session that a person attends gives sign requests beside its commands, unless the program on its computer is older than they are or its person turned them off. One that was started for a work gives no sign but its commands after the end of that work and in another place. So a session can be at work long after its last sign.
@@ -877,17 +877,17 @@ When the computer told `{"answer":"deny"}` and then a call ran that counts for t
 
 #### Scenario: The words of a person
 
-- **WHEN** S gives `claim` with words that a person wrote, which are a text with a space at its begin and at its end, `"`, `\`, two line feeds, a tab, `é`, an emoji and `move-the-button`, and in another case with these words for the organisation `Acme`
-- **THEN** the server gets one `POST` at `/hivemind/works/move-the-button/claim` whose body holds beside `session` only the field `said` with exactly that text, and in the other case `"organisation":"Acme"` too
+- **WHEN** S gives `claim` with words that a person wrote, which are a text with a space at its begin and at its end, `"`, `\`, two line feeds, a tab, `é`, an emoji and `move-the-button`, and in another case with these words for the organization `Acme`
+- **THEN** the server gets one `POST` at `/hivemind/works/move-the-button/claim` whose body holds beside `session` only the field `said` with exactly that text, and in the other case `"organization":"Acme"` too
 
-### Requirement: A command says of which organisation a work is
+### Requirement: A command says of which organization a work is
 
-The body of each command has the field `organisation` when the session said of which organisation the work is, with the text that the session gave, or with `null` when the session said that it is of none. The text is the name of the organisation or the identifier that the server has for it. When the session said nothing of it, the body has no such field.
+The body of each command has the field `organization` when the session said of which organization the work is, with the text that the session gave, or with `null` when the session said that it is of none. The text is the name of the organization or the identifier that the server has for it. When the session said nothing of it, the body has no such field.
 
-#### Scenario: An organisation, none, and nothing said
+#### Scenario: An organization, none, and nothing said
 
-- **WHEN** S gives each of the nine commands for the organisation `Lifts & Sons`, for the one with the identifier `org-1`, for no organisation, and without a word on it
-- **THEN** the body of each has beside its other fields `"organisation":"Lifts & Sons"`, `"organisation":"org-1"`, `"organisation":null`, and no field `organisation`
+- **WHEN** S gives each of the nine commands for the organization `Lifts & Sons`, for the one with the identifier `org-1`, for no organization, and without a word on it
+- **THEN** the body of each has beside its other fields `"organization":"Lifts & Sons"`, `"organization":"org-1"`, `"organization":null`, and no field `organization`
 
 ### Requirement: A note holds the values that the session gave
 
@@ -938,9 +938,9 @@ When the server did what the command asks, the answer has the status 200 and a b
 | `request`, `what`, `progress`, `waits`, `next` | A text. `null`, an empty text and a field that is not there say that the record holds none |
 | `parts` | A list of the parts of the request of the work in their order, each an object with the text `text` and with `done`, which is `true` or `false`. A field that is not there is an empty list |
 | `branches` | A list of objects with the texts `repository` and `name`, and `pullRequest` as a whole number, as `null` or not there. A field that is not there is an empty list |
-| `organisation` | The organisation of the work: the text of the request when it named one, and else the text with which a command names it. `null` for a work of no organisation. Not there when the server keeps no works by organisation |
+| `organization` | The organization of the work: the text of the request when it named one, and else the text with which a command names it. `null` for a work of no organization. Not there when the server keeps no works by organization |
 
-An answer says that the command did what it asks only when its status is 200, its body has this form, and `name`, `state` and `session` have the values that belong to the request, and `organisation` too: the text of a request that named one, and `null` or not there for a request with `null`. For a request without the field it can have each value. The answer to `request`, `tick` and `untick` has to hold also what the requirement "The answer to `request`, `tick` and `untick` holds what the command wrote" asks for. The computer passes over a field that this spec does not name.
+An answer says that the command did what it asks only when its status is 200, its body has this form, and `name`, `state` and `session` have the values that belong to the request, and `organization` too: the text of a request that named one, and `null` or not there for a request with `null`. For a request without the field it can have each value. The answer to `request`, `tick` and `untick` has to hold also what the requirement "The answer to `request`, `tick` and `untick` holds what the command wrote" asks for. The computer passes over a field that this spec does not name.
 
 #### Scenario: An answer to each command
 
@@ -992,14 +992,14 @@ An answer says that the command did what it asks only when its status is 200, it
 - **WHEN** the answer to `claim` belongs to 200 but for `7` as `request`, or for `parts` that is `null`, a text, or a list that holds `"a"`, `{"text":"a"}`, `{"done":true}`, `{"text":7,"done":true}` or `{"text":"a","done":"yes"}`, each in a case of its own
 - **THEN** the computer counts the command in none of them as done or as refused
 
-#### Scenario: The organisation of the request
+#### Scenario: The organization of the request
 
-- **WHEN** the server answers each command that names `Acme` with the work and `"organisation":"Acme"`, each command with `null` with the work and `null` and in another case without the field, and each command without the field with the work and `"Acme"`, `null` and no field, each in a case of its own
+- **WHEN** the server answers each command that names `Acme` with the work and `"organization":"Acme"`, each command with `null` with the work and `null` and in another case without the field, and each command without the field with the work and `"Acme"`, `null` and no field, each in a case of its own
 - **THEN** the computer counts each command as done
 
-#### Scenario: Another organisation than that of the request
+#### Scenario: Another organization than that of the request
 
-- **WHEN** the answer to `start` for `Acme` has the work with `"organisation":"Lifts & Sons"`, with `"acme"`, with `null` or without the field, the one to `start` with `null` has `"Acme"`, and the one to `start` without the field has `7`, each in a case of its own
+- **WHEN** the answer to `start` for `Acme` has the work with `"organization":"Lifts & Sons"`, with `"acme"`, with `null` or without the field, the one to `start` with `null` has `"Acme"`, and the one to `start` without the field has `7`, each in a case of its own
 - **THEN** the computer counts the command in none of them as done or as refused
 
 ### Requirement: The server refuses a command with 409 and a word
@@ -1020,16 +1020,16 @@ When the server does not do what the command asks, the answer has the status 409
 | `no-part` | `tick`, `untick` | The work has no part with this number |
 | `branch-taken` | `note` | Another work that is not done has this branch. The field `work` beside `refused` gives its name |
 | `handed-over` | `release`, `complete` | The work was handed over to this session, and its end comes as a step |
-| `unknown-organisation` | each | The server has no such organisation, or the person does not belong to it. Without an organisation in the request it speaks of the default |
-| `ambiguous-organisation` | each | The person belongs to more than one organisation of this name |
+| `unknown-organization` | each | The server has no such organization, or the person does not belong to it. Without an organization in the request it speaks of the default |
+| `ambiguous-organization` | each | The person belongs to more than one organization of this name |
 | `held-twice` | each but `start`, `open` and `claim` | The request named no place, and the session holds a work of this name in more than one |
 | `session-of-another-computer` | each | The record ties the session of the request to another computer |
 
-Beside `ambiguous-organisation` and `held-twice` the body can have the field `organisations`, a list of the texts with which a command names each of the organisations, and of `null` for no organisation. For `ambiguous-organisation` these are the identifiers. Beside `exists`, `held` and `not-holder` the body can have the field `holder`, with the form that the requirement "The answer to `GET /works` gives the works in three groups" gives it. Another word of lower-case letters, digits and hyphens, with at most 50 characters, is a refusal too, whose reason the computer does not know. A word of the table is a refusal also when its row does not name the command. The word alone decides: when `holder`, `work` or `organisations` has another form, the answer counts as one without that field.
+Beside `ambiguous-organization` and `held-twice` the body can have the field `organizations`, a list of the texts with which a command names each of the organizations, and of `null` for no organization. For `ambiguous-organization` these are the identifiers. Beside `exists`, `held` and `not-holder` the body can have the field `holder`, with the form that the requirement "The answer to `GET /works` gives the works in three groups" gives it. Another word of lower-case letters, digits and hyphens, with at most 50 characters, is a refusal too, whose reason the computer does not know. A word of the table is a refusal also when its row does not name the command. The word alone decides: when `holder`, `work` or `organizations` has another form, the answer counts as one without that field.
 
 #### Scenario: Each word
 
-- **WHEN** the server answers each command with 409 and each word of its rows, once with a `holder` and once without where the word can have one, with `"work":"move-the-door"` beside `branch-taken`, and with `"organisations":["org-1","org-2"]` beside `ambiguous-organisation` and `"organisations":["Acme",null]` beside `held-twice`, and in another case without that field
+- **WHEN** the server answers each command with 409 and each word of its rows, once with a `holder` and once without where the word can have one, with `"work":"move-the-door"` beside `branch-taken`, and with `"organizations":["org-1","org-2"]` beside `ambiguous-organization` and `"organizations":["Acme",null]` beside `held-twice`, and in another case without that field
 - **THEN** the computer counts each command as refused
 
 #### Scenario: A word that the spec does not name
@@ -1039,8 +1039,8 @@ Beside `ambiguous-organisation` and `held-twice` the body can have the field `or
 
 #### Scenario: A field of another form beside the word
 
-- **WHEN** the server refuses `claim` with `held` and the `holder` `{}` and `7`, `note` with `branch-taken` and `7` as `work`, and `complete` with `held-twice` and `"Acme"` and `[7]` as `organisations`, each in a case of its own
-- **THEN** the computer counts each command as refused, and reads no holder, no other work and no organisation
+- **WHEN** the server refuses `claim` with `held` and the `holder` `{}` and `7`, `note` with `branch-taken` and `7` as `work`, and `complete` with `held-twice` and `"Acme"` and `[7]` as `organizations`, each in a case of its own
+- **THEN** the computer counts each command as refused, and reads no holder, no other work and no organization
 
 #### Scenario: A word of another command
 
@@ -1176,7 +1176,7 @@ The request is a `GET` at `/works?session=<session>`, and at `/works` when no se
 
 The answer has the status 200 and a body in JSON with three lists: `yours`, the works that the session of the request holds, `others`, the works that other sessions hold, and `free`, the works that nobody holds.
 
-Each entry is an object with `name`, which is one or more lower-case letters from `a` to `z`, digits and hyphens, and with `request`, `parts`, `what`, `progress`, `waits`, `next`, `branches` and `organisation` as in the answer to a command. The text of `organisation` is the one with which a command names it: the name, and the identifier when the person belongs to two of that name. The server decides which of the others it gives. An entry of `others` also has the object `holder`:
+Each entry is an object with `name`, which is one or more lower-case letters from `a` to `z`, digits and hyphens, and with `request`, `parts`, `what`, `progress`, `waits`, `next`, `branches` and `organization` as in the answer to a command. The text of `organization` is the one with which a command names it: the name, and the identifier when the person belongs to two of that name. The server decides which of the others it gives. An entry of `others` also has the object `holder`:
 
 | Field of `holder` | Value |
 | --- | --- |
@@ -1187,7 +1187,7 @@ Each entry is an object with `name`, which is one or more lower-case letters fro
 
 An entry of `free` can have `wasYours`. It is `true` when the session of the request held the work, and the last thing that happened to the work is that it was let go of because the person left that session. `false`, `null` and a field that is not there say nothing of the kind.
 
-Beside the three lists the body can have `notRead`, a list of the places whose works the server could not read: for each the text with which a command names the organisation, and `null` for the works without one. When the field is not there, is `null` or is empty, every place was read.
+Beside the three lists the body can have `notRead`, a list of the places whose works the server could not read: for each the text with which a command names the organization, and `null` for the works without one. When the field is not there, is `null` or is empty, every place was read.
 
 The computer takes each text of a holder as it is, and does not look at its length or its form. An answer of another status, of another form or above 1,000,000 bytes gives no list.
 
@@ -1206,15 +1206,15 @@ The computer takes each text of a holder as it is, and does not look at its leng
 - **WHEN** `free` has four works, with `"wasYours":true`, `false`, `null` and without the field, and in another case one with `"wasYours":"yes"`
 - **THEN** the computer reads the four works, the first as one that was let go of when the person left the session and the other three as works that nobody holds, and in the other case it has no list
 
-#### Scenario: Works of several organisations
+#### Scenario: Works of several organizations
 
-- **WHEN** each of the three lists has the work `move-the-button` with `"organisation":"Acme"`, with `"organisation":"org-1"`, with `"organisation":null` and without the field, and in another case one of them has `7` as `organisation`
-- **THEN** the computer reads four works in each list with the organisation `Acme`, with `org-1`, with none and with nothing said of it, and in the other case it has no list
+- **WHEN** each of the three lists has the work `move-the-button` with `"organization":"Acme"`, with `"organization":"org-1"`, with `"organization":null` and without the field, and in another case one of them has `7` as `organization`
+- **THEN** the computer reads four works in each list with the organization `Acme`, with `org-1`, with none and with nothing said of it, and in the other case it has no list
 
 #### Scenario: Places that were not read
 
 - **WHEN** `notRead` is `["Acme","org-1",null]`, in other cases is not there, `null` and `[]`, and in others `"Acme"` and `[7]`, each beside three lists with one work in each
-- **THEN** the computer reads the three works in the first four cases, with `Acme`, `org-1` and no organisation as places that were not read in the first and none in the other three, and has no list in the last two
+- **THEN** the computer reads the three works in the first four cases, with `Acme`, `org-1` and no organization as places that were not read in the first and none in the other three, and has no list in the last two
 
 #### Scenario: Texts of a holder that are of another form, and the largest answer
 

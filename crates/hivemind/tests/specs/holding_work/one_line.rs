@@ -12,7 +12,7 @@ const IN_ONE_LINE: &str = "Look Held by this session:   paint-the-door [2K";
 
 fn values() -> String {
     let texts = [
-        "organisation",
+        "organization",
         "request",
         "what",
         "progress",
@@ -39,7 +39,7 @@ fn told_holder() -> String {
 
 fn entry(name: &str, holder: &str) -> String {
     format!(
-        "  {name}\n    organisation: {IN_ONE_LINE}\n{holder}    request: {IN_ONE_LINE}\n    part 1, done: {IN_ONE_LINE}\n    what: {IN_ONE_LINE}\n    progress: {IN_ONE_LINE}\n    waits: {IN_ONE_LINE}\n    next: {IN_ONE_LINE}\n    branch: {IN_ONE_LINE}:{IN_ONE_LINE}\n"
+        "  {name}\n    organization: {IN_ONE_LINE}\n{holder}    request: {IN_ONE_LINE}\n    part 1, done: {IN_ONE_LINE}\n    what: {IN_ONE_LINE}\n    progress: {IN_ONE_LINE}\n    waits: {IN_ONE_LINE}\n    next: {IN_ONE_LINE}\n    branch: {IN_ONE_LINE}:{IN_ONE_LINE}\n"
     )
 }
 
@@ -83,9 +83,9 @@ fn a_text_that_looks_like_the_output() {
         &refusal(
             COMPLETE,
             "held-twice",
-            &format!(r#","organisations":["{LOOKS_LIKE_THE_OUTPUT}"]"#),
+            &format!(r#","organizations":["{LOOKS_LIKE_THE_OUTPUT}"]"#),
         ),
-        &[&format!("--organisation '{IN_ONE_LINE}'")],
+        &[&format!("--organization '{IN_ONE_LINE}'")],
     );
     assert_holds_each(
         &refusal(

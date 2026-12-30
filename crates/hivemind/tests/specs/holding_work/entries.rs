@@ -18,10 +18,10 @@ fn entry_of_a_work_with(values: &str) -> String {
 fn every_value() {
     assert_eq!(
         entry_of_a_work_with(
-            r#""organisation":"Lifts & Sons","holder":{"session":"0a1b2c3d","computer":"ada-laptop","state":"alive","workedAt":"2026-12-29T10:15:00Z"},"what":"a","progress":"b","waits":"c","next":"d","branches":[{"repository":"engine","name":"feat/move","pullRequest":12},{"repository":"notes","name":"docs/move"}]"#
+            r#""organization":"Lifts & Sons","holder":{"session":"0a1b2c3d","computer":"ada-laptop","state":"alive","workedAt":"2026-12-29T10:15:00Z"},"what":"a","progress":"b","waits":"c","next":"d","branches":[{"repository":"engine","name":"feat/move","pullRequest":12},{"repository":"notes","name":"docs/move"}]"#
         ),
         r"  paint-the-door
-    organisation: Lifts & Sons
+    organization: Lifts & Sons
     holder: 0a1b2c3d on ada-laptop, alive, last worked 2026-12-29T10:15:00Z
     what: a
     progress: b
@@ -35,11 +35,11 @@ fn every_value() {
 
 #[test]
 fn a_work_with_a_request_in_each_group() {
-    const WORK: &str = r#""name":"oil-the-lift","organisation":"Acme","request":"r","parts":[{"text":"x","done":true},{"text":"y","done":false},{"text":"z","done":true}],"what":"a""#;
+    const WORK: &str = r#""name":"oil-the-lift","organization":"Acme","request":"r","parts":[{"text":"x","done":true},{"text":"y","done":false},{"text":"z","done":true}],"what":"a""#;
     let entry = |holder: &str| {
         format!(
             r"  oil-the-lift
-    organisation: Acme
+    organization: Acme
 {holder}    request: r
     part 1, done: x
     part 2, not done: y
@@ -84,7 +84,7 @@ fn a_request_without_parts_and_none() {
 #[test]
 fn one_name_in_three_places() {
     let ran = listed(
-        r#"{"yours":[],"others":[],"free":[{"name":"oil-the-lift","organisation":"Acme"},{"name":"oil-the-lift","organisation":null},{"name":"oil-the-lift"}]}"#,
+        r#"{"yours":[],"others":[],"free":[{"name":"oil-the-lift","organization":"Acme"},{"name":"oil-the-lift","organization":null},{"name":"oil-the-lift"}]}"#,
     );
 
     assert_done(&ran);
@@ -92,9 +92,9 @@ fn one_name_in_three_places() {
         ran.output.ends_with(
             r"Held by no session:
   oil-the-lift
-    organisation: Acme
+    organization: Acme
   oil-the-lift
-    without an organisation
+    without an organization
   oil-the-lift
 "
         ),

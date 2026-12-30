@@ -39,11 +39,11 @@ fn two_of_five_parts_are_not_done() {
 #[test]
 fn the_place_of_what_is_left() {
     for (place, option) in [
-        (r#""Lifts & Sons""#, "--organisation 'Lifts & Sons'"),
-        ("null", "--without-organisation"),
+        (r#""Lifts & Sons""#, "--organization 'Lifts & Sons'"),
+        ("null", "--without-organization"),
     ] {
         let output =
-            output_when_answered(COMPLETE, &format!(r#"{ONE_LEFT},"organisation":{place}"#));
+            output_when_answered(COMPLETE, &format!(r#"{ONE_LEFT},"organization":{place}"#));
 
         let line = output.lines().last().unwrap();
         assert!(

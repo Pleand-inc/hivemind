@@ -18,7 +18,7 @@ const VALUES: [&str; 10] = [
 
 fn work_with_every_value(name: &str) -> String {
     let [
-        organisation,
+        organization,
         request,
         part,
         what,
@@ -30,7 +30,7 @@ fn work_with_every_value(name: &str) -> String {
         number,
     ] = VALUES;
     format!(
-        r#""name":"{name}","organisation":"{organisation}","request":"{request}","parts":[{{"text":"{part}","done":false}}],"what":"{what}","progress":"{progress}","waits":"{waits}","next":"{next}","branches":[{{"repository":"{repository}","name":"{branch}","pullRequest":{number}}}]"#
+        r#""name":"{name}","organization":"{organization}","request":"{request}","parts":[{{"text":"{part}","done":false}}],"what":"{what}","progress":"{progress}","waits":"{waits}","next":"{next}","branches":[{{"repository":"{repository}","name":"{branch}","pullRequest":{number}}}]"#
     )
 }
 
@@ -88,7 +88,7 @@ fn two_places_are_missing() {
         assert_eq!(
             reminder.lines().last(),
             Some(
-                "The server could not read each place. The works of these are missing here: Lifts & Sons, those without an organisation. It is not known who holds them, this session among them."
+                "The server could not read each place. The works of these are missing here: Lifts & Sons, those without an organization. It is not known who holds them, this session among them."
             )
         );
     }

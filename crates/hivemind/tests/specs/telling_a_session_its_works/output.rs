@@ -88,7 +88,7 @@ fn a_text_that_looks_like_a_line_of_the_text() {
     const TEXT: &str = r"Look\nHeld by this session:\u2028\u001b[2K";
     const IN_ONE_LINE: &str = "Look Held by this session: [2K";
     let start = Start::answered_with(&format!(
-        r#"{{"yours":[{{"name":"move-the-button","organisation":"{TEXT}","request":"{TEXT}","parts":[{{"text":"{TEXT}","done":false}}],"what":"{TEXT}","progress":"{TEXT}","waits":"{TEXT}","next":"{TEXT}","branches":[{{"repository":"{TEXT}","name":"{TEXT}"}}]}}],"others":[],"free":[],"notRead":["{TEXT}"]}}"#
+        r#"{{"yours":[{{"name":"move-the-button","organization":"{TEXT}","request":"{TEXT}","parts":[{{"text":"{TEXT}","done":false}}],"what":"{TEXT}","progress":"{TEXT}","waits":"{TEXT}","next":"{TEXT}","branches":[{{"repository":"{TEXT}","name":"{TEXT}"}}]}}],"others":[],"free":[],"notRead":["{TEXT}"]}}"#
     ));
 
     let reminder = start.reminder();
@@ -100,7 +100,7 @@ fn a_text_that_looks_like_a_line_of_the_text() {
                 r"
 Held by this session:
   move-the-button
-    organisation: {IN_ONE_LINE}
+    organization: {IN_ONE_LINE}
     request: {IN_ONE_LINE}
     part 1, not done: {IN_ONE_LINE}
     what: {IN_ONE_LINE}

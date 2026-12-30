@@ -14,19 +14,19 @@ use crate::work::W;
 fn each_command_with_each_option() {
     for (options, answered, named) in [
         (
-            vec!["--organisation", "Lifts & Sons"],
-            r#","organisation":"Lifts & Sons""#,
-            r#""organisation":"Lifts & Sons"}"#,
+            vec!["--organization", "Lifts & Sons"],
+            r#","organization":"Lifts & Sons""#,
+            r#""organization":"Lifts & Sons"}"#,
         ),
         (
-            vec!["--organisation", "org-1"],
-            r#","organisation":"org-1""#,
-            r#""organisation":"org-1"}"#,
+            vec!["--organization", "org-1"],
+            r#","organization":"org-1""#,
+            r#""organization":"org-1"}"#,
         ),
         (
-            vec!["--without-organisation"],
-            r#","organisation":null"#,
-            r#""organisation":null}"#,
+            vec!["--without-organization"],
+            r#","organization":null"#,
+            r#""organization":null}"#,
         ),
         (vec![], "", ""),
     ] {
@@ -40,25 +40,25 @@ fn each_command_with_each_option() {
 
         assert_eq!(bodies.len(), EACH_THAT_WRITES.len());
         for body in bodies {
-            assert_eq!(body.contains("organisation"), !named.is_empty(), "{body}");
+            assert_eq!(body.contains("organization"), !named.is_empty(), "{body}");
             assert!(body.ends_with(named), "{body}");
         }
     }
 }
 
 #[test]
-fn a_folder_a_file_and_a_variable_that_name_an_organisation() {
+fn a_folder_a_file_and_a_variable_that_name_an_organization() {
     let session = SessionOnTheRecord::with(vec![START.done()]);
     let folder = session.computer.home().join("srv/projects/Acme");
     fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join(".organisation"), "Acme").unwrap();
+    fs::write(folder.join(".organization"), "Acme").unwrap();
 
     assert_done(&ran_with(
         session
             .command(START.words())
             .current_dir(folder)
-            .env("ORGANISATION", "Acme")
-            .env("HIVEMIND_ORGANISATION", "Acme"),
+            .env("ORGANIZATION", "Acme")
+            .env("HIVEMIND_ORGANIZATION", "Acme"),
     ));
 
     assert_eq!(
@@ -70,13 +70,13 @@ fn a_folder_a_file_and_a_variable_that_name_an_organisation() {
 }
 
 #[test]
-fn a_command_after_one_that_named_an_organisation() {
+fn a_command_after_one_that_named_an_organization() {
     let session = SessionOnTheRecord::with(vec![
-        START.done_with(r#","organisation":"Acme""#),
-        NOTE.done_with(r#","organisation":"Acme""#),
+        START.done_with(r#","organization":"Acme""#),
+        NOTE.done_with(r#","organization":"Acme""#),
     ]);
 
-    assert_done(&session.runs(START.words_with(&["--organisation", "Acme"])));
+    assert_done(&session.runs(START.words_with(&["--organization", "Acme"])));
     assert_done(&session.runs(NOTE.words()));
 
     assert_eq!(
@@ -88,8 +88,8 @@ fn a_command_after_one_that_named_an_organisation() {
 #[test]
 fn a_work_that_was_handed_over() {
     for options in [
-        vec!["--organisation", "Acme"],
-        vec!["--without-organisation"],
+        vec!["--organization", "Acme"],
+        vec!["--without-organization"],
     ] {
         let session = SessionOnTheRecord::with(Vec::new());
         session.computer.told_the_start_of(W, State::Started);
@@ -101,7 +101,7 @@ fn a_work_that_was_handed_over() {
         assert_eq!(ran.status, Some(2), "{errors}");
         assert_eq!(ran.output, "");
         assert!(
-            errors.contains("a work that was handed over takes no organisation"),
+            errors.contains("a work that was handed over takes no organization"),
             "{errors}"
         );
         assert_eq!(session.computer.record_of(W), record);

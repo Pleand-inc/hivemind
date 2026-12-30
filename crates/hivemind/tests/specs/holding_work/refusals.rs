@@ -15,7 +15,7 @@ const IS_THERE: &str = "A work of this name is there";
 const HELD_BY_ANOTHER: &str = "Another session holds the work";
 const NOT_HELD_BY_THIS_ONE: &str = "This session does not hold it";
 const HAS_THE_BRANCH: &str = "Another work has the branch";
-const EACH_PLACE: [&str; 2] = ["`--organisation`", "`--without-organisation`"];
+const EACH_PLACE: [&str; 2] = ["`--organization`", "`--without-organization`"];
 
 fn line_of(words: &[String], word: &str, beside: &str) -> String {
     let session = SessionOnTheRecord::with(vec![refused_with(word, beside)]);
@@ -220,25 +220,25 @@ fn a_session_that_the_record_ties_to_another_computer() {
 }
 
 #[test]
-fn refusals_that_speak_of_an_organisation() {
-    const NO_SUCH: &str = "The server knows no such organisation of this person";
-    const OF_ACME: [&str; 2] = ["--organisation", "Acme"];
+fn refusals_that_speak_of_an_organization() {
+    const NO_SUCH: &str = "The server knows no such organization of this person";
+    const OF_ACME: [&str; 2] = ["--organization", "Acme"];
     for (act, options, word, beside, parts) in [
         (
             START,
             &OF_ACME[..],
-            "unknown-organisation",
+            "unknown-organization",
             "",
             &[NO_SUCH, "Acme"][..],
         ),
         (
             START,
             &OF_ACME,
-            "ambiguous-organisation",
-            r#","organisations":["org-1","org-2"]"#,
+            "ambiguous-organization",
+            r#","organizations":["org-1","org-2"]"#,
             &[
-                "More than one organisation of this person has this name",
-                "`--organisation` takes the identifier",
+                "More than one organization of this person has this name",
+                "`--organization` takes the identifier",
                 "org-1",
                 "org-2",
             ],
@@ -246,7 +246,7 @@ fn refusals_that_speak_of_an_organisation() {
         (
             CLAIM,
             &[],
-            "unknown-organisation",
+            "unknown-organization",
             "",
             &[NO_SUCH, "when none is named", EACH_PLACE[0], EACH_PLACE[1]],
         ),
@@ -261,11 +261,11 @@ fn refusals_that_speak_of_an_organisation() {
             COMPLETE,
             &[],
             "held-twice",
-            r#","organisations":["Acme",null]"#,
+            r#","organizations":["Acme",null]"#,
             &[
                 "holds a work of this name in more than one place",
-                "--organisation Acme",
-                "--without-organisation",
+                "--organization Acme",
+                "--without-organization",
             ],
         ),
     ] {
@@ -276,47 +276,47 @@ fn refusals_that_speak_of_an_organisation() {
 }
 
 #[test]
-fn an_organisation_whose_name_is_no_word_of_a_shell() {
+fn an_organization_whose_name_is_no_word_of_a_shell() {
     let line = line_after(
         COMPLETE,
         "held-twice",
-        r#","organisations":["Lifts & Sons","Ada's; $(date)"]"#,
+        r#","organizations":["Lifts & Sons","Ada's; $(date)"]"#,
     );
 
     assert_holds_each(
         &line,
         &[
-            "--organisation 'Lifts & Sons'",
-            r"--organisation 'Ada'\''s; $(date)'",
+            "--organization 'Lifts & Sons'",
+            r"--organization 'Ada'\''s; $(date)'",
         ],
     );
 }
 
 #[test]
-fn an_organisation_whose_name_is_one_word_of_a_shell() {
-    let line = line_after(COMPLETE, "held-twice", r#","organisations":["Org-1_b.2"]"#);
+fn an_organization_whose_name_is_one_word_of_a_shell() {
+    let line = line_after(COMPLETE, "held-twice", r#","organizations":["Org-1_b.2"]"#);
 
-    assert_holds_each(&line, &["--organisation Org-1_b.2"]);
+    assert_holds_each(&line, &["--organization Org-1_b.2"]);
 }
 
 #[test]
-fn refusals_that_name_no_organisation() {
+fn refusals_that_name_no_organization() {
     assert_holds_each(
         &line_of(
-            &START.words_with(&["--organisation", "Acme"]),
-            "ambiguous-organisation",
+            &START.words_with(&["--organization", "Acme"]),
+            "ambiguous-organization",
             "",
         ),
         &[
-            "More than one organisation of this person has this name",
-            "`--organisation` takes the identifier of one.",
+            "More than one organization of this person has this name",
+            "`--organization` takes the identifier of one.",
         ],
     );
     assert_holds_each(
         &line_after(RELEASE, "held-twice", ""),
         &[
             "holds a work of this name in more than one place",
-            "`--organisation` or `--without-organisation` has to name one.",
+            "`--organization` or `--without-organization` has to name one.",
         ],
     );
 }

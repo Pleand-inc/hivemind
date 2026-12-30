@@ -21,7 +21,7 @@ use crate::terminal_of_a_session::Told;
 
 const COMPLETED: &str = "Completed:";
 const REQUEST_NOT_HELD: &str = "The record does not hold the request as this command gave it.";
-const NO_ORGANISATION_OR_ONE: &str = "`--organisation` or `--without-organisation`";
+const NO_ORGANIZATION_OR_ONE: &str = "`--organization` or `--without-organization`";
 
 #[derive(Debug)]
 pub struct Order {
@@ -91,14 +91,14 @@ fn options_after(words: &str, places: &[Place]) -> String {
     }
 }
 
-fn unknown_organisation(place: &Place) -> String {
+fn unknown_organization(place: &Place) -> String {
     match place {
-        Place::Of(organisation) => format!(
-            "The server knows no such organisation of this person: {}.",
-            in_one_line(organisation)
+        Place::Of(organization) => format!(
+            "The server knows no such organization of this person: {}.",
+            in_one_line(organization)
         ),
-        Place::WithoutAnOrganisation | Place::NotSaid => format!(
-            "The server knows no such organisation of this person as the one that it uses when none is named. {NO_ORGANISATION_OR_ONE} names another place."
+        Place::WithoutAnOrganization | Place::NotSaid => format!(
+            "The server knows no such organization of this person as the one that it uses when none is named. {NO_ORGANIZATION_OR_ONE} names another place."
         ),
     }
 }
@@ -150,7 +150,7 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
         }
         Refusal::Done => "The work is done.".to_owned(),
         Refusal::Missing => format!(
-            "No work of this name was found. `hivemind work start` begins one. `hivemind work list` shows of which organisation a work is, and {NO_ORGANISATION_OR_ONE} names it."
+            "No work of this name was found. `hivemind work start` begins one. `hivemind work list` shows of which organization a work is, and {NO_ORGANIZATION_OR_ONE} names it."
         ),
         Refusal::RequestNotTaken => "The record does not take this request: the request or a part is white space alone, one part stands twice, or the work would have parts without a request.".to_owned(),
         Refusal::NoSuchPart => format!(
@@ -171,13 +171,13 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
                 "The work was handed over to this session. `hivemind work complete {session}` or `hivemind work fail {session}` ends it."
             )
         }
-        Refusal::UnknownOrganisation => unknown_organisation(&command.given.place),
-        Refusal::AmbiguousOrganisation(organisations) => format!(
-            "More than one organisation of this person has this name. `--organisation` takes the identifier of one{}.",
-            options_after(": ", organisations)
+        Refusal::UnknownOrganization => unknown_organization(&command.given.place),
+        Refusal::AmbiguousOrganization(organizations) => format!(
+            "More than one organization of this person has this name. `--organization` takes the identifier of one{}.",
+            options_after(": ", organizations)
         ),
         Refusal::HeldInSeveralPlaces(places) => format!(
-            "This session holds a work of this name in more than one place. {NO_ORGANISATION_OR_ONE} has to name one{}.",
+            "This session holds a work of this name in more than one place. {NO_ORGANIZATION_OR_ONE} has to name one{}.",
             options_after(": ", places)
         ),
         Refusal::SessionOfAnotherComputer => {
