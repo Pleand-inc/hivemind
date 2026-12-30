@@ -297,6 +297,31 @@ hivemind work claim move-the-button --said 'take over move-the-button'
 - The session from which the work was taken is not told before its next start. End it when it still runs.
 - After `/clear` the session is a new one for the record. Take the works of the one before back in this way.
 
+### What the terminal is told
+
+A terminal can show in the row of a tab which work its session is at. The terminal hanji does so. It gives the agent in each tab the variable `HANJI_HOLDER` with the absolute path of a program, and `hivemind` runs that program with the word `tell` and hands it two texts on its standard input:
+
+```json
+{ "asked": "Move the button to the left, and look at the phone too", "place": "move-the-button" }
+```
+
+`asked` is the request of the work, or what the work is when it has no request, and `place` is its name. Two empty texts say that there is no work.
+
+| When | What the terminal is told |
+| --- | --- |
+| After `hivemind work start`, `claim`, `request`, `tick`, `untick` and `note` | The work of the command |
+| After `hivemind work release` and `complete` | No work, also when the session holds others |
+| At a start of the session, with the hook, when it holds one work | That work |
+| At a start, when it holds none | No work |
+| At a start, when it holds several, or its works were not read | Nothing. The row stays as it is |
+| When the session ends | Nothing. The row goes on saying what the tab was for |
+
+- Only a session that you opened tells its terminal. The session of a work, a run of `claude -p` and a cloud session tell none.
+- `hivemind` hands the request over whole. hanji keeps its first line, up to 80 characters, on the disk with the tab, and shows it in each window on that tab, one on another device included.
+- A command and a start wait for the program 1 second at most, and end it then. A telling that failed changes nothing of what they print, and nobody is told of it. To see why a row stays empty, run `echo '{}' | "$HANJI_HOLDER" tell` in a command of the session: hanji then prints why it takes no telling, and changes nothing when it does.
+- Without the variable nothing is run. `"remind": false` in the settings ends the telling at a start, and none ends the one after a command.
+- Any terminal can take part by giving the variable to the programs in it, with the path of a program that takes these two texts.
+
 ## Checks
 
 ```sh

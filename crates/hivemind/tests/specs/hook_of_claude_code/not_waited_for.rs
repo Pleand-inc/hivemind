@@ -11,8 +11,9 @@ use crate::hook_of_claude_code::{
 };
 use crate::processes::is_running;
 use crate::runs::{computer_of, ran_with};
-use crate::server::{Reply, TestServer};
+use crate::server::{Reply, TestServer, Then, answer};
 use crate::session::Session;
+use crate::terminal::{HOLDER, NEVER_ENDS, TestTerminal};
 
 const FIRST_REQUESTS_OF_THE_HOOK_AND_THE_COMPANION: usize = 2;
 
@@ -64,6 +65,36 @@ fn the_computer_is_not_ready() {
         assert_done(&hook);
         assert!(!hook.output.contains("takes no work"), "{}", hook.output);
     }
+}
+
+#[test]
+fn each_of_the_three_waits_is_long() {
+    let session = Session::that_waits_for_a_work();
+    session.server.answers_each_list_with(Reply {
+        at_once: Vec::new(),
+        then: Then::After(
+            Duration::from_secs(4),
+            answer(
+                200,
+                r#"{"yours":[{"name":"move-the-button"}],"others":[],"free":[]}"#,
+            ),
+        ),
+    });
+    let hivemind = a_hivemind_whose_companion_is_slow(&session.agent);
+    let open = OpenSession::new();
+    let terminal = TestTerminal::whose_program_does(NEVER_ENDS);
+    let mut hook = hook_of(&hivemind, &session.computer, &open.process);
+
+    let hook = ran_with(hook.env(HOLDER, terminal.program()));
+
+    assert_done(&hook);
+    assert!(hook.output.contains("move-the-button"), "{}", hook.output);
+    let the_three_waits = Duration::from_secs(7);
+    assert!(
+        (the_three_waits..Duration::from_secs(9)).contains(&hook.lasted),
+        "{:?}",
+        hook.lasted
+    );
 }
 
 #[test]

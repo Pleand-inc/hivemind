@@ -58,6 +58,7 @@ pub mod signs;
 pub mod steps;
 pub mod take;
 pub mod tell;
+pub mod terminal_of_a_session;
 pub mod waiting_steps;
 pub mod watch;
 pub mod watched_work;

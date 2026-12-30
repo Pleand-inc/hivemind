@@ -40,6 +40,7 @@ use hivemind::settings_of_claude_code::{self, SettingsFile};
 use hivemind::show;
 use hivemind::take;
 use hivemind::tell;
+use hivemind::terminal_of_a_session::{Terminal, Told};
 use hivemind::watch::Clock;
 use hivemind::watcher;
 
@@ -74,11 +75,17 @@ enum Failure {
 struct Telling {
     reminder: String,
     notice: Option<String>,
+    to_the_terminal: Option<Told>,
 }
 
 struct ToldToAPerson {
     on_the_companion: Option<String>,
     telling: Option<Telling>,
+}
+
+struct SaidAtAStart {
+    answer: AnswerAtAStart,
+    to_the_terminal: Option<Told>,
 }
 
 impl fmt::Display for Failure {
@@ -226,7 +233,7 @@ fn works_of(
     session: &Session,
     settings: Result<Settings, settings::Failure>,
     own: &OwnFolder,
-) -> Result<String, Cause> {
+) -> Result<Telling, Cause> {
     let settings = settings.map_err(Cause::Settings)?;
     let key = key::of_this_computer(own).map_err(Cause::Key)?;
     let line_on_the_work = line_on_the_work_of(session).map_err(Cause::OwnPathNotKnown)?;
@@ -237,7 +244,12 @@ fn works_of(
         LONGEST_WAIT_OF_A_HOOK,
     )
     .map_err(|cause| Cause::NoListAtTheAddressIn(settings::file_of(own), cause))?;
-    Ok(reminder::with_the_works(&line_on_the_work, &works, read_at))
+    Ok(Telling {
+        reminder: reminder::with_the_works(&line_on_the_work, &works, read_at),
+        notice: None,
+        to_the_terminal: Told::of_the_one_held_in(&works)
+            .and_then(|told| told.unless_a_work_has(session)),
+    })
 }
 
 fn telling_without_the_works(line_on_the_work: &str, cause: &Cause) -> Telling {
@@ -247,6 +259,7 @@ fn telling_without_the_works(line_on_the_work: &str, cause: &Cause) -> Telling {
             reminder::line_without_the_works(cause)
         ),
         notice: notice_for_a_person::line_on(cause, SystemTime::now()),
+        to_the_terminal: None,
     }
 }
 
@@ -258,16 +271,10 @@ fn telling_of_the_session(own: &OwnFolder, is_opened_by_a_person: bool) -> Optio
     let session = session_that_runs_it(own, |name| env::var_os(name));
     let told = reminder::session_that_is_told(session, is_opened_by_a_person)?;
     Some(match told {
-        Ok(session) => match works_of(&session, settings, own) {
-            Ok(reminder) => Telling {
-                reminder,
-                notice: None,
-            },
-            Err(cause) => {
-                let line_on_the_work = line_on_the_work_of(&session).unwrap_or_default();
-                telling_without_the_works(&line_on_the_work, &cause)
-            }
-        },
+        Ok(session) => works_of(&session, settings, own).unwrap_or_else(|cause| {
+            let line_on_the_work = line_on_the_work_of(&session).unwrap_or_default();
+            telling_without_the_works(&line_on_the_work, &cause)
+        }),
         Err(cause) => telling_without_the_works("", &Cause::SessionNotKnown(cause)),
     })
 }
@@ -298,35 +305,73 @@ fn told_without_a_home(cause: own_folder::Failure) -> ToldToAPerson {
     }
 }
 
+impl SaidAtAStart {
+    fn to_the_session_alone(reminder: Option<String>) -> Self {
+        Self {
+            answer: AnswerAtAStart::of(reminder, &[]),
+            to_the_terminal: None,
+        }
+    }
+}
+
 impl ToldToAPerson {
-    fn answer(self, is_after_a_compaction: bool) -> AnswerAtAStart {
-        let (reminder, notice) = self.telling.map_or((None, None), |telling| {
-            (Some(telling.reminder), telling.notice)
-        });
+    fn said(self, is_after_a_compaction: bool) -> SaidAtAStart {
+        let (reminder, notice, to_the_terminal) =
+            self.telling.map_or((None, None, None), |telling| {
+                (
+                    Some(telling.reminder),
+                    telling.notice,
+                    telling.to_the_terminal,
+                )
+            });
         let notice = notice.filter(|_| !is_after_a_compaction);
         let lines: Vec<_> = self.on_the_companion.into_iter().chain(notice).collect();
-        AnswerAtAStart::of(reminder, &lines)
+        SaidAtAStart {
+            answer: AnswerAtAStart::of(reminder, &lines),
+            to_the_terminal,
+        }
     }
+}
+
+fn terminal_of_this_session() -> Option<Terminal> {
+    Terminal::that_takes_part(|name| env::var_os(name))
 }
 
 fn answer_at_the_start_of_a_session(is_after_a_compaction: bool) -> Result<(), Failure> {
     let opened = hook::how_the_session_was_opened(|name| env::var_os(name))
         .map_err(Failure::SessionNotKnown)?;
-    let answer = match (opened, own_folder()) {
-        (Opened::InTheCloud, _) | (Opened::ByNoPerson, Err(_)) => AnswerAtAStart::of(None, &[]),
+    let said = match (opened, own_folder()) {
+        (Opened::InTheCloud, _) | (Opened::ByNoPerson, Err(_)) => {
+            SaidAtAStart::to_the_session_alone(None)
+        }
         (Opened::ByNoPerson, Ok(own)) => {
             let telling = telling_of_the_session(&own, false);
-            AnswerAtAStart::of(telling.map(|telling| telling.reminder), &[])
+            SaidAtAStart::to_the_session_alone(telling.map(|telling| telling.reminder))
         }
         (Opened::ByAPerson(process), Ok(own)) => {
-            begin_the_companion_and_tell(&own, &process).answer(is_after_a_compaction)
+            begin_the_companion_and_tell(&own, &process).said(is_after_a_compaction)
         }
         (Opened::ByAPerson(_), Err(cause)) => {
-            told_without_a_home(cause).answer(is_after_a_compaction)
+            told_without_a_home(cause).said(is_after_a_compaction)
         }
     };
-    let output = answer.output().map_err(Failure::AnswerNotPutIntoJson)?;
-    print(&output).map_err(Failure::NotPrinted)
+    let output = said
+        .answer
+        .output()
+        .map_err(Failure::AnswerNotPutIntoJson)?;
+    print(&output).map_err(Failure::NotPrinted)?;
+    if let (Some(told), Some(terminal)) = (said.to_the_terminal, terminal_of_this_session()) {
+        terminal.tell(&told);
+    }
+    Ok(())
+}
+
+fn tell_the_terminal_after_a_command(told: &Told) {
+    if let Some(terminal) = terminal_of_this_session()
+        && hook::is_known_to_be_opened_by_a_person(|name| env::var_os(name))
+    {
+        terminal.tell(told);
+    }
 }
 
 fn tell_that_the_person_left(
@@ -465,7 +510,11 @@ fn run(command: &Command) -> Result<(), Failure> {
                 .map_err(Failure::CommandOnTheRecord)?;
             let written = command_on_the_record::give(command, &own, &folder_of_claude_code()?)
                 .map_err(Failure::CommandOnTheRecord)?;
-            print(&written).map_err(Failure::NotPrinted)
+            print(&written.text).map_err(Failure::NotPrinted)?;
+            if let Some(told) = written.told_to_the_terminal {
+                tell_the_terminal_after_a_command(&told);
+            }
+            Ok(())
         }
         Command::WorkShow(word) => {
             let text = show::what_a_work_asks(&own()?, word).map_err(Failure::Show)?;
