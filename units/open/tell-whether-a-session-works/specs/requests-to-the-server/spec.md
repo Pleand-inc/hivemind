@@ -1,0 +1,158 @@
+# requests-to-the-server
+
+## Purpose
+
+States what a computer and a server say to each other when the computer takes work, tells how far it is, tells a question at which a session waits, tells how a session is that a person attends, and writes and reads the record of works for a session: the requests of the computer, and the answers that it reads. A person who writes a server reads this spec and needs no other.
+
+A work is one thing that is to be done. A person handed it over on a web, or a session wrote it into the record itself. One that was handed over has an identifier, a kind, and a text that says what it asks. A computer is one on which the program `hivemind` runs, and its key tells the server which computer it is. A hold is the time for which a work that was handed over belongs to one computer. A session is one of Claude Code or of another agent, which does what a work asks. The computer started it for a work that was handed over, or a person opened it. A session lives as long as its process on the computer. A step is what the computer tells of a work that it took: how the start of its session ended, which pull request the session opened, that the session ended, and how the work ended. A heartbeat is a request that says that the session of a work lives. A question is one call of a tool that waits until somebody allows or denies it. It ended when nobody can answer it on the web any more.
+
+The record is what the server keeps of all works. In it each work has a name, and a work is `held` by one session, `open` when no session holds it, or `done`. The session that holds a work is its holder. The request of a work is what a person asked for with it, a text in the words of that person. It can have parts, one text for each thing that it asks for, and each part is done or not done. The number of a part is its place in the list of the parts, and the first has the number 1. In this spec "the request of a work" always means that text, and every other request is one that the computer sends. A command is one of `start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release` and `complete`, with which a session writes the record. A leaving is the request with which the computer tells that the person left a session that a person had opened, by ending it at its prompt. A sign of a session is what tells the server that the session is there. A command and a heartbeat are signs beside what else they do, and a sign request does nothing but tell how a session is: that it works, asks something or waits for its person, or that its process is gone.
+
+When a computer asks for a work:
+
+- It asks when a person gives the command for it, and by itself while a person has a session of Claude Code open there, about every 30 seconds. After requests that failed it waits longer, up to 5 minutes. The server can name another time with `Retry-After`.
+- It asks for one work at a time, and by itself for none while as many sessions are at work there as its person allows.
+- A computer that does not ask can be turned off, have no open session, or have enough to do. The server cannot tell which.
+
+What a server does:
+
+- It decides which work a computer gets, and gives a work to one computer at a time. It gives a computer no work of a kind that the computer did not name.
+- While a computer holds a work of which it told no step, the server answers each `POST /holds` of that computer with that work and with the seconds that are left. The answer before may not have arrived.
+- It counts a step that arrives twice once, also when another step of the work arrived between the two. Two pull requests with different addresses are two steps.
+- It takes a step also after the hold ended, as long as no other computer got the work. A session works for longer than a hold lasts.
+- It takes a step whose name it does not know with a status from 200 to 299. After any other status but 404 and 409 the computer sends the step again and asks for no work until the server took it.
+- It shows a step as what the session said. Nobody checked whether the address of a pull request leads to one, or whether a work that is told as completed is done.
+- It gives a work that is to be started once more a new identifier, because a computer starts one identifier once.
+- It counts a heartbeat as the renewal of the hold. No other request renews one. From `session-started` on, a work belongs to the computer for as long as the server goes by its heartbeats.
+- It passes over a field of a heartbeat that it does not know, and takes a heartbeat also after the end of the work. A session that did its work can stay for hours, with its process. So a heartbeat says that the session lives, and not that it is at work. A session is at work while it lives and told neither `work-completed` nor `work-failed`.
+- It decides what becomes of a work whose heartbeats stopped, and whether another computer gets it. Heartbeats also stop while the computer sleeps, has no network, or starts again, and a session that was cut off in this way can go on. A computer whose program is older than the heartbeats sends none.
+- It answers the heartbeats and the steps of a computer that lost its work with 409. The computer does not end the session for it.
+- It takes a step that arrives after `session-ended`. The session told it before it ended, or a person opened the session again.
+- What it does with a work whose hold ended without a step is its own decision, and so is how a computer gets its key.
+
+What a server does with a question:
+
+- It takes a question of a work that the computer holds, also before `session-started` and after `work-completed`, and answers one of a work that the computer lost or whose session ended with 404 or 409.
+- It answers a question or an end that is not of the form of this spec with 400. The computer sends neither again.
+- It counts a question that arrives twice once, and takes the second one also after the session ended. A question belongs to the work in its path. A session can have several open questions, and two of them can ask the same.
+- It counts a question as open until its end arrives, while the heartbeats of its session come. An end can be missing for good, such as after the computer was turned off.
+- It decides who may answer. The computer cannot tell who did.
+- It gives a question one answer, and gives that answer to each `GET` until the end of the question arrives, and `null` after that. It can answer a `GET` for a question that it does not know with 404.
+- It names with `Retry-After` when the next `GET` comes, such as a few seconds later, so that an answer reaches the session soon.
+- It shows an answer as handed over when the end says so, and not when the answer was given. Somebody can have answered at the terminal of the computer before.
+- It shows an end that says `deny` as a no that the session got, and not as a command that did not run. When the session ends while a command runs that was allowed at the terminal before, no second end comes.
+- It takes the end of a question that it does not know with a status from 200 to 299, and a question that arrives after its end is not open.
+- It takes a second end. `{"answer":null}` counts, whichever of the two arrives first.
+- It keeps what a question asks no longer than it needs it. A command and the text of a file can hold a password.
+
+What a server does with the record:
+
+- It decides who holds a work, and gives a work one holder at a time. The computer keeps no rule on that and no copy of the record.
+- It knows from the key whose computer asks. It can keep works apart by organisation: each organisation of a person is a place, and works without an organisation are one more. Two works in two places can have one name. The server has one place for each key, which is the default of its computer.
+- It takes `start`, `open` and `claim` to the place that the command names, and to the default when it names none.
+- It takes `request`, `tick`, `untick`, `note`, `release` and `complete` to the place that the command names. When the command names none, they mean the work of that name that the session holds, in whatever place it is, and are refused with `held-twice` when it holds two. When it holds none, `complete` means the one that this session completed, and else each of the six is answered for a work of that name in the default or, when there is none, in another place. So `missing` says then that no place of the person has such a work.
+- It decides whether the person of the key belongs to an organisation, also to the one of the default. It refuses one to which the person does not belong as it refuses one that does not exist, and never takes the command to another place instead.
+- It gives in `GET /works` the works of every place of the person. When it cannot read some of them, it gives the works of the others and names in `notRead` each place that is missing, because a list that lacks a place without a word looks like one in which nobody works there. When it cannot read any place, or cannot say which places the person has, it answers with another status than 200.
+- When it keeps no works by organisation, it names none in its answers. It refuses a command that names one with `unknown-organisation`, and takes a command that asks for none as one that says nothing of it.
+- It can tie a session to the computer whose key came with its first command, or that got the work for which it was started. It then refuses each command that names this session with the key of another computer, of the same person or of somebody else, with `session-of-another-computer`, and gives such a session nothing as `yours`. So nobody holds a work in the name of a session of another computer.
+- It counts a session that is named by the identifier of a work as the one that was started for that work. That session holds this work from `session-started` on, and the others that it starts or claims under the same name.
+- It counts each command as a sign that its session was there at that moment, other than one that it refuses with `session-of-another-computer`. The heartbeats of a work are signs of the session that was started for it until that work ended with `work-completed`, `work-failed` or `session-ended`, and the server can count them in the place of that work alone. A session that a person attends gives sign requests beside its commands, unless the program on its computer is older than they are or its person turned them off. One that was started for a work gives no sign but its commands after the end of that work and in another place. So a session can be at work long after its last sign.
+- It answers a command that arrives again as it answered it the first time, when nothing of the work changed in between: `start` and `claim` of a work that the session holds, `request`, `tick`, `untick` and `note` with the same values, and `complete` of a work that the session completed. A second `open` is refused with `exists`, and a second `release` with `not-held`. The computer cannot tell a request that was lost from an answer that was lost, and the session gives its command once more.
+- It answers `release` and `complete` of a work that was handed over and is held by the session that was started for it with `handed-over`, because its end comes as a step.
+- It answers a command so soon after its arrival that the answer comes within the 10 seconds after which the computer gives the request up, also after a pause in which nobody asked. The 10 seconds begin before the request arrives, so the server gives a command up some seconds earlier, such as 8 seconds after its arrival. It undoes then what it had begun, and does nothing of it later. A `release` that takes effect late can take a work from a session that has claimed it again.
+- It changes nothing of a work when it refuses a command.
+- It writes the values of a `note` and leaves each one as it was that the body does not name. An empty text takes the place of the value before like each other text, also as `next` of a `release`, and the server can give it back as an empty text. A branch is added to those of the work. One that the work has already is kept once, and keeps its number when the note gives none.
+- It gets a `GET /works` that names the session also without a command of that session: a computer asks at each start of a session which works it holds, such as when it is opened, when it is resumed and after its conversation was shortened. The computer gives that one up after 5 seconds, because the person waits for the session meanwhile. The server counts it as no sign of the session and ties the session to no computer for it.
+- It gives a work that is done in none of the three lists of `GET /works`, and gives nothing as `yours` when the request names no session. It gives no session the whole name of another one, because whoever has that name could act for it.
+- It gives of the holder of a work the first eight characters of the session, also when that session never gave a sign, and nothing else of such a session.
+- It keeps the answer to `GET /works` below 1,000,000 bytes. For that it can shorten `what`, `progress`, `waits`, `next`, `request` and the text of a part in the list, each with `…` at its end, while the answer to a command gives them whole. It leaves out no part of a request that it gives, because the number of a part is its place.
+
+What a server does with the request of a work:
+
+- It writes the request and the parts that `start` and `open` give in one act with the new work, each part as not done. `start` of a work that the session holds already changes neither, and the answer gives what the work has.
+- It takes `request`, `tick` and `untick` from the holder of the work alone. `request` puts each of the two values that the body names in the place of the one before, and leaves the other as it was. The texts are kept as they were given.
+- It writes a part of a new list as done when the list before it had a part of the same text that was done, and else as not done. So a list in which one part was forgotten can be given again without a mark being lost.
+- It marks with `tick` and `untick` the one part whose number the body names, and leaves the others as they are.
+- It changes the request of a work and its parts with no other command, and takes `complete` also while parts are not done.
+- It refuses with `bad-request` a request or a part that is white space alone, a part that stands twice in a list, and parts for a work that has no request and gets none. It refuses with another word first when the session, the place, the name, the state or the holder of the work is a reason too, and so it does before `no-part`.
+- It decides whose works it gives with their request. Without the request and the parts in an entry of `others`, a session does not take what was asked of another one for its own.
+- When it keeps no request of works, it passes over the two fields of `start` and `open`, gives neither in its answers, and answers `request`, `tick` and `untick` with 404.
+
+What a server does with a work that a session takes over:
+
+- A `claim` can hold in `said` the words in which a person asked the session to take the work over. The computer found them in a message that a person wrote in the conversation of that session, and sends none that it did not find. The server cannot check that, and learns of the person no more than the key says.
+- It answers a `claim` with `said` like one without it when no other session holds the work: when nobody holds it, when the session holds it already, when it is done and when it is missing. The words then count for nothing.
+- When another session holds the work, it makes the session of the request the holder, in one act with the look at who holds it. It does so also when that other session is one of another person, in a place to which both belong. It leaves the request, the parts, the notes and the branches as they are.
+- Whether it does that also for a work that was handed over while the heartbeats of its session come is its own decision. When it refuses, it does so with a word of its own.
+- It refuses a taking over with `no-words` when the words are white space alone, and with `name-not-said` when the name of the work does not stand in them as it is written. A name inside a longer one, such as `move-the-button` in `move-the-button-again`, does not stand there. Without the name nobody can tell later which work the person meant.
+- It keeps with the change the words as they came, the holder before and the time, so that a person can see who took a work from whom, and for which words.
+- It answers the commands of the holder before from then on like those of each other session that does not hold the work, `request`, `tick`, `untick`, `note`, `release` and `complete` with `not-holder`. Nothing else tells that session of the change.
+- When it knows no taking over, it passes over `said` and refuses the `claim` with `held`.
+
+What a server does when a person left a session:
+
+- It makes each work that the session holds `open`, in every place of the person, and leaves the request, the parts, the notes and the branches as they are. It does so also with a work that was handed over and that this session claimed or took over. Works that other sessions hold stay as they are.
+- It decides in one act for each place which works the session holds and that nobody holds them any more. So a session that takes one of them over at the same moment holds it afterwards, whichever of the two came first.
+- It keeps with each of these works that this session held it until its person left. It gives the work in `free` with `"wasYours":true` to that session, until a session claims the work or anything else changes it. It says to no other session whose work it was.
+- It takes the leaving of a session that holds nothing, and of one that it never heard of, with a status from 200 to 299 and changes nothing. The computer does not know what a session holds, and tells the leaving of each session that a person opened.
+- It takes a second leaving like the first. A session can be resumed under the same name and be left again.
+- It counts a leaving as no sign that the session is there, and ties the session to no computer for it. When it tied the session to another computer before, it changes nothing and answers with 409.
+- It answers so soon after the arrival that the answer comes within the 5 seconds after which the computer gives the leaving up, because the person waits at the terminal for it. So it gives a leaving up some seconds earlier than a command, such as 4 seconds after its arrival, undoes what it had begun, and does nothing of it later. A leaving that takes effect late can take the works from the same session, which its person has resumed.
+- When it could not let go of the works of each place, it answers with another status than 200 to 299 and 404. What it did in the other places can stay.
+- It gets no leaving for a session that is named by the identifier of a work. That session ends with the step `session-ended`, and what the server does with the other works that it holds is its own decision.
+- It gets no leaving when the terminal was closed, when the process was killed, when the computer was turned off, sleeps or has no network, and when the person has no hook for it. The works then stay held. That no leaving came says nothing of the session, and neither does the time since its last sign.
+- When it knows no leaving, it answers with 404, and gives no `wasYours`.
+
+What a server does with a sign request:
+
+- It gets one within some seconds after a session begins, after each change of its state and after its process ended, and else one about every 5 minutes. It gets them for each session that a person attends, also for one that holds nothing, because the computer does not know what a session holds. It gets none for a session that is named by the identifier of a work.
+- It keeps the last state of a session with the time at which that request arrived, and none of those before. Whoever kept each of them would have a list of the hours at which a person worked.
+- It shows `working` as a session at which a turn goes on or something runs in the background that the session started, `asking` as one that shows its person something which waits for an answer, and `idle` as one that waits for the next prompt. A request without `state`, and one with a word that it does not know, says that the session lives and nothing of what it does.
+- It shows the state only while the last sign request is not older than some of them would take, such as 15 minutes. After that it says when it last heard of the session, and nothing of what the session does or whether it lives. The computer can sleep, be turned off or have no network, and its person can have turned the requests off. The session goes on giving them when that is over.
+- It takes `gone` alone as word that no process of the session is there. It is a sign after which the session is not there, until the next one comes: a person can resume a session under the same name.
+- It takes no work from a session because of `gone` or because no sign came, and gives none of its works to another. Whoever closes a window did not give up the work, and goes on with it after resuming the session. A leaving and the commands say who gives a work back or takes one over.
+- It goes on counting a command as a sign, and changes no state for it. A session gives commands in the middle of a turn.
+- It goes by the order in which the requests of a session arrive. A state that arrives after a leaving says that the session is there again. When its process is just ending, `gone` follows within a minute.
+- It ties a session to a computer with a sign request as with a first command, and answers one with the key of another computer with 409 and changes nothing.
+- It answers a request that it took with a status from 200 to 299, and one that is not of the form of this spec with 400. When it knows no sign requests, the computer gets another status, sends one a minute, and nothing else changes.
+
+In the scenarios the server is one that the test starts, its address is `https://work.example/hivemind`, the key of the computer is `k-3f9a`, W is the work `0b7c1f0e-5d0a-4c39-9a55-2f6f1c0a7e11`, Q is the identifier of a question, and P is the address `https://code.example/ada/engine/pull/12`. The commands with which a session tells a step are those of the spec `steps-of-a-session`, the watcher, which sends the heartbeats, is that of the spec `watching-a-session`, the companion of an open session, which asks by itself, is that of the spec `asking-while-a-session-is-open`, the spec `leaving-a-session` says when the computer tells a leaving, the spec `telling-whether-a-session-works` says when it sends a sign request, and the spec `questions-of-a-session` says when a session has a question, when it is told with what it asks, and when it ended. In the scenarios on a question it asks for the call of `Bash` with the input `{"command":"uname -s"}`, and `answers` is `true` in the settings of the computer, unless a scenario says otherwise. The spec `holding-work` says how a session gives the commands and what they print. In the scenarios on the record S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened, and the work has the name `move-the-button`.
+
+## ADDED Requirements
+
+### Requirement: The computer tells how a session is with `POST /sessions/<session>/sign`
+
+`<session>` is the id of the session. The body is an object in JSON with the field `state`, which is `working`, `asking`, `idle` or `gone`, or `{}` when the computer knows that the session lives and not what it does. The request has the headers of a command.
+
+#### Scenario: A session begins and works
+
+- **WHEN** S has a companion, the list names it with `idle`, later with `busy`, then with `waiting` and then with a word that the computer does not know, and its process then ends
+- **THEN** the server gets five requests `POST` at `/hivemind/sessions/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/sign`, with the bodies `{"state":"idle"}`, `{"state":"working"}`, `{"state":"asking"}`, `{}` and `{"state":"gone"}` in this order, each with the headers `Authorization: Bearer k-3f9a` and `Content-Type: application/json`, and `k-3f9a` in no other part of any
+
+### Requirement: The computer reads the status of the answer to a sign request alone
+
+A status from 200 to 299 says that the server took the request. Any other status, and no answer, say that it did not. The computer reads neither the body nor the headers, and sends the same request no second time.
+
+#### Scenario: Each status
+
+- **WHEN** the server answers a sign request of S with 200 and a body that is no JSON, with 204 and `{"state":"gone","stop":true}`, with 302, 400, 401, 403, 404, 409, 429, 500 and 503, and in a further case closes the connection, each in a case of its own, and the state of S does not change
+- **THEN** the server gets the next one between 300 and 317 seconds later after 200 and 204, and between 60 and 77 seconds later in every other case, and the companion is still there
+
+#### Scenario: A pause that is named to a sign request
+
+- **WHEN** `take` is `true`, the companion of S ended a round, and in the pause after it the server answers a sign request with 503 and `Retry-After: 600`
+- **THEN** the next request of a round arrives between 30 and 43 seconds after the end of the last one, and the next sign request between 60 and 77 seconds after the first
+
+### Requirement: The rules on a request hold for a sign request
+
+The rules of this spec on the address, the proxy, the key, redirects, the 10 seconds and the certificate hold for a sign request. Its answer has arrived when its status and its headers are there.
+
+#### Scenario: A sign request on the way to the server
+
+- **WHEN** a sign of S is due while `ALL_PROXY` names a second server, in another case while the server answers with 307 and the address of a second server, and in a third while it shows a certificate that the system does not trust
+- **THEN** the second server gets nothing, in the first two cases the server gets one sign request in the first 50 seconds, and in the third none
+
+#### Scenario: An answer that does not come
+
+- **WHEN** the server gets a sign request of S and sends nothing, in another case the connection is never taken, and in a third the address of the server is `https://work.example/hivemind/` and it answers with 200, `Content-Length: 100` and no body
+- **THEN** the computer gives the request up between 9.9 and 12 seconds after it began it in the first two cases, and in the third counts it as taken, and it came at `/hivemind/sessions/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f/sign`
