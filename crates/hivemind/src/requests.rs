@@ -1,25 +1,40 @@
 use std::fmt;
 use std::time::Duration;
 
-use http::header::{AUTHORIZATION, RETRY_AFTER};
+use http::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
 use http::{HeaderValue, Response, StatusCode};
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig};
-use ureq::typestate::WithBody;
-use ureq::{Agent, Body, RequestBuilder};
+use ureq::{Agent, AsSendBody, Body};
 
 use crate::address::Address;
 use crate::decision::Decision;
 use crate::identifier::Identifier;
 use crate::key::Key;
 use crate::pull_request::PullRequest;
+use crate::time_of_a_session::TimeOfASession;
 
 pub const LONGEST_WAIT: Duration = Duration::from_secs(10);
 pub const LONGEST_WAIT_OF_A_HOOK: Duration = Duration::from_secs(5);
 const MOST_BYTES_OF_AN_ANSWER: u64 = 1_000_000;
 const KIND: &str = "session";
 const ASKS_FOR_A_WORK: &str = r#"{"kinds":["session"]}"#;
+const JSON: &str = "application/json";
+const MERGE_PATCH: &str = "application/merge-patch+json";
+
+pub enum Method {
+    Get,
+    Post(String),
+    Put(String),
+    Patch(String),
+    Delete,
+}
+
+pub struct Request {
+    pub method: Method,
+    pub path: String,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum Field {
@@ -96,6 +111,7 @@ pub struct Work {
     pub id: Identifier,
     pub held_for_seconds: u64,
     pub asks: String,
+    pub time: TimeOfASession,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -181,13 +197,6 @@ pub enum Sign {
     Gone,
 }
 
-#[derive(Serialize)]
-struct ToldQuestion {
-    question: String,
-    #[serde(flatten)]
-    asked: Option<Asked>,
-}
-
 #[derive(Deserialize)]
 #[serde(expecting = "an object")]
 struct AnswerOnTheWeb {
@@ -205,6 +214,8 @@ struct GivenWork {
     #[serde(rename = "heldForSeconds")]
     held_for_seconds: u64,
     asks: String,
+    #[serde(default, rename = "endsAfterSeconds")]
+    time: TimeOfASession,
     #[serde(flatten)]
     _others: IgnoredAny,
 }
@@ -259,9 +270,19 @@ impl Sign {
             Self::Lives(Some(StateOfASession::Working)) => r#"{"state":"working"}"#,
             Self::Lives(Some(StateOfASession::Asking)) => r#"{"state":"asking"}"#,
             Self::Lives(Some(StateOfASession::Idle)) => r#"{"state":"idle"}"#,
-            Self::Lives(None) => "{}",
+            Self::Lives(None) => r#"{"state":"unknown"}"#,
             Self::Gone => r#"{"state":"gone"}"#,
         }
+    }
+}
+
+impl QuestionOfAWork {
+    fn path(&self) -> String {
+        format!(
+            "/works/{}/questions/{}",
+            self.work.text(),
+            self.question.text()
+        )
     }
 }
 
@@ -307,6 +328,7 @@ fn work_in(given: GivenWork) -> Result<Work, Failure> {
         id,
         held_for_seconds: given.held_for_seconds,
         asks: given.asks,
+        time: given.time,
     })
 }
 
@@ -352,15 +374,14 @@ fn reception_by(status: StatusCode) -> Result<ReceptionOfAQuestion, Failure> {
 
 const fn body_of_an_end(handed_over: Option<Decision>) -> &'static str {
     match handed_over {
-        Some(Decision::Allow) => r#"{"answer":"allow"}"#,
-        Some(Decision::Deny) => r#"{"answer":"deny"}"#,
-        None => r#"{"answer":null}"#,
+        Some(Decision::Allow) => r#"{"state":"ended","answer":"allow"}"#,
+        Some(Decision::Deny) => r#"{"state":"ended","answer":"deny"}"#,
+        None => r#"{"state":"ended","answer":null}"#,
     }
 }
 
 fn agent() -> Agent {
     Agent::config_builder()
-        .timeout_global(Some(LONGEST_WAIT))
         .max_redirects(0)
         .proxy(None)
         .http_status_as_error(false)
@@ -419,61 +440,58 @@ impl Server {
         Ok(answer)
     }
 
-    fn post_to(&self, path: &str) -> RequestBuilder<WithBody> {
-        self.agent
-            .post(self.address.followed_by(path))
-            .header(AUTHORIZATION, self.header_with_the_key())
-            .content_type("application/json")
-    }
-
-    fn answer_to(&mut self, path: &str, body: &str) -> Result<Response<Body>, Failure> {
-        let answer = self.post_to(path).send(body);
-        self.arrived(answer, LONGEST_WAIT)
-    }
-
-    fn answer_at(&mut self, path: &str, longest: Duration) -> Result<Response<Body>, Failure> {
-        let answer = self
+    fn sent(
+        &self,
+        request: http::Result<http::Request<impl AsSendBody>>,
+        longest: Duration,
+    ) -> Result<Response<Body>, ureq::Error> {
+        let request = self
             .agent
-            .get(self.address.followed_by(path))
-            .header(AUTHORIZATION, self.header_with_the_key())
-            .config()
+            .configure_request(request?)
             .timeout_global(Some(longest))
-            .build()
-            .call();
+            .build();
+        self.agent.run(request)
+    }
+
+    fn answer_to(
+        &mut self,
+        request: Request,
+        longest: Duration,
+    ) -> Result<Response<Body>, Failure> {
+        let head = |method| {
+            http::Request::builder()
+                .method(method)
+                .uri(self.address.followed_by(&request.path))
+                .header(AUTHORIZATION, self.header_with_the_key())
+        };
+        let with_a_body = |method, kind, body: String| {
+            self.sent(head(method).header(CONTENT_TYPE, kind).body(body), longest)
+        };
+        let answer = match request.method {
+            Method::Get => self.sent(head(http::Method::GET).body(()), longest),
+            Method::Delete => self.sent(head(http::Method::DELETE).body(()), longest),
+            Method::Post(body) => with_a_body(http::Method::POST, JSON, body),
+            Method::Put(body) => with_a_body(http::Method::PUT, JSON, body),
+            Method::Patch(body) => with_a_body(http::Method::PATCH, MERGE_PATCH, body),
+        };
         self.arrived(answer, longest)
     }
 
-    pub fn whole_answer_to(&mut self, path: &str, body: &str) -> Result<WholeAnswer, Failure> {
-        self.answer_to(path, body)
-            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT))
-    }
-
-    pub fn whole_answer_to_a_hook(
+    pub fn whole_answer_to(
         &mut self,
-        path: &str,
-        body: &str,
-    ) -> Result<WholeAnswer, Failure> {
-        let answer = self
-            .post_to(path)
-            .config()
-            .timeout_global(Some(LONGEST_WAIT_OF_A_HOOK))
-            .build()
-            .send(body);
-        self.arrived(answer, LONGEST_WAIT_OF_A_HOOK)
-            .and_then(|answer| WholeAnswer::of(answer, LONGEST_WAIT_OF_A_HOOK))
-    }
-
-    pub fn whole_answer_at(
-        &mut self,
-        path: &str,
+        request: Request,
         longest: Duration,
     ) -> Result<WholeAnswer, Failure> {
-        self.answer_at(path, longest)
+        self.answer_to(request, longest)
             .and_then(|answer| WholeAnswer::of(answer, longest))
     }
 
     pub fn next_work(&mut self) -> Result<Option<Work>, Failure> {
-        let answer = self.answer_to("/holds", ASKS_FOR_A_WORK)?;
+        let request = Request {
+            method: Method::Post(ASKS_FOR_A_WORK.to_owned()),
+            path: "/holds".to_owned(),
+        };
+        let answer = self.answer_to(request, LONGEST_WAIT)?;
         if answer.status() != StatusCode::OK {
             return Err(Failure::AnotherStatus(answer.status()));
         }
@@ -483,9 +501,11 @@ impl Server {
     }
 
     pub fn tell(&mut self, step: &Step, id: &Identifier) -> Result<Reception, Failure> {
-        let status = self
-            .answer_to(&format!("/works/{}/steps", id.text()), &step.body())?
-            .status();
+        let request = Request {
+            method: Method::Post(step.body()),
+            path: format!("/works/{}/steps", id.text()),
+        };
+        let status = self.answer_to(request, LONGEST_WAIT)?.status();
         if status.is_success() {
             Ok(Reception::Taken)
         } else if [StatusCode::NOT_FOUND, StatusCode::CONFLICT].contains(&status) {
@@ -496,16 +516,23 @@ impl Server {
     }
 
     pub fn send_a_heartbeat_of(&mut self, id: &Identifier) -> Result<(), Failure> {
-        self.answer_to(&format!("/works/{}/heartbeats", id.text()), "{}")
-            .map(drop)
+        let request = Request {
+            method: Method::Post("{}".to_owned()),
+            path: format!("/works/{}/heartbeats", id.text()),
+        };
+        self.answer_to(request, LONGEST_WAIT).map(drop)
     }
 
     pub fn tell_the_leaving_of(
         &mut self,
         session: &Identifier,
     ) -> Result<ReceptionOfALeaving, Failure> {
+        let request = Request {
+            method: Method::Patch(r#"{"state":"left"}"#.to_owned()),
+            path: format!("/sessions/{}", session.text()),
+        };
         let status = self
-            .whole_answer_to_a_hook(&format!("/sessions/{}/leave", session.text()), "{}")?
+            .whole_answer_to(request, LONGEST_WAIT_OF_A_HOOK)?
             .status;
         if status.is_success() {
             Ok(ReceptionOfALeaving::Taken)
@@ -521,9 +548,11 @@ impl Server {
         session: &Identifier,
         sign: Sign,
     ) -> Result<(), Failure> {
-        let status = self
-            .answer_to(&format!("/sessions/{}/sign", session.text()), sign.body())?
-            .status();
+        let request = Request {
+            method: Method::Patch(sign.body().to_owned()),
+            path: format!("/sessions/{}", session.text()),
+        };
+        let status = self.answer_to(request, LONGEST_WAIT)?.status();
         if status.is_success() {
             Ok(())
         } else {
@@ -536,12 +565,17 @@ impl Server {
         id: &QuestionOfAWork,
         asked: Option<Asked>,
     ) -> Result<ReceptionOfAQuestion, Failure> {
-        let told = ToldQuestion {
-            question: id.question.text().to_owned(),
-            asked,
+        let body = asked
+            .map_or_else(
+                || Ok("{}".to_owned()),
+                |asked| serde_json::to_string(&asked),
+            )
+            .map_err(Failure::NotPutIntoJson)?;
+        let request = Request {
+            method: Method::Put(body),
+            path: id.path(),
         };
-        let body = serde_json::to_string(&told).map_err(Failure::NotPutIntoJson)?;
-        self.answer_to(&format!("/works/{}/questions", id.work.text()), &body)
+        self.answer_to(request, LONGEST_WAIT)
             .and_then(|answer| reception_by(answer.status()))
     }
 
@@ -550,24 +584,24 @@ impl Server {
         id: &QuestionOfAWork,
         handed_over: Option<Decision>,
     ) -> Result<(), Failure> {
-        self.answer_to(
-            &format!(
-                "/works/{}/questions/{}/end",
-                id.work.text(),
-                id.question.text()
-            ),
-            body_of_an_end(handed_over),
-        )
-        .and_then(|answer| reception_by(answer.status()))
-        .map(drop)
+        let request = Request {
+            method: Method::Patch(body_of_an_end(handed_over).to_owned()),
+            path: id.path(),
+        };
+        self.answer_to(request, LONGEST_WAIT)
+            .and_then(|answer| reception_by(answer.status()))
+            .map(drop)
     }
 
     pub fn answer_to_a_question(
         &mut self,
         id: &QuestionOfAWork,
     ) -> Result<AnswerToAQuestion, Failure> {
-        let path = format!("/works/{}/questions/{}", id.work.text(), id.question.text());
-        let answer = self.answer_at(&path, LONGEST_WAIT)?;
+        let request = Request {
+            method: Method::Get,
+            path: id.path(),
+        };
+        let answer = self.answer_to(request, LONGEST_WAIT)?;
         match answer.status() {
             StatusCode::OK => {
                 let given: AnswerOnTheWeb = serde_json::from_slice(&body_of(answer, LONGEST_WAIT)?)

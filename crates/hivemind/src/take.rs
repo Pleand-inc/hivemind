@@ -12,6 +12,7 @@ use crate::hold::Hold;
 use crate::identifier::Identifier;
 use crate::key;
 use crate::list_of_sessions::Session;
+use crate::load::Load;
 use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
 use crate::process::Process;
@@ -49,9 +50,16 @@ pub struct EnoughAtWork {
 }
 
 #[derive(Debug)]
+pub struct Busy {
+    load: Load,
+    limit: u32,
+}
+
+#[derive(Debug)]
 pub enum Notice {
     NoWork,
     EnoughAtWork(EnoughAtWork),
+    Busy(Busy),
     Unread(record::Failure),
     Untaken(UntakenStep),
     Unwatched(Unwatched),
@@ -89,6 +97,7 @@ pub struct LockOfTheRun {
 
 struct Ready {
     concurrent: u64,
+    load: u32,
     folder: PathBuf,
     agent: Program,
     sessions: Program,
@@ -98,6 +107,7 @@ struct Ready {
 pub struct Taking {
     own: OwnFolder,
     concurrent: u64,
+    load: u32,
     agent: Agent,
     sessions: Program,
     server: Server,
@@ -157,11 +167,23 @@ impl fmt::Display for EnoughAtWork {
     }
 }
 
+impl fmt::Display for Busy {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "No work is asked for, because the computer is busy: its load of the last minute is {:.1} for each processor, and \"load\" is {}.",
+            self.load.for_each_processor(),
+            self.limit
+        )
+    }
+}
+
 impl fmt::Display for Notice {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoWork => formatter.write_str("The server has no work for this computer."),
             Self::EnoughAtWork(sessions) => sessions.fmt(formatter),
+            Self::Busy(computer) => computer.fmt(formatter),
             Self::Unread(cause) => cause.fmt(formatter),
             Self::Untaken(step) => step.fmt(formatter),
             Self::Unwatched(session) => session.fmt(formatter),
@@ -244,6 +266,7 @@ fn ready_on_this_computer(own: &OwnFolder) -> Result<Ready, Failure> {
     let key = key::of_this_computer(own).map_err(Failure::Key)?;
     Ok(Ready {
         concurrent: settings.concurrent,
+        load: settings.load,
         folder: settings.folder,
         agent: settings.agent,
         sessions: settings.sessions,
@@ -276,6 +299,7 @@ impl LockOfTheRun {
             records: record::all(&self.own).map_err(Failure::Record)?,
             own: self.own.clone(),
             concurrent: ready.concurrent,
+            load: ready.load,
             agent: Agent {
                 program: ready.agent,
                 folder: ready.folder,
@@ -319,6 +343,13 @@ impl Taking {
         (!has_room(at_work, self.concurrent)).then_some(EnoughAtWork {
             works,
             concurrent: self.concurrent,
+        })
+    }
+
+    fn busy_with(&self, load: Load) -> Option<Busy> {
+        load.is_as_high_as(self.load).then_some(Busy {
+            load,
+            limit: self.load,
         })
     }
 
@@ -396,12 +427,13 @@ impl Taking {
     }
 
     fn start(&mut self, work: Work, asked: Moment) -> Result<(), Failure> {
-        let record = Record {
+        let mut record = Record {
             id: work.id,
             asks: work.asks,
             state: State::Starting,
             told: false,
             session: None,
+            ends_at: None,
             steps: Steps::default(),
         };
         self.keep(&record)?;
@@ -410,7 +442,10 @@ impl Taking {
             asked,
         };
         match self.start_a_session(&record.id, &hold) {
-            Ok(session) => self.tell_that_it_started(record, session),
+            Ok(session) => {
+                record.ends_at = work.time.last_millisecond_from(Moment::now().by_the_day);
+                self.tell_that_it_started(record, session)
+            }
             Err(cause) => self.tell_that_it_failed(record, cause),
         }
     }
@@ -435,7 +470,7 @@ impl Taking {
         }
     }
 
-    fn take_one_work_unless(&mut self, enough: Option<EnoughAtWork>) -> Result<(), Failure> {
+    fn take_one_work_unless(&mut self, held_back: Vec<Notice>) -> Result<(), Failure> {
         for work in self.records.works_whose_sessions_are_at_work() {
             self.start_the_watcher(&work);
         }
@@ -444,8 +479,8 @@ impl Taking {
             self.notices.extend(unread.into_iter().map(Notice::Unread));
             return Err(Failure::Record(cause));
         }
-        let is_to_ask = enough.is_none();
-        self.notices.extend(enough.map(Notice::EnoughAtWork));
+        let is_to_ask = held_back.is_empty();
+        self.notices.extend(held_back);
         for record in read {
             self.tell_what_waits(record)?;
         }
@@ -456,8 +491,8 @@ impl Taking {
         }
     }
 
-    fn run_unless(mut self, enough: Option<EnoughAtWork>) -> Run {
-        let end = self.take_one_work_unless(enough).and_then(|()| {
+    fn run_unless(mut self, held_back: Vec<Notice>) -> Run {
+        let end = self.take_one_work_unless(held_back).and_then(|()| {
             self.unwatched
                 .pop()
                 .map_or(Ok(()), |last| Err(Failure::Unwatched(last)))
@@ -474,13 +509,14 @@ impl Taking {
 
     #[must_use]
     pub fn run(self) -> Run {
-        self.run_unless(None)
+        self.run_unless(Vec::new())
     }
 
     #[must_use]
-    pub fn run_unless_enough_sessions_are_at_work(self) -> Run {
-        let enough = self.enough_at_work();
-        self.run_unless(enough)
+    pub fn run_when_there_is_room_beside(self, load: Option<Load>) -> Run {
+        let enough = self.enough_at_work().map(Notice::EnoughAtWork);
+        let busy = load.and_then(|load| self.busy_with(load)).map(Notice::Busy);
+        self.run_unless(enough.into_iter().chain(busy).collect())
     }
 }
 

@@ -86,13 +86,13 @@ fn names_that_a_shell_or_the_command_would_read_otherwise() {
         &[&format!("\n{LET_GO_OF}  {first}\n  {second}\n")],
     );
     for (command, name, organization) in [
-        (first, "oil-the-lift", "Ada's $HOME"),
+        (first, "oil-the-lift", "Ada%27s%20%24HOME"),
         (second, "-a", "Acme"),
     ] {
         assert_eq!(
             said_by_a_shell_that_runs(command),
             [format!(
-                r#"POST /works/{name}/claim {{"session":"{S}","organization":"{organization}"}}"#
+                "PUT /works/{name}/holders/{S}?organization={organization} {{}}"
             )]
         );
     }

@@ -7,16 +7,16 @@ use crate::processes::LONGEST_WAIT;
 use crate::server::{Reply, asked_for_the_answer_to};
 use crate::session_at_a_question::{
     ALLOWS, INPUT, LONGER_THAN_SOME_REQUESTS, SessionAtAQuestion, assert_ended_with,
-    assert_that_it_waits_and_printed_nothing, body_with_the_identifier_alone, event, event_with,
-    input_of, question_in,
+    assert_that_it_waits_and_printed_nothing, event, event_with, input_of, question_in,
+    told_without_what_it_asks,
 };
 use crate::work::{KEY, W};
 
 const MOST_BYTES_OF_AN_INPUT: usize = 65_536;
 
-fn end_of_a_body_with(input: &str, cut: bool) -> String {
+fn body_with(input: &str, cut: bool) -> String {
     let input = serde_json::to_string(input).unwrap();
-    format!(r#","tool":"Bash","input":{input},"cut":{cut}}}"#)
+    format!(r#"{{"tool":"Bash","input":{input},"cut":{cut}}}"#)
 }
 
 #[test]
@@ -40,16 +40,13 @@ fn the_requests_of_a_question() {
     let [telling, asking, ending] = &seen.requests[..] else {
         panic!("{:#?}", seen.said())
     };
-    let question = question_in(&telling.body);
+    let question = question_in(&telling.line);
     assert!(Identifier::of(&question).is_some(), "{question}");
     assert_eq!(
         telling.line,
-        format!("POST /hivemind/works/{W}/questions HTTP/1.1")
+        format!("PUT /hivemind/works/{W}/questions/{question} HTTP/1.1")
     );
-    assert_eq!(
-        telling.body,
-        format!(r#"{{"question":"{question}""#) + &end_of_a_body_with(INPUT, false)
-    );
+    assert_eq!(telling.body, body_with(INPUT, false));
     assert_eq!(telling.header("content-type"), Some("application/json"));
     assert_eq!(names_of_the_headers_of(telling), NAMES_OF_THE_HEADERS);
     assert_eq!(
@@ -63,10 +60,13 @@ fn the_requests_of_a_question() {
     );
     assert_eq!(
         ending.line,
-        format!("POST /hivemind/works/{W}/questions/{question}/end HTTP/1.1")
+        format!("PATCH /hivemind/works/{W}/questions/{question} HTTP/1.1")
     );
-    assert_eq!(ending.body, r#"{"answer":"allow"}"#);
-    assert_eq!(ending.header("content-type"), Some("application/json"));
+    assert_eq!(ending.body, r#"{"state":"ended","answer":"allow"}"#);
+    assert_eq!(
+        ending.header("content-type"),
+        Some("application/merge-patch+json")
+    );
     assert_eq!(names_of_the_headers_of(ending), NAMES_OF_THE_HEADERS);
     for request in [telling, asking, ending] {
         assert_eq!(request.header("authorization"), Some("Bearer k-3f9a"));
@@ -102,7 +102,7 @@ fn the_edge_of_an_input() {
         let telling = waiting.next_telling();
 
         assert!(
-            telling.ends_with(&end_of_a_body_with(sent, cut)),
+            telling.ends_with(&body_with(sent, cut)),
             "{cut}: {} bytes",
             telling.len()
         );
@@ -121,10 +121,7 @@ fn an_event_without_an_input() {
 
         let telling = waiting.next_telling();
 
-        assert!(
-            telling.ends_with(&end_of_a_body_with("{}", false)),
-            "{telling}"
-        );
+        assert!(telling.ends_with(&body_with("{}", false)), "{telling}");
         assert_that_it_waits_and_printed_nothing(hook);
     }
 }
@@ -137,8 +134,8 @@ fn the_longest_name_of_a_tool() {
 
     let telling = waiting.next_telling();
 
-    let rest = end_of_a_body_with(INPUT, false).replace("Bash", &tool);
-    assert!(telling.ends_with(&rest), "{telling}");
+    let body = body_with(INPUT, false).replace("Bash", &tool);
+    assert!(telling.ends_with(&body), "{telling}");
     assert_that_it_waits_and_printed_nothing(hook);
 }
 
@@ -154,10 +151,7 @@ fn a_name_of_a_tool_that_is_too_long_or_empty() {
 
         let telling = waiting.next_telling();
 
-        assert_eq!(
-            telling,
-            body_with_the_identifier_alone(&question_in(&telling))
-        );
+        assert_eq!(telling, told_without_what_it_asks(&question_in(&telling)));
         let after_it = waiting.requests_within(LONGER_THAN_SOME_REQUESTS);
         assert_eq!(after_it, [""; 0]);
         assert_that_it_waits_and_printed_nothing(hook);

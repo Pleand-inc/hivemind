@@ -1,5 +1,9 @@
 #![cfg(test)]
 
+use std::time::{Duration, SystemTime};
+
+use hivemind::moment::millisecond_of;
+
 use super::{assert_that_w_is_started_after, errors_of_a_run_that_gets_no_work_from};
 use crate::agent::TestAgent;
 use crate::runs::{computer_of, ran_on};
@@ -63,6 +67,65 @@ fn the_shortest_hold() {
             &told_a_failed_start_of(W, "hold-too-short")
         ]
     );
+}
+
+fn answer_with_w_that_ends_after(seconds: &str) -> String {
+    ANSWER_WITH_W.replace(
+        r#""asks""#,
+        &format!(r#""endsAfterSeconds":{seconds},"asks""#),
+    )
+}
+
+#[test]
+fn the_longest_and_the_shortest_time_of_a_session() {
+    for seconds in ["18446744073709551615", "1"] {
+        assert_that_w_is_started_after(Reply::of(200, &answer_with_w_that_ends_after(seconds)));
+    }
+}
+
+#[test]
+fn a_time_of_a_session_that_is_not_of_the_form() {
+    for seconds in [
+        "0",
+        "-1",
+        "1.5",
+        r#""3600""#,
+        "null",
+        "18446744073709551616",
+    ] {
+        errors_of_a_run_that_gets_no_work_from(Reply::of(
+            200,
+            &answer_with_w_that_ends_after(seconds),
+        ));
+    }
+}
+
+#[test]
+fn a_work_that_is_given_once_more_with_another_time() {
+    let server = TestServer::with(vec![
+        Reply::of(200, &answer_with_w_that_ends_after("3600")),
+        Reply::taken(),
+        Reply::of(200, &answer_with_w_that_ends_after("60")),
+        Reply::taken(),
+        Reply::with_w(),
+        Reply::taken(),
+    ]);
+    let agent = TestAgent::that_starts_a_session();
+    let computer = computer_of(&server, &agent);
+    let hour = Duration::from_hours(1);
+    let earliest = millisecond_of(SystemTime::now() + hour);
+    assert_eq!(ran_on(&computer).status, Some(0));
+    let latest = millisecond_of(SystemTime::now() + hour);
+    let first = computer.record_of(W).ends_at.unwrap();
+    assert!((earliest..=latest).contains(&first));
+
+    for _ in 0..2 {
+        ran_on(&computer);
+
+        assert_eq!(computer.record_of(W).ends_at, Some(first));
+    }
+    assert_eq!(server.seen().requests.len(), 6);
+    assert_eq!(agent.works_started(), [W]);
 }
 
 #[test]

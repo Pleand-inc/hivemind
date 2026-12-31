@@ -11,6 +11,7 @@ use crate::identifier::Identifier;
 use crate::moment::Moment;
 use crate::own_folder::{self, OwnFolder};
 use crate::record;
+use crate::time_of_a_session::TriesToEndASession;
 use crate::watch::{Act, Clock, TIME_BETWEEN_LOOKS, Watch};
 use crate::watched_work::WatchedWork;
 
@@ -89,12 +90,16 @@ pub fn watch(
         .map_err(Failure::NotLocked)?
         .ok_or_else(|| Failure::WatchedAlready(record.id.clone()))?;
     let mut watch = Watch::begun_at((clock.now)(), session.process.clone());
+    let mut tries = TriesToEndASession::from_the_millisecond(record.ends_at);
     let mut ends = EndsOfQuestions::in_the_work(record.id.clone(), own.clone());
     let mut watched = WatchedWork::with_the_session(session, record.id, own);
     loop {
-        watched.remember_the_program_of_the_list();
+        watched.remember_the_programs_of_the_agent();
         watch.look(|| watched.process_that_replaced_the_last());
         watched.write_the_session_down();
+        if watch.found_the_process() && tries.begin_one_at((clock.now)()) {
+            watched.end_the_session();
+        }
         match watch.act_at((clock.now)(), || ends.wait() || watched.has_to_tell()) {
             Act::Wait => {}
             Act::SendAHeartbeat => {

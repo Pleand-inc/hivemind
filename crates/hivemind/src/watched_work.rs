@@ -1,10 +1,13 @@
 use std::ffi::OsStr;
-use std::time::Instant;
+use std::io;
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
 use crate::identifier::Identifier;
 use crate::list_of_sessions::{LONGEST_LIST, Session, listed_by};
 use crate::own_folder::OwnFolder;
 use crate::process::Process;
+use crate::program::{end_before, end_with_its_group, start_in_a_group_of_its_own};
 use crate::record::{self, Record};
 use crate::requests::SessionStep;
 use crate::settings::{self, Program};
@@ -12,13 +15,31 @@ use crate::steps::Keeping;
 use crate::tell::server_of_this_computer;
 use crate::waiting_steps::{self, Told, tell_the_first, turn_that_is_free};
 
+const LONGEST_END_OF_A_SESSION: Duration = Duration::from_secs(10);
+
+struct ProgramsOfTheAgent {
+    list: Program,
+    stop: Program,
+}
+
 pub struct WatchedWork {
     own: OwnFolder,
     id: Identifier,
     session: Session,
     session_is_written: bool,
-    program_of_the_list: Option<Program>,
+    programs: Option<ProgramsOfTheAgent>,
     passed_its_steps_over: bool,
+}
+
+fn run_for_the_session(program: &Program, session: &Session) -> io::Result<ExitStatus> {
+    let deadline = Instant::now() + LONGEST_END_OF_A_SESSION;
+    let mut command = Command::new(&program.name);
+    command.args(&program.arguments).arg(&session.id);
+    let mut started = start_in_a_group_of_its_own(Stdio::null(), &mut command)?;
+    match end_before(deadline, &mut started)? {
+        Some(status) => Ok(status),
+        None => end_with_its_group(&mut started),
+    }
 }
 
 impl WatchedWork {
@@ -29,7 +50,7 @@ impl WatchedWork {
             id,
             session,
             session_is_written: true,
-            program_of_the_list: None,
+            programs: None,
             passed_its_steps_over: false,
         }
     }
@@ -38,15 +59,27 @@ impl WatchedWork {
         record::called(&self.own, OsStr::new(self.id.text()))
     }
 
-    pub fn remember_the_program_of_the_list(&mut self) {
+    pub fn remember_the_programs_of_the_agent(&mut self) {
         if let Ok(settings) = settings::of_this_computer(&self.own) {
-            self.program_of_the_list = Some(settings.sessions);
+            self.programs = Some(ProgramsOfTheAgent {
+                list: settings.sessions,
+                stop: settings.stop,
+            });
+        }
+    }
+
+    pub fn end_the_session(&self) {
+        let Some(programs) = &self.programs else {
+            return;
+        };
+        match run_for_the_session(&programs.stop, &self.session) {
+            Ok(_) | Err(_) => {}
         }
     }
 
     pub fn process_that_replaced_the_last(&mut self) -> Option<Process> {
-        let program = self.program_of_the_list.as_ref()?;
-        let Ok(sessions) = listed_by(program, Instant::now() + LONGEST_LIST) else {
+        let programs = self.programs.as_ref()?;
+        let Ok(sessions) = listed_by(&programs.list, Instant::now() + LONGEST_LIST) else {
             return None;
         };
         self.session = sessions

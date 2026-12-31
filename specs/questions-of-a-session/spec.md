@@ -75,7 +75,7 @@ While the settings do not hold `answers` with the value `true`, the server gets 
 #### Scenario: The answers are off
 
 - **WHEN** `answers` is `false`, in another case is missing, the server answers `POST /holds`, a step, a heartbeat and the question with 200 and a body that holds `"answer":"allow"` and `"answers":true`, and the session waits for 15 seconds
-- **THEN** the body of the question has no key but `question`, the server gets no `GET`, and the hook still runs and has printed nothing
+- **THEN** the body of the question is `{}`, the server gets no `GET`, and the hook still runs and has printed nothing
 
 #### Scenario: The answers are turned off while a question is open
 
@@ -90,7 +90,7 @@ While the settings do not hold `answers` with the value `true`, the server gets 
 #### Scenario: The answers are turned off before the server took a question
 
 - **WHEN** the server answers a question with what it asks with 500, `answers` is set to `false`, and the server takes the question
-- **THEN** the server took a body with no key but `question` and the same identifier, and gets no `GET` for it, also after `answers` is `true` again
+- **THEN** the server took the body `{}` at the path with the same identifier, and gets no `GET` for it, also after `answers` is `true` again
 
 #### Scenario: The answers are turned on while a question is open
 
@@ -104,7 +104,7 @@ A question of the tool `AskUserQuestion` and one of the tool `ExitPlanMode` are 
 #### Scenario: The answers are on
 
 - **WHEN** the session has a question of `AskUserQuestion`, and in another case one of `ExitPlanMode`
-- **THEN** the body of the question has no key but `question`, the server gets no `GET`, and the hook still runs
+- **THEN** the body of the question is `{}`, the server gets no `GET`, and the hook still runs
 
 ### Requirement: An answer from the web decides the one call that was asked
 
@@ -161,12 +161,12 @@ After a yes at the terminal, `hivemind question ask` ends within 3 seconds after
 #### Scenario: A yes at the terminal
 
 - **WHEN** a question is open and its call ran, and in another case failed, which is told by the event `PostToolUseFailure`
-- **THEN** the hook ends within 3 seconds with 0 and empty outputs, and the server gets the end `{"answer":null}`
+- **THEN** the hook ends within 3 seconds with 0 and empty outputs, and the server gets the end with the answer `null`
 
 #### Scenario: An answer that comes too late
 
 - **WHEN** the server holds its answer to the `GET` back, the call ran, and the server then answers `{"answer":"deny"}`
-- **THEN** the outputs of the hook are empty, and the server gets the end `{"answer":null}` and no other one
+- **THEN** the outputs of the hook are empty, and the server gets the end with the answer `null` and no other one
 
 #### Scenario: Other calls
 
@@ -210,7 +210,7 @@ A call that ran counts for one equal question that the web allowed and for which
 #### Scenario: One of two is denied after a call ran
 
 - **WHEN** two equal questions are open, one equal call ran, and the web denies the first
-- **THEN** the second is still open 5 seconds later, the last end of the first is `{"answer":null}`, and the second ends when a second equal call ran
+- **THEN** the second is still open 5 seconds later, the last end of the first has the answer `null`, and the second ends when a second equal call ran
 
 #### Scenario: One after the other
 
@@ -234,7 +234,7 @@ A call that ran counts for one equal question that the web allowed and for which
 #### Scenario: The process is killed and replaced
 
 - **WHEN** the process of the session is killed with the signal 9 while a question is open, and the process that replaces it has an equal question
-- **THEN** the hook of the first question ends within 3 seconds with an empty standard output, and the server gets its end `{"answer":null}` and the second question with another identifier
+- **THEN** the hook of the first question ends within 3 seconds with an empty standard output, and the server gets its end with the answer `null` and the second question with another identifier
 
 #### Scenario: Another process has the number
 
@@ -248,7 +248,7 @@ The watcher looks every second for a question of its work whose hook runs no mor
 #### Scenario: The hook is ended
 
 - **WHEN** the hook of a question gets the signal 15, and in another case the signal 9
-- **THEN** the server gets the end `{"answer":null}` once, within 5 seconds
+- **THEN** the server gets the end with the answer `null` once, within 5 seconds
 
 #### Scenario: A run or a command is at work
 
@@ -260,10 +260,15 @@ The watcher looks every second for a question of its work whose hook runs no mor
 - **WHEN** the server answers a heartbeat of W after 8 seconds, and the hook of a question ends in that time
 - **THEN** the server gets the end within 5 seconds after that answer
 
+#### Scenario: The watcher waits for the list of sessions
+
+- **WHEN** the process of the session is gone, the program of the list gives another process for the session after 6 seconds, and the hook of a question ends in that time
+- **THEN** the server gets the end within 5 seconds after the list came
+
 #### Scenario: What was handed over cannot be written down
 
 - **WHEN** the server took the question, the files in `~/.hivemind/questions` can then be read and not written, and the web allows the call
-- **THEN** the call is allowed, and the server gets the end `{"answer":null}`
+- **THEN** the call is allowed, and the server gets the end with the answer `null`
 
 #### Scenario: Nothing watches the session for a time
 
@@ -292,7 +297,7 @@ When the session is gone, an end of a question that waits counts for the watcher
 #### Scenario: The session is stopped at a question
 
 - **WHEN** a question is open, the server answers its end with 500 twice and then with 204, and the hook and the process of the session end at the same moment
-- **THEN** the server gets the end `{"answer":null}` three times and `session-ended`, and no watcher of W runs 60 seconds later
+- **THEN** the server gets the end with the answer `null` three times and `session-ended`, and no watcher of W runs 60 seconds later
 
 ### Requirement: What a question asks is kept in no file and shown nowhere
 

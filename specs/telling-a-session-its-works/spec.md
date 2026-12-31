@@ -267,7 +267,7 @@ The hook sends the record no command, and keeps nothing of the answer and nothin
 #### Scenario: What a telling leaves
 
 - **WHEN** `take` is `false`, S holds `move-the-button` with the request `Move it`, and the hook runs, and in another case runs with `remind` as `false`
-- **THEN** the server gets `GET /works` and no `POST` in the first case, no file in the folder that `HOME` names and in the one for temporary files holds `move-the-button` or `Move it`, and these two folders hold files of the same names in both cases
+- **THEN** the server gets `GET /works` and no request with another method in the first case, no file in the folder that `HOME` names and in the one for temporary files holds `move-the-button` or `Move it`, and these two folders hold files of the same names in both cases
 
 ### Requirement: A session is told how to claim the works that were let go of
 
@@ -313,4 +313,4 @@ The hook sends no `claim` for a work that was let go of. The session, or whoever
 #### Scenario: A start after a leaving
 
 - **WHEN** the answer gives a work that was let go of, and the hook runs with `resume`, `startup` and `compact` as `source`, each in a case of its own
-- **THEN** the server gets `GET /works` and no `POST` that names a work
+- **THEN** the server gets `GET /works` and no request at a path that names a work

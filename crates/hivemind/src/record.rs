@@ -77,6 +77,7 @@ pub struct Record {
     pub state: State,
     pub told: bool,
     pub session: Option<Session>,
+    pub ends_at: Option<u64>,
     pub steps: Steps,
 }
 
@@ -94,6 +95,8 @@ struct Written {
     told: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     session: Option<Session>,
+    #[serde(default, rename = "endsAt", skip_serializing_if = "Option::is_none")]
+    ends_at: Option<u64>,
     #[serde(default)]
     steps: Steps,
 }
@@ -187,6 +190,7 @@ impl Record {
             state: self.state,
             told: self.told,
             session: self.session.clone(),
+            ends_at: self.ends_at,
             steps: self.steps.clone(),
         };
         let bytes = serde_json::to_vec(&written).map_err(Failure::NotPutIntoJson)?;
@@ -216,6 +220,7 @@ pub fn of_the_work(own: &OwnFolder, id: Identifier) -> Result<Option<Record>, Fa
         state: written.state,
         told: written.told,
         session: written.session,
+        ends_at: written.ends_at,
         steps: written.steps,
     }))
 }

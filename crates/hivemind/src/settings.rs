@@ -32,6 +32,10 @@ const CONCURRENT: Entry = Entry {
     key: "concurrent",
     form: "a whole number from 1 to 100",
 };
+const LOAD: Entry = Entry {
+    key: "load",
+    form: "a whole number from 1 to 1000",
+};
 const ANSWERS: Entry = Entry {
     key: "answers",
     form: "true or false",
@@ -51,6 +55,10 @@ const AGENT: Entry = Entry {
 const SESSIONS: Entry = Entry {
     key: "sessions",
     form: "a list of texts with at least one, such as [\"claude\", \"agents\", \"--json\"]",
+};
+const STOP: Entry = Entry {
+    key: "stop",
+    form: "a list of texts with at least one, such as [\"claude\", \"stop\"]",
 };
 
 #[derive(Debug)]
@@ -77,7 +85,7 @@ impl fmt::Display for Failure {
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
-                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"answers\", \"remind\", \"signs\", \"agent\" and \"sessions\".",
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"load\", \"answers\", \"remind\", \"signs\", \"agent\", \"sessions\" and \"stop\".",
                 file.display()
             ),
             Self::MissingKey(file, entry) => write!(
@@ -116,11 +124,13 @@ pub struct Settings {
     pub folder: PathBuf,
     pub take: bool,
     pub concurrent: u64,
+    pub load: u32,
     pub answers: bool,
     pub remind: bool,
     pub signs: SignsOfSessions,
     pub agent: Program,
     pub sessions: Program,
+    pub stop: Program,
 }
 
 #[derive(Default, Deserialize)]
@@ -145,6 +155,8 @@ struct Written {
     #[serde(default)]
     concurrent: Value<u64>,
     #[serde(default)]
+    load: Value<u32>,
+    #[serde(default)]
     answers: Value<bool>,
     #[serde(default)]
     remind: Value<bool>,
@@ -154,6 +166,8 @@ struct Written {
     agent: Value<Vec<String>>,
     #[serde(default)]
     sessions: Value<Vec<String>>,
+    #[serde(default)]
+    stop: Value<Vec<String>>,
     #[serde(flatten)]
     others: BTreeMap<String, Value<()>>,
 }
@@ -192,6 +206,10 @@ fn number_of_sessions_in(number: u64) -> Option<u64> {
     (1..=100).contains(&number).then_some(number)
 }
 
+fn load_in(number: u32) -> Option<u32> {
+    (1..=1000).contains(&number).then_some(number)
+}
+
 fn program_in(words: Vec<String>) -> Option<Program> {
     let mut words = words.into_iter();
     words.next().map(|name| Program {
@@ -226,6 +244,11 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
             .narrowed(number_of_sessions_in)
             .given(CONCURRENT, file)?
             .unwrap_or(1),
+        load: written
+            .load
+            .narrowed(load_in)
+            .given(LOAD, file)?
+            .unwrap_or(2),
         answers: written.answers.given(ANSWERS, file)?.unwrap_or(false),
         remind: written.remind.given(REMIND, file)?.unwrap_or(true),
         signs: match written.signs.given(SIGNS, file)? {
@@ -242,6 +265,11 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
             .narrowed(program_in)
             .given(SESSIONS, file)?
             .unwrap_or_else(|| claude_code_with(&["agents", "--json"])),
+        stop: written
+            .stop
+            .narrowed(program_in)
+            .given(STOP, file)?
+            .unwrap_or_else(|| claude_code_with(&["stop"])),
     })
 }
 

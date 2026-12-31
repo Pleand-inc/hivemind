@@ -32,7 +32,7 @@ fn assert_started_after_the_pause(work: &str, session: &Session) {
         .arrivals_until(&told_a_session_of(work), limit);
 }
 
-fn has_a_session_at_work_that_is_watched(work: &str, session: &Session) -> File {
+pub fn has_a_session_at_work_that_is_watched(work: &str, session: &Session) -> File {
     session
         .computer
         .holds_a_session_of(work, session.agent.leaves_a_session());

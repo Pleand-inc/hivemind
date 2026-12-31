@@ -14,5 +14,7 @@ pub mod passed_over;
 mod replaced;
 mod settings_of_the_time;
 mod starts;
+mod time_is_over;
+mod tries_to_end_a_session;
 mod waiting_steps;
 mod what_stands_around;
