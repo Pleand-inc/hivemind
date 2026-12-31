@@ -23,6 +23,7 @@ use hivemind::kept_questions::{self, QuestionsOfAWork};
 use hivemind::key::{self, Key};
 use hivemind::leaving;
 use hivemind::living_sessions;
+use hivemind::load::Load;
 use hivemind::moment::{Moment, millisecond_of};
 use hivemind::notice_for_a_person::{self, Cause};
 use hivemind::one_line::in_one_line;
@@ -489,6 +490,7 @@ fn accompany_the_process_with(number: u32, own: OwnFolder) -> Result<(), Failure
         own,
         session,
         hivemind,
+        load: Load::of_this_computer,
     };
     companion::accompany(&rounds, &clock_of_the_computer()).map_err(Failure::Accompany)
 }

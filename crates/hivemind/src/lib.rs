@@ -30,6 +30,7 @@ pub mod last_sign;
 pub mod leaving;
 pub mod list_of_sessions;
 pub mod living_sessions;
+pub mod load;
 pub mod message_of_a_person;
 pub mod moment;
 pub mod name_of_a_work;

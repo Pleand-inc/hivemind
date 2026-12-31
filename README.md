@@ -152,6 +152,7 @@ Claude Code runs the hook when a session begins and when it ends. At the start o
 
 - The companions of all open sessions take turns. One of them does what `hivemind work take` does, and 30 seconds later the next round begins. After rounds that failed the pause grows to 5 minutes. The server can name another pause.
 - While one session of a work is at work, no further work is asked for. The key `concurrent` in the settings, a whole number from 1 to 100, allows more at a time: `"concurrent": 2`.
+- While the computer is busy, no work is asked for, and the server keeps it for another computer or for later. It is busy when its load of the last minute is 2 or more for each processor. The key `load` in the settings, a whole number from 1 to 1000, sets another limit: `"load": 5`. `hivemind work take` takes a work on a busy computer too.
 - A work starts also while you are in the middle of something else. Its session stands in `claude agents` and in `hivemind session list`.
 
 `hivemind hook show` prints six lines, with a tab between their parts:
