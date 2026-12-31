@@ -14,6 +14,7 @@ use crate::decision::Decision;
 use crate::identifier::Identifier;
 use crate::key::Key;
 use crate::pull_request::PullRequest;
+use crate::time_of_a_session::TimeOfASession;
 
 pub const LONGEST_WAIT: Duration = Duration::from_secs(10);
 pub const LONGEST_WAIT_OF_A_HOOK: Duration = Duration::from_secs(5);
@@ -96,6 +97,7 @@ pub struct Work {
     pub id: Identifier,
     pub held_for_seconds: u64,
     pub asks: String,
+    pub time: TimeOfASession,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -205,6 +207,8 @@ struct GivenWork {
     #[serde(rename = "heldForSeconds")]
     held_for_seconds: u64,
     asks: String,
+    #[serde(default, rename = "endsAfterSeconds")]
+    time: TimeOfASession,
     #[serde(flatten)]
     _others: IgnoredAny,
 }
@@ -307,6 +311,7 @@ fn work_in(given: GivenWork) -> Result<Work, Failure> {
         id,
         held_for_seconds: given.held_for_seconds,
         asks: given.asks,
+        time: given.time,
     })
 }
 

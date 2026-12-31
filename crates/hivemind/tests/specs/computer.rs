@@ -64,6 +64,7 @@ fn record_after_the_start_of(work: &str, state: State) -> Record {
         state,
         told: true,
         session: None,
+        ends_at: None,
         steps: Steps::default(),
     }
 }
@@ -112,6 +113,7 @@ impl Computer {
             state: State::Starting,
             told: false,
             session: None,
+            ends_at: None,
             steps: Steps::default(),
         };
         record.write(&self.own()).unwrap();
@@ -245,6 +247,13 @@ impl Computer {
             &format!(r#""take":true,"sessions":[{program:?}]"#),
         );
         self
+    }
+
+    pub fn ends_sessions_with(&self, words: &[&str]) {
+        self.replace_in_the_settings(
+            r#""take":true"#,
+            &format!(r#""take":true,"stop":{words:?}"#),
+        );
     }
 
     pub fn file_of_the_last_round(&self) -> PathBuf {

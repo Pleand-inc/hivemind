@@ -65,8 +65,13 @@ impl Watch {
         }
     }
 
+    #[must_use]
+    pub const fn found_the_process(&self) -> bool {
+        self.looks_without_the_process == 0
+    }
+
     pub fn act_at(&mut self, now: Moment, has_to_tell: impl FnOnce() -> bool) -> Act {
-        let act = Act::of(if self.looks_without_the_process == 0 {
+        let act = Act::of(if self.found_the_process() {
             let gone = now.gone_since(&self.heartbeat_was_due);
             act_beside_the_process(
                 gone.on_the_steady_clock.as_secs(),
