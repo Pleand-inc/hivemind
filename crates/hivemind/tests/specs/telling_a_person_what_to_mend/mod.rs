@@ -59,7 +59,13 @@ pub fn cause_told_by(hook: &mut Command) -> String {
 
 pub fn no_record_at_the_address_in(settings: &str, status: u16) -> String {
     format!(
-        r#"No record of works stands at the address in {settings} (status {status}). Correct "server" there, or write "remind": false into it when your server keeps no record."#
+        r#"No record of works stands at the address in {settings} (status {status}). Correct "server" there."#
+    )
+}
+
+pub fn no_record_kept_at_the_address_in(settings: &str) -> String {
+    format!(
+        r#"The server at the address in {settings} keeps no record of works. Write "remind": false into that file."#
     )
 }
 
