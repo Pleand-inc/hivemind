@@ -4,7 +4,7 @@
 
 - `release/install.sh` cleans up when it ends. It deletes the folder of the new version when that folder came with this try and the link at the place does not name it.
 - `/bin/sh` of macOS is bash 3.2. When an `echo` there cannot write, the text stays in the buffer of the shell, and the next command substitution gets it before its own output. The cleaning up reads the link with `$(readlink "$place")`, got the line `hivemind … is installed …` before the path, took the version for one that is not in use, and deleted it. Seen on macOS with `0.5.0`. With dash and bash on Ubuntu 24.04 the version stayed.
-- When the signal of a broken pipe is not ignored, it ends the script without the cleaning up, and the files of the try stay until the next installation.
+- It is so whether the signal of a broken pipe is ignored or not, because bash cleans up after that signal too. Dash does not: there the signal ends the script without the cleaning up, and the files of the try stay until the next installation.
 
 The level is the architecture level, for what an installation leaves on the computer.
 

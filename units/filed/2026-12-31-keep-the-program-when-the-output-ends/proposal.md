@@ -2,7 +2,7 @@
 
 ## Why
 
-On macOS the install script of `0.5.0` deletes the program that it just put in use when it can no longer write its output, as in `hivemind update | head -1` started by a program that ignores the signal of a broken pipe. `~/.local/bin/hivemind` is then a link to nothing, and the hook of Claude Code fails at each start of a session until hivemind is installed again.
+On macOS the install script of `0.5.0` deletes the program that it just put in use when it can no longer write its output, as in `hivemind update | head -1`. `~/.local/bin/hivemind` is then a link to nothing, and the hook of Claude Code fails at each start of a session until hivemind is installed again.
 
 ## What Changes
 
