@@ -6,8 +6,10 @@ use std::time::SystemTime;
 use hivemind::moment::{millisecond_of, second_in_utc_of};
 
 use super::{
-    STARTUP, Spoil, cause_told_by, has_no_id, has_no_key, has_no_settings_file,
-    is_named_by_the_records_of_two_works, no_record_at_the_address_in, notice_after, said_after,
+    STARTUP, Spoil, cause_told_by, has_a_file_in_the_place_of_the_records, has_no_id, has_no_key,
+    has_no_settings_file, has_settings_with_a_key_that_does_not_exist,
+    is_named_by_the_records_of_two_works, no_record_at_the_address_in,
+    no_record_kept_at_the_address_in, notice_after, notice_in, said_after,
 };
 use crate::computer::give;
 use crate::requests_to_the_server::redirects::redirect;
@@ -56,6 +58,20 @@ fn no_record_at_the_address() {
             no_record_at_the_address_in(&start.settings_file(), status)
         );
     }
+}
+
+#[test]
+fn a_server_that_keeps_no_record() {
+    let start = Start::of_a_computer_that_takes_no_work();
+    start.is_answered_by(Reply::of(
+        404,
+        r#"{"error":{"code":"no-record","message":"This server keeps no works."}}"#,
+    ));
+
+    assert_eq!(
+        cause_told_by(&mut start.hook()),
+        no_record_kept_at_the_address_in(&start.settings_file())
+    );
 }
 
 #[test]
@@ -151,6 +167,56 @@ fn neither_settings_nor_a_key() {
     for text in [said.to_the_person.unwrap(), said.to_the_session.unwrap()] {
         assert_holds_each(&text, &[&start.settings_file()]);
         assert!(!text.contains(&start.key_file()), "{text}");
+    }
+}
+
+#[test]
+fn the_cause_in_the_notice_and_in_the_reminder() {
+    let is_answered = |reply: fn() -> Reply| {
+        let start = Start::of_a_computer_that_takes_no_work();
+        start.is_answered_by(reply());
+        let hook = start.hook();
+        (start, hook)
+    };
+    let is_spoiled_by = |spoil: Spoil| {
+        let start = Start::of_a_computer_that_takes_no_work();
+        let mut hook = start.hook();
+        spoil(&start, &mut hook);
+        (start, hook)
+    };
+    let without_a_key = is_spoiled_by(has_no_key);
+    let key_file = without_a_key.0.key_file();
+    let without_the_folder = is_spoiled_by(has_a_file_in_the_place_of_the_records);
+    let folder = without_the_folder
+        .0
+        .folder_of_the_records()
+        .display()
+        .to_string();
+
+    for ((_start, mut hook), named) in [
+        (
+            is_spoiled_by(has_settings_with_a_key_that_does_not_exist),
+            vec!["takes"],
+        ),
+        (without_a_key, vec![key_file.as_str()]),
+        (is_answered(|| Reply::of(401, "")), vec!["401"]),
+        (is_answered(|| Reply::of(404, "")), vec!["404"]),
+        (is_answered(|| Reply::of(307, "")), vec!["307"]),
+        (
+            is_answered(|| Reply::of(404, r#"{"error":{"code":"no-record"}}"#)),
+            vec!["keeps no record of works"],
+        ),
+        (is_spoiled_by(has_no_id), vec![VARIABLE_OF_THE_SESSION]),
+        (
+            is_spoiled_by(is_named_by_the_records_of_two_works),
+            vec![W, ANOTHER_WORK],
+        ),
+        (without_the_folder, vec![folder.as_str()]),
+    ] {
+        let said = said_after(STARTUP, &mut hook);
+
+        assert_holds_each(&notice_in(&said.to_the_person.unwrap()).cause, &named);
+        assert_holds_each(&said.to_the_session.unwrap(), &named);
     }
 }
 
