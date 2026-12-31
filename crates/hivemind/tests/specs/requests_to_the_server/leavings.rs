@@ -6,6 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use hivemind::identifier::Identifier;
+use hivemind::requests::LONGEST_WAIT_OF_A_HOOK;
 use hivemind::requests::ReceptionOfALeaving::{self, NoLeavingsKnown, Taken};
 use hivemind::tell::server_of_this_computer;
 
@@ -15,6 +16,7 @@ use super::redirects::redirect;
 use super::waiting::{ServerThatTakesNoConnection, head_without_a_body, slowly};
 use crate::agent::TestAgent;
 use crate::companions::{Accompanied, OpenSession, hook_on, within_a_pause_of};
+use crate::following_a_cleared_session::{R, Window};
 use crate::leaving_a_session::{
     LeftSession, assert_ends_without_a_word, assert_says_that_it_is_not_known, left_with,
     told_the_leaving_of,
@@ -22,7 +24,9 @@ use crate::leaving_a_session::{
 use crate::runs::Ran;
 use crate::server::{Reply, TestServer};
 use crate::session::Session;
-use crate::session_on_the_record::{NAME, S, computer_of_the_record_at, line_of_a_failure};
+use crate::session_on_the_record::{
+    NAME, S, VARIABLE_OF_THE_SESSION, computer_of_the_record_at, line_of_a_failure,
+};
 use crate::work::KEY;
 
 const HEAD: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n";
@@ -81,11 +85,33 @@ fn a_person_leaves() {
     }
 }
 
+#[test]
+fn a_person_leaves_after_a_clear_that_passed_nothing_on() {
+    let window = Window::answered_with(vec![Reply::of(500, "")]);
+    let address = window.server.address();
+    window
+        .computer
+        .replace_in_the_settings(&address, &format!("{address}/hivemind"));
+    window.is_cleared_of(S);
+    window.begins_after_a_clear(R);
+
+    assert_ends_without_a_word(&left_with(window.hook().env(VARIABLE_OF_THE_SESSION, R)));
+
+    let requests = window.server.seen().requests;
+    let [.., of_r, of_s] = &requests[..] else {
+        panic!("{requests:?}")
+    };
+    assert_eq!(of_r.line, format!("PATCH /hivemind/sessions/{R} HTTP/1.1"));
+    assert_eq!(of_s.line, of_r.line.replace(R, S));
+    assert_eq!(of_s.headers, of_r.headers);
+    assert_eq!(of_s.body, of_r.body);
+}
+
 fn reception_after(reply: Reply) -> Option<ReceptionOfALeaving> {
     let left = LeftSession::answered_with(vec![reply]);
     let mut server = server_of_this_computer(&left.computer.own()).unwrap();
 
-    let reception = server.tell_the_leaving_of(&Identifier::of(S).unwrap());
+    let reception = server.tell_the_leaving_of(&Identifier::of(S).unwrap(), LONGEST_WAIT_OF_A_HOOK);
 
     assert_eq!(left.said(), [told_the_leaving_of(S)]);
     reception.ok()
