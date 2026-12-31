@@ -8,6 +8,7 @@ use crate::field::Field;
 const END_OF_A_SESSION: &str = "SessionEnd";
 const ENDED_AT_THE_PROMPT: &str = "prompt_input_exit";
 const CLEAR: &str = "clear";
+const ENDED_FROM_OUTSIDE: &str = "other";
 const COMPACTION: &str = "compact";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +23,7 @@ pub enum WhatHappened {
     Start(Start),
     ThePersonLeft,
     ThePersonClearedIt,
+    ItWasEndedFromOutside,
     AnotherEnd,
 }
 
@@ -50,6 +52,7 @@ fn end_for(reason: Option<&str>) -> WhatHappened {
     match reason {
         Some(ENDED_AT_THE_PROMPT) => WhatHappened::ThePersonLeft,
         Some(CLEAR) => WhatHappened::ThePersonClearedIt,
+        Some(ENDED_FROM_OUTSIDE) => WhatHappened::ItWasEndedFromOutside,
         Some(_) | None => WhatHappened::AnotherEnd,
     }
 }

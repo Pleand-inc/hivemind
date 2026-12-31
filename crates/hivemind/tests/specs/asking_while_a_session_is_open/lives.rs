@@ -3,14 +3,18 @@
 use std::fs;
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use hivemind::process::Process;
 use hivemind::record::State;
 use hivemind::requests::SessionStep;
 
 use crate::agent::TestAgent;
-use crate::companions::{Accompanied, OpenSession, companion_on, quick_companion_on};
+use crate::bridges::keeps_a_note_of_the_end_of_s;
+use crate::companions::{
+    Accompanied, OpenSession, ROOM_OF_A_BUSY_COMPUTER, companion_on, quick_companion_on,
+};
+use crate::leaving_a_session::told_the_leaving_of;
 use crate::processes::{LONGEST_WAIT, is_running, wait_until};
 use crate::quick_watcher::{heartbeats_in, quick_watcher_on, said_in, seconds, watching};
 use crate::server::{ASKED_FOR_A_WORK, Reply, heartbeat_of, told_a_session_of, told_as_completed};
@@ -79,6 +83,28 @@ fn the_session_ends_while_the_signs_are_on() {
             });
         }
     });
+}
+
+#[test]
+fn the_session_ends_with_a_note_of_its_end() {
+    let session = Session::that_waits_for_a_work();
+    session
+        .computer
+        .holds_a_round_that_ended_at(SystemTime::now(), 14);
+    let mut open = Accompanied::on(&session.computer);
+    keeps_a_note_of_the_end_of_s(&session.computer, &open.session.process);
+    thread::sleep(Duration::from_secs(5));
+
+    open.session.ends();
+
+    let ended = Instant::now();
+    let leaving = session.server.next();
+    assert_eq!(leaving.said, told_the_leaving_of(S));
+    let waited = leaving.at - ended;
+    assert!(waited > Duration::from_secs(10), "{waited:?}");
+    open.wait_for_the_end_of_the_companion(END_OF_A_COMPANION);
+    assert!(ended.elapsed() < Duration::from_secs(22) + ROOM_OF_A_BUSY_COMPUTER);
+    assert_that_nothing_arrives_for(Duration::from_secs(1), &session);
 }
 
 #[test]

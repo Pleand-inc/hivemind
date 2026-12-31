@@ -136,6 +136,24 @@ fn tell_each_leaving(
     })
 }
 
+fn server_of(
+    settings: Result<Settings, settings::Failure>,
+    key: Result<Key, key::Failure>,
+) -> Result<Server, Failure> {
+    let address = settings.map_err(Failure::Settings)?.server;
+    Ok(Server::at(address, key.map_err(Failure::Key)?))
+}
+
+pub fn tell_that_it_was_archived(
+    archived: &Identifier,
+    process: &Process,
+    own: &OwnFolder,
+) -> Result<(), Failure> {
+    let mut server = server_of(settings::of_this_computer(own), key::of_this_computer(own))?;
+    let earlier = sessions_that_stayed_behind(archived, process, own);
+    tell_each_leaving(archived, earlier, &mut server).map_err(Failure::NotKnownWhetherEachWasTaken)
+}
+
 pub fn tell_the_server(
     own: &OwnFolder,
     opened: Result<Opened, hook::Failure>,
@@ -152,8 +170,7 @@ pub fn tell_the_server(
         return Ok(());
     };
     let left = session.map_err(Failure::SessionNotKnown)?.of_claude_code;
-    let address = settings.map_err(Failure::Settings)?.server;
-    let mut server = Server::at(address, key.map_err(Failure::Key)?);
+    let mut server = server_of(settings, key)?;
     let earlier = sessions_that_stayed_behind(&left, &process, own);
     tell_each_leaving(&left, earlier, &mut server).map_err(Failure::NotKnownWhetherEachWasTaken)
 }

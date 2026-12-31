@@ -3,7 +3,9 @@
 use std::thread;
 use std::time::Duration;
 
+use crate::bridges::keeps_a_note_of_the_end_of_s;
 use crate::companions::{Accompanied, OpenSession};
+use crate::leaving_a_session::told_the_leaving_of;
 use crate::quick_watcher::{said_in, seconds};
 use crate::server::Reply;
 use crate::session_on_the_record::S;
@@ -121,6 +123,25 @@ fn a_session_that_says_nothing_for_long() {
 
     assert_eq!(said.len(), 25);
     assert!(said.iter().all(|(_, said)| *said == sign_of(S, WORKING)));
+}
+
+#[test]
+fn the_end_of_a_process_that_has_a_note() {
+    let mut signs = ListedSession::new().gets_a_quick_companion();
+    assert_eq!(signs.session.server.next_arrival(), sign_of(S, IDLE));
+    signs
+        .session
+        .server
+        .answers_each_sign_with(Reply::of(500, ""));
+    keeps_a_note_of_the_end_of_s(&signs.session.computer, signs.process());
+
+    signs.open.session.ends();
+
+    assert_that_the_companion_ends_and_says(
+        &[sign_of(S, GONE), told_the_leaving_of(S)],
+        within(27),
+        &mut signs,
+    );
 }
 
 #[test]
