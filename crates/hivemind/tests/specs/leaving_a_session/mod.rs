@@ -32,7 +32,7 @@ pub struct LeftSession {
 }
 
 pub fn told_the_leaving_of(session: &str) -> String {
-    format!("POST /sessions/{session}/leave {{}}")
+    format!(r#"PATCH /sessions/{session} {{"state":"left"}}"#)
 }
 
 pub fn input_of_an_end_with(beside: &str) -> String {

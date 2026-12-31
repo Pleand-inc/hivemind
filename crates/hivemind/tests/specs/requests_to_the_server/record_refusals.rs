@@ -1,13 +1,26 @@
 #![cfg(test)]
 
+use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NOTE, OPEN, RELEASE, REQUEST, START,
-    SessionOnTheRecord, TAKING_OVER, TICK, UNTICK, counted_after, line_of_a_refusal, refused_with,
+    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NOTE, NOTE_WITH_A_BRANCH, OPEN, RELEASE,
+    RELEASE_WITH_NEXT, REQUEST, START, SessionOnTheRecord, TAKING_OVER, TICK, UNTICK,
+    counted_after, line_of_a_refusal, refusal, refused_with,
 };
 
 const HOLDER: &str = r#","holder":{"session":"0a1b2c3d"}"#;
+const ON_A_WORK_THAT_IS_NOT_DONE: [Act; 7] = [
+    CLAIM,
+    REQUEST,
+    TICK,
+    UNTICK,
+    NOTE,
+    RELEASE_WITH_NEXT,
+    COMPLETE,
+];
 const ON_A_WORK_THAT_IS_THERE: [Act; 7] = [CLAIM, REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE];
-const OF_THE_HOLDER: [Act; 6] = [REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE];
+const OF_THE_HOLDER: [Act; 6] = [REQUEST, TICK, UNTICK, NOTE, RELEASE_WITH_NEXT, COMPLETE];
+const ON_A_WORK_WHOSE_PLACE_CAN_BE_LEFT_OUT: [Act; 6] =
+    [REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE];
 
 fn assert_refused(act: Act, word: &str, beside: &str) {
     assert_eq!(
@@ -26,11 +39,15 @@ fn each_word() {
         ("name-not-said", &[TAKING_OVER], &[HOLDER, ""]),
         ("not-holder", &OF_THE_HOLDER, &[HOLDER, ""]),
         ("not-held", &OF_THE_HOLDER, &[""]),
-        ("done", &ON_A_WORK_THAT_IS_THERE, &[""]),
+        ("done", &ON_A_WORK_THAT_IS_NOT_DONE, &[""]),
         ("missing", &ON_A_WORK_THAT_IS_THERE, &[""]),
         ("bad-request", &[START, OPEN, REQUEST], &[""]),
         ("no-part", &[TICK, UNTICK], &[""]),
-        ("branch-taken", &[NOTE], &[r#","work":"move-the-door""#]),
+        (
+            "branch-taken",
+            &[NOTE_WITH_A_BRANCH],
+            &[r#","work":"move-the-door""#],
+        ),
         ("handed-over", &[RELEASE, COMPLETE], &[""]),
         ("unknown-organization", &EACH_THAT_WRITES, &[""]),
         (
@@ -40,7 +57,7 @@ fn each_word() {
         ),
         (
             "held-twice",
-            &OF_THE_HOLDER,
+            &ON_A_WORK_WHOSE_PLACE_CAN_BE_LEFT_OUT,
             &[r#","organizations":["Acme",null]"#, ""],
         ),
         ("session-of-another-computer", &EACH_THAT_WRITES, &[""]),
@@ -55,8 +72,59 @@ fn each_word() {
 
 #[test]
 fn a_word_that_the_spec_does_not_name() {
-    for word in ["no-place-for-works", "limit-500", &"a".repeat(50)] {
-        assert_refused(START, word, "");
+    for (status, word) in [
+        (409, "no-place-for-works"),
+        (409, "limit-500"),
+        (404, &"a".repeat(50)),
+        (400, "no-form"),
+    ] {
+        assert_eq!(
+            counted_after(Reply::of(status, &refusal(word, "")), START),
+            Counted::Refused,
+            "{status} {word}"
+        );
+    }
+}
+
+#[test]
+fn a_field_beside_the_word_that_the_spec_does_not_name() {
+    let beside_the_word =
+        r#","target":"name","details":[{"code":"held"}],"innererror":{"code":"held"}"#;
+    let beside_the_error = refusal("exists", "").replacen('{', r#"{"queue":7,"#, 1);
+
+    assert_refused(START, "exists", beside_the_word);
+    assert_eq!(
+        counted_after(Reply::of(409, &beside_the_error), START),
+        Counted::Refused
+    );
+}
+
+#[test]
+fn a_message_that_is_missing_or_has_another_form() {
+    let whole = refusal("exists", "");
+    for message in ["", r#","message":7"#] {
+        let body = whole.replace(r#","message":"Ask at the desk.""#, message);
+        assert_ne!(body, whole);
+
+        assert_eq!(
+            counted_after(Reply::of(409, &body), START),
+            Counted::Refused,
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn a_word_with_the_status_of_another_one() {
+    for (status, word) in [(409, "missing"), (404, "held"), (400, "done")] {
+        let line_after =
+            |reply| line_of_a_refusal(&SessionOnTheRecord::with(vec![reply]).runs(CLAIM.words()));
+
+        assert_eq!(
+            line_after(Reply::of(status, &refusal(word, ""))),
+            line_after(refused_with(word, "")),
+            "{status} {word}"
+        );
     }
 }
 
@@ -68,7 +136,7 @@ fn a_field_of_another_form_beside_the_word() {
     };
     for (act, word, field, values) in [
         (CLAIM, "held", "holder", &["{}", "7"][..]),
-        (NOTE, "branch-taken", "work", &["7"]),
+        (NOTE_WITH_A_BRANCH, "branch-taken", "work", &["7"]),
         (
             COMPLETE,
             "held-twice",

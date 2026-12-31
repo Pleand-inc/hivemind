@@ -3,9 +3,9 @@
 use hivemind::process::Process;
 
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, ON_A_REQUEST, OPEN, RELEASE, REQUEST, START,
-    SessionOnTheRecord, TAKING_OVER, TICK, UNTICK, assert_holds_each, line_of_a_refusal,
-    refused_with,
+    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, NOTE_WITH_A_BRANCH, ON_A_REQUEST, OPEN, RELEASE,
+    RELEASE_WITH_NEXT, REQUEST, START, SessionOnTheRecord, TAKING_OVER, TICK, UNTICK,
+    assert_holds_each, line_of_a_refusal, refusal, refused_with,
 };
 use crate::work::W;
 
@@ -80,6 +80,37 @@ fn each_refusal() {
         ),
     ] {
         assert_holds_each(&line_after(act, word, beside), parts);
+    }
+}
+
+#[test]
+fn the_message_of_a_refusal() {
+    const MESSAGE: &str = "Ask at the desk.";
+    for (act, word, part) in [
+        (CLAIM, "held", HELD_BY_ANOTHER),
+        (START, "no-place-for-works", "The server refused it"),
+    ] {
+        assert!(refusal(word, "").contains(MESSAGE));
+
+        let line = line_after(act, word, "");
+
+        assert_holds_each(&line, &[part]);
+        assert!(!line.contains(MESSAGE), "{line}");
+    }
+}
+
+#[test]
+fn the_first_of_two_requests_is_refused() {
+    for (act, word, part) in [
+        (NOTE_WITH_A_BRANCH, "branch-taken", HAS_THE_BRANCH),
+        (RELEASE_WITH_NEXT, "not-holder", HELD_BY_ANOTHER),
+    ] {
+        let session = SessionOnTheRecord::with(vec![refused_with(word, "")]);
+
+        let line = line_of_a_refusal(&session.runs(act.words()));
+
+        assert_holds_each(&line, &[part]);
+        assert_eq!(session.said().len(), 1);
     }
 }
 

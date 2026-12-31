@@ -20,7 +20,7 @@ pub const R: &str = "3a9c51de-7b1f-4a86-9d0e-5c2b8f7e6a14";
 pub const WORKING: &str = r#"{"state":"working"}"#;
 pub const ASKING: &str = r#"{"state":"asking"}"#;
 pub const IDLE: &str = r#"{"state":"idle"}"#;
-pub const NO_STATE: &str = "{}";
+pub const UNKNOWN: &str = r#"{"state":"unknown"}"#;
 pub const GONE: &str = r#"{"state":"gone"}"#;
 const SECONDS_BETWEEN_LOOKS: usize = 10;
 
@@ -46,7 +46,7 @@ pub struct TimedSigns {
 }
 
 pub fn sign_of(session: &str, body: &str) -> String {
-    format!("POST /sessions/{session}/sign {body}")
+    format!("PATCH /sessions/{session} {body}")
 }
 
 pub fn listed_with(rest: &str, session: &str, process: &Process) -> String {

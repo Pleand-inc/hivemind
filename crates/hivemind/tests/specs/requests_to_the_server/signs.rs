@@ -12,7 +12,7 @@ use crate::quick_watcher::seconds;
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, Then};
 use crate::session_on_the_record::S;
 use crate::signs_of_a_session::{
-    ASKING, GONE, IDLE, ListedSession, NO_STATE, TimedSigns, WORKING, sign_of,
+    ASKING, GONE, IDLE, ListedSession, TimedSigns, UNKNOWN, WORKING, sign_of,
 };
 use crate::work::KEY;
 
@@ -27,7 +27,7 @@ fn at_an_address_with_a_path(replies: Vec<Reply>, end: &str) -> TimedSigns {
 }
 
 fn sign_at_the_path(body: &str) -> String {
-    sign_of(S, body).replace("POST ", "POST /hivemind")
+    sign_of(S, body).replace("PATCH ", "PATCH /hivemind")
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn a_session_begins_and_works() {
         (0, "idle", IDLE),
         (10, "busy", WORKING),
         (20, "waiting", ASKING),
-        (30, "resting", NO_STATE),
+        (30, "resting", UNKNOWN),
     ] {
         signs.is_listed_with(status);
         assert_eq!(signs.says_at(second), [sign_at_the_path(body)]);
@@ -53,7 +53,10 @@ fn a_session_begins_and_works() {
     assert_eq!(requests.len(), 5);
     for request in requests {
         assert_eq!(request.header("authorization"), Some("Bearer k-3f9a"));
-        assert_eq!(request.header("content-type"), Some("application/json"));
+        assert_eq!(
+            request.header("content-type"),
+            Some("application/merge-patch+json")
+        );
         for (name, value) in &request.headers {
             assert!(name == "authorization" || !value.contains(KEY), "{value}");
         }
@@ -120,7 +123,7 @@ fn a_sign_request_on_the_way_to_the_server() {
     let second = TestServer::with(Vec::new());
     let past_a_proxy = ListedSession::new();
     let redirected = ListedSession::new();
-    let address = format!("{}/sessions/{S}/sign", second.address());
+    let address = format!("{}/sessions/{S}", second.address());
     redirected
         .session
         .server

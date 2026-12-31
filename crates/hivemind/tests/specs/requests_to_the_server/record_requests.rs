@@ -1,7 +1,9 @@
 #![cfg(test)]
 
+use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, Counted, NOTE, OPEN, RELEASE, REQUEST, START, TICK, UNTICK, counted_with,
+    Act, CLAIM, COMPLETE, Counted, NOTE, OPEN, RELEASE_WITH_NEXT, REQUEST, START,
+    SessionOnTheRecord, TICK, UNTICK, assert_done, counted_with,
 };
 
 const MOVE_IT: &str = r#""request":"Move it""#;
@@ -115,7 +117,6 @@ fn another_request_after_another_command() {
         (OPEN, &begins, &[]),
         (CLAIM, &[], &another),
         (NOTE, NOTE.values, &another),
-        (RELEASE, &[], &another),
         (COMPLETE, &[], &another),
     ] {
         assert_eq!(
@@ -124,4 +125,7 @@ fn another_request_after_another_command() {
             "{act:?} {answered:?}"
         );
     }
+    let text_of_a_release = RELEASE_WITH_NEXT.done_with(&format!(",{}", another.join(",")));
+    let session = SessionOnTheRecord::with(vec![text_of_a_release, Reply::taken()]);
+    assert_done(&session.runs(RELEASE_WITH_NEXT.words()));
 }

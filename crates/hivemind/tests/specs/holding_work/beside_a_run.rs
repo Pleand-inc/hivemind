@@ -13,7 +13,7 @@ use crate::processes::end_what_is_left_of;
 use crate::runs::{Started, computer_of, run_on, start, work_command_on};
 use crate::server::{ASKED_FOR_A_WORK, Reply, TestServer, told_a_pull_request_of};
 use crate::session::P;
-use crate::session_on_the_record::{NAME, S, START, command_in_the_session};
+use crate::session_on_the_record::{S, START, command_in_the_session, put};
 use crate::work::W;
 
 const AT_ONCE: Duration = Duration::from_secs(2);
@@ -26,7 +26,7 @@ struct Beside {
 }
 
 fn start_of_the_work() -> String {
-    format!(r#"POST /works/{NAME}/start {{"session":"{S}","what":"Move the button to the left"}}"#)
+    put(r#"{"state":"held","what":"Move the button to the left"}"#)
 }
 
 impl Beside {

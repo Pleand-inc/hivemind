@@ -15,13 +15,13 @@ pub enum Failure {
     SessionOfTwoWorks(Identifier, Identifier),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct WorkOfTheSession {
     pub id: Identifier,
     pub end: Option<End>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Session {
     pub of_claude_code: Identifier,
     pub work: Option<WorkOfTheSession>,

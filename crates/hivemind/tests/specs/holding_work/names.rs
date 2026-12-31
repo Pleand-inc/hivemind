@@ -17,7 +17,7 @@ fn names() {
 
     assert_eq!(
         session.said(),
-        NAMES.map(|name| format!(r#"POST /works/{name}/claim {{"session":"{S}"}}"#))
+        NAMES.map(|name| format!("PUT /works/{name}/holders/{S} {{}}"))
     );
 }
 

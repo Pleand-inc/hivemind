@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, NOTE, RELEASE, SessionOnTheRecord, TICK, assert_done,
+    Act, CLAIM, COMPLETE, NOTE, SessionOnTheRecord, TICK, assert_done,
 };
 
 const ONE_LEFT: &str =
@@ -76,7 +76,7 @@ fn another_command_while_parts_are_not_done() {
         request: "",
         ..TICK
     };
-    for act in [CLAIM, NOTE, tick, RELEASE] {
+    for act in [CLAIM, NOTE, tick] {
         let output = output_when_answered(act, TWO_LEFT);
 
         assert!(output.ends_with("    part 3, not done: c\n"), "{output}");

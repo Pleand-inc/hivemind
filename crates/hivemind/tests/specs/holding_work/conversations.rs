@@ -10,7 +10,7 @@ use crate::conversation::{
     conversation_of, in_json, keep, projects_of, typed, typed_with,
 };
 use crate::runs::ran_with;
-use crate::session_on_the_record::{CLAIM, NAME, S, SessionOnTheRecord, assert_done, body_with};
+use crate::session_on_the_record::{CLAIM, NAME, S, SessionOnTheRecord, assert_done};
 use crate::work::W;
 
 const CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
@@ -93,8 +93,8 @@ fn a_session_that_hivemind_started() {
     assert_done(&session.runs_in(OF_CLAUDE_CODE, claim_for(WORDS)));
 
     assert_eq!(
-        session.bodies(),
-        [body_with(&format!(r#""said":"{WORDS}""#)).replace(S, W)]
+        session.said(),
+        [claim_that_was_sent_with(WORDS).replace(S, W)]
     );
 }
 

@@ -20,7 +20,7 @@ use crate::runs::{
 use crate::server::{Replies, Reply};
 use crate::session::Session;
 use crate::session_at_a_question::{SessionAtAQuestion, event, event_of_a_call};
-use crate::session_on_the_record::{OPEN, refused_with};
+use crate::session_on_the_record::{NOTE_WITH_A_BRANCH, OPEN, RELEASE_WITH_NEXT, refused_with};
 use crate::terminal::{HOLDER, TestTerminal};
 use crate::work::{ANOTHER_WORK, KEY, W};
 
@@ -189,6 +189,28 @@ fn commands_that_write_no_work_of_the_record() {
             });
         }
     });
+}
+
+#[test]
+fn a_command_of_which_one_request_did_not_do_what_it_asks() {
+    for (act, word_at_the_first, word_at_the_second) in [
+        (NOTE_WITH_A_BRANCH, "branch-taken", "not-holder"),
+        (RELEASE_WITH_NEXT, "not-holder", "handed-over"),
+    ] {
+        for (replies, count) in [
+            (vec![refused_with(word_at_the_first, "")], 1),
+            (vec![Reply::of(500, "")], 1),
+            (vec![act.done(), refused_with(word_at_the_second, "")], 2),
+            (vec![act.done(), Reply::of(500, "")], 2),
+        ] {
+            let tab = Tab::answered_with(replies);
+
+            assert_eq!(printed_by(&mut tab.act(act)).status, Some(1), "{act:?}");
+
+            assert_eq!(tab.requests().len(), count, "{act:?}");
+            assert_eq!(tab.terminal.starts(), [""; 0], "{act:?}");
+        }
+    }
 }
 
 #[test]

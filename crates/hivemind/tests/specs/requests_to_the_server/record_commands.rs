@@ -8,9 +8,11 @@ use serde::Deserialize;
 
 use crate::conversation::{conversation_of, in_json, keep, typed};
 use crate::runs::start_with;
+use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMMANDS, COMPLETE, NAME, NOTE, OPEN, RELEASE, REQUEST, S, START,
-    SessionOnTheRecord, TICK, UNTICK, assert_done, body_with, done_each, words_of_each_command,
+    Act, CLAIM, COMMANDS, COMPLETE, NAME, NOTE, OPEN, RELEASE, RELEASE_WITH_NEXT, REQUEST, S,
+    START, SessionOnTheRecord, TICK, UNTICK, added_the_branch, assert_done, both_done, claimed,
+    done_each, given_back, patched, path_of, path_of_the_holder, put, words_of_each_command,
 };
 
 #[derive(Deserialize)]
@@ -30,6 +32,12 @@ fn said_with(act: Act, more: &[&str], answered: &str) -> String {
     session.said().concat()
 }
 
+fn said_after(replies: Vec<Reply>, words: &[String]) -> Vec<String> {
+    let session = SessionOnTheRecord::with(replies);
+    assert_done(&session.runs(words));
+    session.said()
+}
+
 pub fn output_of(program: &str, arguments: &[&str]) -> String {
     let output = Command::new(program).args(arguments).output().unwrap();
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
@@ -38,38 +46,73 @@ pub fn output_of(program: &str, arguments: &[&str]) -> String {
 #[test]
 fn each_command() {
     const WHAT: &str = r#","what":"Move the button to the left""#;
-    for (act, more, beside) in [
-        (START, &[][..], WHAT),
-        (OPEN, &[], WHAT),
-        (CLAIM, &[], ""),
-        (RELEASE, &[], ""),
-        (
-            RELEASE,
-            &["--next", "Look at the phone"],
-            r#","next":"Look at the phone""#,
-        ),
-        (COMPLETE, &[], ""),
+    for (act, sent) in [
+        (START, put(&format!(r#"{{"state":"held"{WHAT}}}"#))),
+        (OPEN, put(&format!(r#"{{"state":"open"{WHAT}}}"#))),
+        (CLAIM, claimed("{}")),
+        (RELEASE, given_back()),
+        (COMPLETE, patched(r#"{"state":"done"}"#)),
     ] {
-        assert_eq!(
-            said_with(act, more, ""),
-            format!(
-                r#"POST /works/{NAME}/{} {{"session":"{S}"{beside}}}"#,
-                act.word
-            )
-        );
+        assert_eq!(said_with(act, &[], ""), sent);
     }
+    assert_eq!(
+        said_after(both_done(RELEASE_WITH_NEXT), &RELEASE_WITH_NEXT.words()),
+        [patched(r#"{"next":"Look at the phone"}"#), given_back()]
+    );
 }
 
 #[test]
 fn a_note_and_an_empty_text() {
     assert_eq!(
         said_with(NOTE, &[], ""),
-        format!(r#"POST /works/{NAME}/note {{"session":"{S}","progress":"Half of it"}}"#)
+        patched(r#"{"progress":"Half of it"}"#)
     );
     assert_eq!(
-        said_with(RELEASE, &["--next", ""], ""),
-        format!(r#"POST /works/{NAME}/release {{"session":"{S}","next":""}}"#)
+        said_after(
+            both_done(RELEASE_WITH_NEXT),
+            &RELEASE.words_with(&["--next", ""])
+        ),
+        [patched(r#"{"next":""}"#), given_back()]
     );
+}
+
+#[test]
+fn a_note_with_every_field() {
+    let words = NOTE.words_with(&[
+        "--waits",
+        "a review",
+        "--next",
+        "Look at the phone",
+        "--branch",
+        "engine:feat/move:it",
+        "--pr",
+        "12",
+    ]);
+
+    assert_eq!(
+        said_after(both_done(NOTE), &words),
+        [
+            added_the_branch(r#"{"repository":"engine","name":"feat/move:it","pullRequest":12}"#),
+            patched(r#"{"progress":"Half of it","waits":"a review","next":"Look at the phone"}"#),
+        ]
+    );
+}
+
+#[test]
+fn a_note_with_one_field() {
+    for (values, sent) in [
+        (&["--waits", ""], patched(r#"{"waits":""}"#)),
+        (
+            &["--progress", "The button moved"],
+            patched(r#"{"progress":"The button moved"}"#),
+        ),
+        (
+            &["--branch", "engine:feat/move"],
+            added_the_branch(r#"{"repository":"engine","name":"feat/move"}"#),
+        ),
+    ] {
+        assert_eq!(said_with(Act { values, ..NOTE }, &[], ""), sent);
+    }
 }
 
 #[test]
@@ -84,13 +127,10 @@ fn a_new_work_with_its_request() {
 
             assert_eq!(
                 said_with(act, &[&REQUEST_ALONE, parts].concat(), ""),
-                format!(
-                    "POST /works/{NAME}/{} {}",
-                    act.word,
-                    body_with(&format!(
-                        r#""what":"Move it","request":"Move it, please"{sent}"#
-                    ))
-                )
+                put(&format!(
+                    r#"{{"state":"{}","what":"Move it","request":"Move it, please"{sent}}}"#,
+                    act.state
+                ))
             );
         }
     }
@@ -98,38 +138,35 @@ fn a_new_work_with_its_request() {
 
 #[test]
 fn the_commands_on_a_request() {
-    for (act, values, written, sent) in [
+    for (values, written, sent) in [
         (
-            REQUEST,
             &["--request", "Move it", "--part", "b", "--part", "a"][..],
             r#","request":"Move it","parts":[{"text":"b","done":false},{"text":"a","done":false}]"#,
-            r#""request":"Move it","parts":["b","a"]"#,
+            r#"{"request":"Move it","parts":["b","a"]}"#,
         ),
         (
-            REQUEST,
             &["--request", "Move it"],
             r#","request":"Move it""#,
-            r#""request":"Move it""#,
+            r#"{"request":"Move it"}"#,
         ),
         (
-            REQUEST,
             &["--part", "b"],
             r#","parts":[{"text":"b","done":false}]"#,
-            r#""parts":["b"]"#,
+            r#"{"parts":["b"]}"#,
         ),
-        (TICK, &["2"], TICK.request, r#""part":2"#),
     ] {
         let act = Act {
             values,
             request: written,
-            ..act
+            ..REQUEST
         };
 
-        assert_eq!(
-            said_with(act, &[], ""),
-            format!("POST /works/{NAME}/{} {}", act.word, body_with(sent))
-        );
+        assert_eq!(said_with(act, &[], ""), patched(sent));
     }
+    assert_eq!(
+        said_with(TICK, &[], ""),
+        format!(r#"PATCH {} {{"done":true}}"#, path_of("/parts/2"))
+    );
 }
 
 #[test]
@@ -138,7 +175,13 @@ fn the_largest_number_of_a_part() {
 
     session.runs(["untick", NAME, "4294967295"]);
 
-    assert_eq!(session.bodies(), [body_with(r#""part":4294967295"#)]);
+    assert_eq!(
+        session.said(),
+        [format!(
+            r#"PATCH {} {{"done":false}}"#,
+            path_of("/parts/4294967295")
+        )]
+    );
 }
 
 #[test]
@@ -162,22 +205,23 @@ fn words_of_every_kind() {
 #[test]
 fn the_words_of_a_person() {
     const TEXT: &str = " \"Take\" \\\n\n\tover \u{e9}\u{1f600} move-the-button ";
-    let said = format!(r#""said":{}"#, in_json(TEXT));
-    for (options, organization) in [
-        (&[][..], ""),
-        (&["--organization", "Acme"], r#","organization":"Acme""#),
+    let said = format!(r#"{{"said":{}}}"#, in_json(TEXT));
+    for (options, answered, query) in [
+        (&[][..], "", ""),
+        (
+            &["--organization", "Acme"],
+            r#","organization":"Acme""#,
+            "?organization=Acme",
+        ),
     ] {
-        let session = SessionOnTheRecord::with(vec![CLAIM.done_with(organization)]);
+        let session = SessionOnTheRecord::with(vec![CLAIM.done_with(answered)]);
         keep(&conversation_of(&session.computer), &[typed(TEXT)]);
 
         assert_done(&session.runs(CLAIM.words_with(&[&["--said", TEXT], options].concat())));
 
         assert_eq!(
             session.said(),
-            [format!(
-                "POST /works/{NAME}/claim {}",
-                body_with(&format!("{said}{organization}"))
-            )]
+            [format!("PUT {}{query} {said}", path_of_the_holder(S))]
         );
     }
 }
