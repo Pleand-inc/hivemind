@@ -362,7 +362,7 @@ impl Act {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Start => "start",
-            Self::Open => "open",
+            Self::Open => "add",
             Self::Claim => "claim",
             Self::Request => "request",
             Self::Tick => "tick",

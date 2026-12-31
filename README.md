@@ -22,7 +22,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work complete <identifier>` | The session | Tells the server that the session did what the work asks |
 | `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
 | `hivemind work start <name> --what <text>` | A session | Begins a work that the session holds, for others to see, with `--request <text>` and one or more `--part <text>` beside it or without |
-| `hivemind work open <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without |
+| `hivemind work add <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without |
 | `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds, and with `--said <text>` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` | A session | Writes what a person asked for with a work that the session holds: `--request <text>`, the whole list of `--part <text>`, or both |
 | `hivemind work tick <name> <number>` | A session | Marks the part with this number as done |

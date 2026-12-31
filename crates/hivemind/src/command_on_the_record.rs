@@ -307,7 +307,7 @@ fn line_on_the_parts_that_are_left(work: &Work) -> String {
     format!(
         "{left} of {} parts are not done. What is left of them goes on as a work of another name, which {} writes down, with the words that asked for it as its `--request`.\n",
         work.parts.len(),
-        command_for_the_place("open", &work.place)
+        command_for_the_place(Act::Open.word(), &work.place)
     )
 }
 

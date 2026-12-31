@@ -2,7 +2,7 @@
 
 ## Purpose
 
-States how a session of Claude Code begins a work, writes down what a person asked for with it, notes how it stands, gives it back, ends it, takes over the work of another session when a person asked for that, and sees the works of others, with the commands `hivemind work start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release`, `complete` and `list`.
+States how a session of Claude Code begins a work, writes down what a person asked for with it, notes how it stands, gives it back, ends it, takes over the work of another session when a person asked for that, and sees the works of others, with the commands `hivemind work start`, `add`, `claim`, `request`, `tick`, `untick`, `note`, `release`, `complete` and `list`.
 
 The record, a work, its name, its identifier, its state, its holder, its request with the parts, and the requests of the computer are those of the spec `requests-to-the-server`, and the server decides everything about them. The first nine commands write the record, and `list` reads it. `hivemind work complete` is one of them when it gets the name of a work. With an identifier it tells a step, as the spec `steps-of-a-session` says, and this spec does not speak of it. The settings and the key are those of `settings-of-a-computer`, a run is that of `taking-work`, and the session that was started for a work and the id that the agent printed for it are those of `sessions-of-a-work`.
 
@@ -19,7 +19,7 @@ In the scenarios the settings are complete, a key is set, `CLAUDE_CONFIG_DIR` is
 | Command | What it does |
 | --- | --- |
 | `hivemind work start <name> --what <text>`, with `--request <text>` or without, and with one or more `--part <text>` beside `--request` or without | Begins a work that this session holds |
-| `hivemind work open <name> --what <text>`, with the same two options | Writes a work down that nobody holds |
+| `hivemind work add <name> --what <text>`, with the same two options | Writes a work down that nobody holds |
 | `hivemind work claim <name>`, with `--said <text>` or without | Has this session hold a work that nobody holds, and with `--said` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` with `--request <text>`, with one or more `--part <text>`, or with both | Writes the request of a work that this session holds, the list of its parts, or both, in place of what the work has |
 | `hivemind work tick <name> <number>` | Marks the part with this number as done, of a work that this session holds |
@@ -29,7 +29,7 @@ In the scenarios the settings are complete, a key is set, `CLAUDE_CONFIG_DIR` is
 | `hivemind work complete <name>` | Ends a work that this session holds as done |
 | `hivemind work list` | Prints the works |
 
-Each but `list` takes also `--organization <organization>` or `--without-organization`. Each sends the request, or the two, that the spec `requests-to-the-server` has for it, and asks nothing at the keyboard. The parts are sent in the order in which their options stand. The first colon of `--branch` ends the repository. The word after an option is its value, also when it begins with a hyphen, and an empty text is a value of `--progress`, `--waits` and `--next`.
+Each but `list` takes also `--organization <organization>` or `--without-organization`. Each sends the request, or the two, that the spec `requests-to-the-server` has for it, and asks nothing at the keyboard. That spec calls the command `add` by the name `open`. The parts are sent in the order in which their options stand. The first colon of `--branch` ends the repository. The word after an option is its value, also when it begins with a hyphen, and an empty text is a value of `--progress`, `--waits` and `--next`.
 
 #### Scenario: A work from its begin to its end
 
@@ -38,7 +38,7 @@ Each but `list` takes also `--organization <organization>` or `--without-organiz
 
 #### Scenario: A work that another session is to do
 
-- **WHEN** `hivemind work open oil-the-lift --what "Oil the lift"` runs, then `hivemind work claim oil-the-lift`, then `hivemind work release oil-the-lift --next "Buy oil"`, then `claim` and `release` once more without an option
+- **WHEN** `hivemind work add oil-the-lift --what "Oil the lift"` runs, then `hivemind work claim oil-the-lift`, then `hivemind work release oil-the-lift --next "Buy oil"`, then `claim` and `release` once more without an option
 - **THEN** each ends with 0, and the server got `open`, `claim`, `release` with `Buy oil` as what comes next, `claim`, and `release` without what comes next
 
 #### Scenario: A work with its request
@@ -48,7 +48,7 @@ Each but `list` takes also `--organization <organization>` or `--without-organiz
 
 #### Scenario: A request for another session
 
-- **WHEN** `hivemind work open oil-the-lift --what "Oil the lift" --request "It squeaks, oil it"` runs, and `hivemind work open air-the-attic --what "Air it" --part "Open the window" --request "Air the attic"`
+- **WHEN** `hivemind work add oil-the-lift --what "Oil the lift" --request "It squeaks, oil it"` runs, and `hivemind work add air-the-attic --what "Air it" --part "Open the window" --request "Air the attic"`
 - **THEN** each ends with 0, and the server got the first `open` with the request and without parts, and the second with the request and the one part
 
 #### Scenario: Nobody at the terminal
@@ -112,16 +112,16 @@ Each but `list` takes also `--organization <organization>` or `--without-organiz
 
 ### Requirement: Words that cannot be read send nothing
 
-A command that gets another number of words than its row of the table, an option that it does not take, an option other than `--part` twice, an option without its value, `--organization` beside `--without-organization` or with an empty text, `start` or `open` without `--what` or with an empty one, `start` or `open` with `--part` and without `--request`, `--request`, `--part` or `--said` with an empty text, `request` or `note` without one of the options of its row, a number of a part or a `--pr` that is no whole number from 1 to 4294967295, `--pr` without `--branch`, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
+A command that gets another number of words than its row of the table, an option that it does not take, an option other than `--part` twice, an option without its value, `--organization` beside `--without-organization` or with an empty text, `start` or `add` without `--what` or with an empty one, `start` or `add` with `--part` and without `--request`, `--request`, `--part` or `--said` with an empty text, `request` or `note` without one of the options of its row, a number of a part or a `--pr` that is no whole number from 1 to 4294967295, `--pr` without `--branch`, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
 
 #### Scenario: Each kind of word
 
-- **WHEN** `start`, `open`, `claim`, `note --next x`, `release` and `complete` run without a name and with two names, `list` with a name, `claim`, `complete` and `list` with `--next s3cret`, `start` with `--next s3cret`, `note` with `--next s3cret --next s3cret` and with `--next` at its end, `start` and `open` without `--what` and with `--what ""`, `note` without an option, with `--pr 12`, with `--branch engine:feat/move` and `--pr 0`, `--pr -1`, `--pr s3cret` and `--pr 4294967296`, with `--branch s3cret`, `--branch :s3cret` and `--branch s3cret:`, and with a `--progress` that holds the byte `FF`, each in a call of its own
+- **WHEN** `start`, `add`, `claim`, `note --next x`, `release` and `complete` run without a name and with two names, `list` with a name, `claim`, `complete` and `list` with `--next s3cret`, `start` with `--next s3cret`, `note` with `--next s3cret --next s3cret` and with `--next` at its end, `start` and `add` without `--what` and with `--what ""`, `note` without an option, with `--pr 12`, with `--branch engine:feat/move` and `--pr 0`, `--pr -1`, `--pr s3cret` and `--pr 4294967296`, with `--branch s3cret`, `--branch :s3cret` and `--branch s3cret:`, and with a `--progress` that holds the byte `FF`, each in a call of its own
 - **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
 
 #### Scenario: The same faults at the other commands
 
-- **WHEN** `open` runs with `--next s3cret`, `note` and `release` with `--what s3cret`, `start` and `open` with `--what s3cret --what s3cret`, `release` with `--next s3cret --next s3cret`, `start`, `open` and `release` with their option at the end and no value, and `start move-the-button --what Move s3cret button`, each in a call of its own
+- **WHEN** `add` runs with `--next s3cret`, `note` and `release` with `--what s3cret`, `start` and `add` with `--what s3cret --what s3cret`, `release` with `--next s3cret --next s3cret`, `start`, `add` and `release` with their option at the end and no value, and `start move-the-button --what Move s3cret button`, each in a call of its own
 - **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
 
 #### Scenario: Each option at each fault
@@ -136,7 +136,7 @@ A command that gets another number of words than its row of the table, an option
 
 #### Scenario: Faults of a request and its parts
 
-- **WHEN** `start` and `open` with `--what s3cret`, and `request`, run with `--request ""`, with `--request s3cret --part ""`, with `--request s3cret --request s3cret`, with `--request` and with `--request s3cret --part` at their end, and with the byte `FF` in the value of `--request` and in that of `--part` beside `--request s3cret`, `start` and `open` with `--what s3cret --part s3cret`, `request` without an option, without a name, with two names, with `--what s3cret` and with `--request s3cret --next s3cret`, and `claim`, `tick` and `untick` with their number, `note --next s3cret`, `release`, `complete` and `list` with `--request s3cret` and with `--part s3cret`, each in a call of its own
+- **WHEN** `start` and `add` with `--what s3cret`, and `request`, run with `--request ""`, with `--request s3cret --part ""`, with `--request s3cret --request s3cret`, with `--request` and with `--request s3cret --part` at their end, and with the byte `FF` in the value of `--request` and in that of `--part` beside `--request s3cret`, `start` and `add` with `--what s3cret --part s3cret`, `request` without an option, without a name, with two names, with `--what s3cret` and with `--request s3cret --next s3cret`, and `claim`, `tick` and `untick` with their number, `note --next s3cret`, `release`, `complete` and `list` with `--request s3cret` and with `--part s3cret`, each in a call of its own
 - **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
 
 #### Scenario: Faults of the number of a part
@@ -222,7 +222,7 @@ When the record that the computer keeps of a work names a session whose id is `C
 
 ### Requirement: A command that did what it asks prints the work
 
-When the answers say that the command did what it asks, the command ends with 0, its standard error is empty, and its standard output is one line that says how the work is now, and under it the entry of the work as `hivemind work list` prints it, with the values of the last answer. The line is `Held by this session:` after `start`, `claim`, `request`, `tick`, `untick` and `note`, `Held by no session:` after `open`, and `Completed:` after `complete`. A `release` gets no work as its answer, and prints a line of its own.
+When the answers say that the command did what it asks, the command ends with 0, its standard error is empty, and its standard output is one line that says how the work is now, and under it the entry of the work as `hivemind work list` prints it, with the values of the last answer. The line is `Held by this session:` after `start`, `claim`, `request`, `tick`, `untick` and `note`, `Held by no session:` after `add`, and `Completed:` after `complete`. A `release` gets no work as its answer, and prints a line of its own.
 
 #### Scenario: What a command prints
 
@@ -239,7 +239,7 @@ Held by this session:
 #### Scenario: The line of each command
 
 - **WHEN** each command that writes the record but `release` runs, and the server does what it asks and answers with `Move the button to the left` as `what` and the branch `feat/move` of `engine`
-- **THEN** the first line is `Held by this session:` after `start`, `claim`, `request`, `tick`, `untick` and `note`, `Held by no session:` after `open`, and `Completed:` after `complete`, and under it stand `  move-the-button`, `    what: Move the button to the left` and `    branch: engine:feat/move` each time
+- **THEN** the first line is `Held by this session:` after `start`, `claim`, `request`, `tick`, `untick` and `note`, `Held by no session:` after `add`, and `Completed:` after `complete`, and under it stand `  move-the-button`, `    what: Move the button to the left` and `    branch: engine:feat/move` each time
 
 #### Scenario: A note that is two requests
 
@@ -318,7 +318,7 @@ A holder is given as the list gives it. A line that gives `--organization` with 
 
 #### Scenario: A request and a number that the record does not take
 
-- **WHEN** the server refuses `start`, `open` and `request` with `bad-request`, and `tick` and `untick` with the number 7 with `no-part`
+- **WHEN** the server refuses `start`, `add` and `request` with `bad-request`, and `tick` and `untick` with the number 7 with `no-part`
 - **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, says that this command wrote nothing and what the row of the word says, and holds for `no-part` the number 7 and `hivemind work list`
 
 #### Scenario: The commands on a request at a work that the session does not hold
@@ -392,7 +392,7 @@ When the first request of a command, or its only one, was sent or tried and its 
 
 #### Scenario: A command that finds what it wrote before
 
-- **WHEN** the server does what `hivemind work open oil-the-lift --what "Oil the lift"` asks and closes the connection without an answer, and refuses the same command with `exists` when it runs again, and in another case does the same with `hivemind work release move-the-button`, which it answers with 204 when it runs again
+- **WHEN** the server does what `hivemind work add oil-the-lift --what "Oil the lift"` asks and closes the connection without an answer, and refuses the same command with `exists` when it runs again, and in another case does the same with `hivemind work release move-the-button`, which it answers with 204 when it runs again
 - **THEN** the first command of each case says that it is not known whether the record was written, and the second ends with 1 and says that a work of this name is there, in the other case ends with 0 and says that this session does not hold the work
 
 #### Scenario: A release with what comes next that finds what it wrote before
@@ -596,7 +596,7 @@ No command of this spec prints the key.
 
 ### Requirement: A start or an opening says when the record does not hold its request
 
-When the server did what `start` or `open` asks, and the work in the answer does not have the request that the command was given, or does not have as its parts the texts that the command was given, in their order, one more line stands under the entry. It says that the record does not hold the request as this command gave it, and names `hivemind work request` as the command that writes it, after `open` with `hivemind work claim` before it. Behind `hivemind work claim` stands the option for the place that the answer gives the work: `--organization` with its organization as a line of a refusal gives it, `--without-organization` for `null`, and none when the answer says nothing of it. The command ends with 0 and its standard error is empty, because the work is there. A value that the command was not given is not compared, and neither is whether a part is done.
+When the server did what `start` or `add` asks, and the work in the answer does not have the request that the command was given, or does not have as its parts the texts that the command was given, in their order, one more line stands under the entry. It says that the record does not hold the request as this command gave it, and names `hivemind work request` as the command that writes it, after `add` with `hivemind work claim` before it. Behind `hivemind work claim` stands the option for the place that the answer gives the work: `--organization` with its organization as a line of a refusal gives it, `--without-organization` for `null`, and none when the answer says nothing of it. The command ends with 0 and its standard error is empty, because the work is there. A value that the command was not given is not compared, and neither is whether a part is done.
 
 #### Scenario: A work that this session held before
 
@@ -615,27 +615,27 @@ When the server did what `start` or `open` asks, and the work in the answer does
 
 #### Scenario: A server that keeps no request
 
-- **WHEN** the server answers `open` with `--request "Oil it" --part "Buy oil"` with the work without the fields `request` and `parts`, and in another case `start` with the same two
-- **THEN** each ends with 0, and the last line of its output says that the record does not hold the request as this command gave it, and holds `hivemind work request`, and for `open` `hivemind work claim` before it and no option on an organization
+- **WHEN** the server answers `add` with `--request "Oil it" --part "Buy oil"` with the work without the fields `request` and `parts`, and in another case `start` with the same two
+- **THEN** each ends with 0, and the last line of its output says that the record does not hold the request as this command gave it, and holds `hivemind work request`, and for `add` `hivemind work claim` before it and no option on an organization
 
 #### Scenario: The place of a work that was opened
 
-- **WHEN** the server answers `open` with `--request "Oil it"` with the work without a request, with `"organization":"Lifts & Sons"`, and in another case with `null` there
+- **WHEN** the server answers `add` with `--request "Oil it"` with the work without a request, with `"organization":"Lifts & Sons"`, and in another case with `null` there
 - **THEN** the last line of the output holds `hivemind work claim --organization 'Lifts & Sons'`, in the other case `hivemind work claim --without-organization`, and after it `hivemind work request`
 
 ### Requirement: `hivemind work complete` says how many parts are not done
 
-When the server did what `complete` asks, and a part of the work in the answer is not done, one more line stands under the entry. It gives how many parts are not done and how many there are, says that what is left of them goes on as a work of another name, names `hivemind work open` as the command that writes one down, and says that the words that asked for it go into its `--request`. Behind `hivemind work open` stands the option for the place that the answer gives the work, as behind `hivemind work claim` in the requirement "A start or an opening says when the record does not hold its request". The command ends with 0 and its standard error is empty.
+When the server did what `complete` asks, and a part of the work in the answer is not done, one more line stands under the entry. It gives how many parts are not done and how many there are, says that what is left of them goes on as a work of another name, names `hivemind work add` as the command that writes one down, and says that the words that asked for it go into its `--request`. Behind `hivemind work add` stands the option for the place that the answer gives the work, as behind `hivemind work claim` in the requirement "A start or an opening says when the record does not hold its request". The command ends with 0 and its standard error is empty.
 
 #### Scenario: Two of five parts are not done
 
 - **WHEN** `hivemind work complete move-the-button` is answered with the work, whose fourth and fifth part of five are not done
-- **THEN** the command ends with 0, its standard error is empty, and its standard output is `Completed:`, the entry with the five parts, and one line that holds 2 and 5, says that these are not done and that what is left goes on as a work of another name, and holds `hivemind work open` and `--request`, and neither `move-the-button` nor an option on an organization
+- **THEN** the command ends with 0, its standard error is empty, and its standard output is `Completed:`, the entry with the five parts, and one line that holds 2 and 5, says that these are not done and that what is left goes on as a work of another name, and holds `hivemind work add` and `--request`, and neither `move-the-button` nor an option on an organization
 
 #### Scenario: The place of what is left
 
 - **WHEN** `complete` is answered with a work of which one part is not done, with `"organization":"Lifts & Sons"`, and in another case with `null` there
-- **THEN** the last line of the output holds `hivemind work open --organization 'Lifts & Sons'`, and in the other case `hivemind work open --without-organization`
+- **THEN** the last line of the output holds `hivemind work add --organization 'Lifts & Sons'`, and in the other case `hivemind work add --without-organization`
 
 #### Scenario: Nothing is left
 
@@ -846,3 +846,22 @@ In both cases it says that the command can be run again with the same words. It 
 
 - **WHEN** the server answered the second request of `hivemind work note move-the-button --branch engine:feat/move --progress "Half of it"` with 500, in another case that of `hivemind work release move-the-button --next "Look at the phone"`, and changed nothing for it, and the same command runs again
 - **THEN** the server gets both requests again, and the command ends with 0
+
+### Requirement: `hivemind work open` is taken as `hivemind work add`
+
+`hivemind work open` does what `hivemind work add` does with the same words: it sends the same request, prints the same and ends with the same status, also when its words cannot be read. `hivemind` takes the word `open` and does not give it: its help, its usage lines and its messages name `add` alone.
+
+#### Scenario: The same words behind each of the two
+
+- **WHEN** `hivemind work add oil-the-lift --what "Oil the lift" --request "It squeaks, oil it" --part "Buy oil" --part "Oil it" --organization Acme` runs, and in another case `hivemind work open` with the same words, while the server does what the command asks, answers with the work without its request, refuses the command with `exists`, and closes the connection without an answer, each in a case of its own
+- **THEN** the two send the same request, with the two parts in this order, print the same and end with the same status in each case, the standard error after the closed connection holds `hivemind work add oil-the-lift`, and no output holds `hivemind work open`
+
+#### Scenario: Words behind `open` that cannot be read
+
+- **WHEN** `hivemind work open` runs without a word, with a name alone, and with a name, `--what s3cret` and `--color s3cret`, each in a call of its own
+- **THEN** each ends with 2, its standard output is empty, its standard error is that of `hivemind work add` with the same words and holds `hivemind work add <name> --what <text>` and neither `hivemind work open` nor `s3cret`, and the server gets no request
+
+#### Scenario: The help
+
+- **WHEN** `hivemind work --help`, `hivemind work add --help` and `hivemind work open --help` run
+- **THEN** each ends with 0, the first lists the command `add` and no command `open`, and the other two print the same, which holds `hivemind work add` and not `hivemind work open`

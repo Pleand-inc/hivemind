@@ -66,7 +66,7 @@ fn a_work_that_another_session_is_to_do() {
             .to_vec(),
     );
     for words in [
-        vec!["open", LIFT, "--what", "Oil the lift"],
+        vec!["add", LIFT, "--what", "Oil the lift"],
         vec!["claim", LIFT],
         vec!["release", LIFT, "--next", "Buy oil"],
         vec!["claim", LIFT],
@@ -192,7 +192,7 @@ fn a_request_for_another_session() {
     ]);
     for words in [
         vec![
-            "open",
+            "add",
             "oil-the-lift",
             "--what",
             "Oil the lift",
@@ -200,7 +200,7 @@ fn a_request_for_another_session() {
             "It squeaks, oil it",
         ],
         vec![
-            "open",
+            "add",
             "air-the-attic",
             "--what",
             "Air it",

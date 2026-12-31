@@ -31,7 +31,7 @@ fn two_of_five_parts_are_not_done() {
     part 3, done: c
     part 4, not done: d
     part 5, not done: e
-2 of 5 parts are not done. What is left of them goes on as a work of another name, which `hivemind work open` writes down, with the words that asked for it as its `--request`.
+2 of 5 parts are not done. What is left of them goes on as a work of another name, which `hivemind work add` writes down, with the words that asked for it as its `--request`.
 "
     );
 }
@@ -47,7 +47,7 @@ fn the_place_of_what_is_left() {
 
         let line = output.lines().last().unwrap();
         assert!(
-            line.contains(&format!("`hivemind work open {option}`")),
+            line.contains(&format!("`hivemind work add {option}`")),
             "{line}"
         );
     }

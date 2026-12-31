@@ -50,7 +50,7 @@ fn printed_by_commands_that_change_no_work_of_the_session(has_a_terminal: bool) 
     }
     let pull_request = "https://code.example/ada/engine/pull/12";
     let commands = [
-        tab.command(&["open", "oil-the-lift", "--what", "Oil it"]),
+        tab.command(&["add", "oil-the-lift", "--what", "Oil it"]),
         tab.command(&["list"]),
         tab.in_the_tab(hook_command_of(PROGRAM.as_ref(), computer, "show")),
         tab.command(&["show", W]),
