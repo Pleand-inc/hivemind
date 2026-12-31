@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use crate::server::Reply;
 use crate::session_on_the_record::{
     CLAIM, COMPLETE, EACH_BUT_RELEASE, NAME, NOTE, NOTE_WITH_A_BRANCH, OPEN, REQUEST, START,
     SessionOnTheRecord, TICK, UNTICK, assert_done,
@@ -93,6 +94,64 @@ fn a_part_that_is_marked() {
     what: Move the button
 "
     );
+}
+
+#[test]
+fn the_person_that_the_server_names() {
+    let answer = OPEN
+        .answer_with(
+            r#","what":"Oil the lift","request":"Oil it","for":"Ben Lee","opener":{"session":"f06b9564"}"#,
+        )
+        .replace(NAME, "oil-the-lift");
+    let session = SessionOnTheRecord::with(vec![Reply::of(200, &answer)]);
+
+    let ran = session.runs([
+        "add",
+        "oil-the-lift",
+        "--what",
+        "Oil the lift",
+        "--request",
+        "Oil it",
+        "--for",
+        "ben",
+    ]);
+
+    assert_done(&ran);
+    assert_eq!(
+        ran.output,
+        r"Held by no session:
+  oil-the-lift
+    for: Ben Lee
+    request: Oil it
+    what: Oil the lift
+"
+    );
+}
+
+#[test]
+fn a_person_and_an_opener_in_the_answer_to_another_command() {
+    const BESIDE: &str =
+        r#","what":"Oil the lift","for":"Ben Lee","opener":{"session":"0a1b2c3d"}"#;
+    for (act, line) in [
+        (CLAIM, "Held by this session:"),
+        (OPEN, "Held by no session:"),
+    ] {
+        let ran = SessionOnTheRecord::with(vec![act.done_with(BESIDE)]).runs(act.words());
+
+        assert_done(&ran);
+        assert_eq!(
+            ran.output,
+            format!("{line}\n  {NAME}\n    what: Oil the lift\n")
+        );
+    }
+    for act in [START, REQUEST, TICK, UNTICK, NOTE, COMPLETE] {
+        let ran = SessionOnTheRecord::with(vec![act.done_with(BESIDE)]).runs(act.words());
+
+        assert_done(&ran);
+        for label in ["for:", "opener:"] {
+            assert!(!ran.output.contains(label), "{act:?}: {}", ran.output);
+        }
+    }
 }
 
 #[test]

@@ -8,8 +8,8 @@ use crate::name_of_a_work::{self, NameOfAWork};
 use crate::one_line::in_one_line;
 use crate::own_folder::OwnFolder;
 use crate::printed_work::{
-    HELD_BY_NO_SESSION, HELD_BY_THIS_SESSION, entry_of, groups_of, names_of, option_that_names,
-    told_of,
+    Entry, Groups, HELD_BY_NO_SESSION, HELD_BY_THIS_SESSION, names_of, option_that_names,
+    option_that_names_the_person, told_of,
 };
 use crate::record_of_works::{
     self, Act, Answer, Command, FirstPart, Given, Holder, Outcome, Place, Refusal, Work,
@@ -85,8 +85,11 @@ fn holder_after(words: &str, holder: Option<&Holder>) -> String {
     holder.map_or_else(String::new, |holder| format!("{words}{}", told_of(holder)))
 }
 
-fn options_after(words: &str, places: &[Place]) -> String {
-    let options: Vec<_> = places.iter().filter_map(option_that_names).collect();
+fn options_for(places: &[Place]) -> Vec<String> {
+    places.iter().filter_map(option_that_names).collect()
+}
+
+fn options_after(words: &str, options: &[String]) -> String {
     if options.is_empty() {
         String::new()
     } else {
@@ -103,6 +106,33 @@ fn unknown_organization(place: &Place) -> String {
         Place::WithoutAnOrganization | Place::NotSaid => format!(
             "The server knows no such organization of this person as the one that it uses when none is named. {NO_ORGANIZATION_OR_ONE} names another place."
         ),
+    }
+}
+
+fn unknown_person(person: Option<&str>) -> String {
+    let person = person.map_or_else(String::new, |person| format!(": {}", in_one_line(person)));
+    format!(
+        "The server knows no such person in the place that this command goes to{person}. {NO_ORGANIZATION_OR_ONE} names another place."
+    )
+}
+
+fn ambiguous_person(person: Option<&str>, persons: &[String]) -> String {
+    let options: Vec<_> = persons
+        .iter()
+        .map(|person| option_that_names_the_person(person))
+        .collect();
+    format!(
+        "{} names more than one person there. `--for` takes a text that names one{}.",
+        person.map_or_else(|| "The text".to_owned(), in_one_line),
+        options_after(": ", &options)
+    )
+}
+
+const fn what_else_the_record_does_not_take(given: &Given) -> &'static str {
+    if given.person.is_some() {
+        " The text of `--for` can be white space alone too."
+    } else {
+        ""
     }
 }
 
@@ -136,18 +166,18 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
     match refusal {
         Refusal::Exists(holder) => format!(
             "A work of this name is there{}. `hivemind work claim` takes one that nobody holds.",
-            holder_after(", held by the session ", holder.as_ref())
+            holder_after(", held by the session ", holder.as_deref())
         ),
         Refusal::HeldByAnotherSession(holder) => format!(
             "{}{}",
-            held_by_another_session(holder.as_ref()),
+            held_by_another_session(holder.as_deref()),
             how_the_work_is_taken_over(command)
         ),
         Refusal::NameNotSaid => format!(
             "Another session holds the work, and the words of --said do not hold its name. A person asks for it in this session by the name {}.",
             command.name.text()
         ),
-        Refusal::NotTheHolder(holder) => held_by_another_session(holder.as_ref()),
+        Refusal::NotTheHolder(holder) => held_by_another_session(holder.as_deref()),
         Refusal::HeldByNoSession => {
             "No session holds the work. `hivemind work claim` takes it.".to_owned()
         }
@@ -155,7 +185,10 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
         Refusal::Missing => format!(
             "No work of this name was found. `hivemind work start` begins one. `hivemind work list` shows of which organization a work is, and {NO_ORGANIZATION_OR_ONE} names it."
         ),
-        Refusal::RequestNotTaken => "The record does not take this request: the request or a part is white space alone, one part stands twice, or the work would have parts without a request.".to_owned(),
+        Refusal::RequestNotTaken => format!(
+            "The record does not take this request: the request or a part is white space alone, one part stands twice, or the work would have parts without a request.{}",
+            what_else_the_record_does_not_take(&command.given)
+        ),
         Refusal::NoSuchPart => format!(
             "The work has no part with {}. `hivemind work list` shows the parts with their numbers.",
             command.given.number_of_a_part.map_or_else(
@@ -177,14 +210,18 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
         Refusal::UnknownOrganization => unknown_organization(&command.given.place),
         Refusal::AmbiguousOrganization(organizations) => format!(
             "More than one organization of this person has this name. `--organization` takes the identifier of one{}.",
-            options_after(": ", organizations)
+            options_after(": ", &options_for(organizations))
         ),
         Refusal::HeldInSeveralPlaces(places) => format!(
             "This session holds a work of this name in more than one place. {NO_ORGANIZATION_OR_ONE} has to name one{}.",
-            options_after(": ", places)
+            options_after(": ", &options_for(places))
         ),
         Refusal::SessionOfAnotherComputer => {
             "The record ties this session to another computer.".to_owned()
+        }
+        Refusal::UnknownPerson => unknown_person(command.given.person.as_deref()),
+        Refusal::AmbiguousPerson(persons) => {
+            ambiguous_person(command.given.person.as_deref(), persons)
         }
         Refusal::ForAnotherReason(word) => format!("The server refused it with the word {word}."),
     }
@@ -307,7 +344,7 @@ fn line_on_the_parts_that_are_left(work: &Work) -> String {
     format!(
         "{left} of {} parts are not done. What is left of them goes on as a work of another name, which {} writes down, with the words that asked for it as its `--request`.\n",
         work.parts.len(),
-        command_for_the_place("open", &work.place)
+        command_for_the_place(Act::Open.word(), &work.place)
     )
 }
 
@@ -370,7 +407,7 @@ pub fn list(own: &OwnFolder, variable: impl Fn(&str) -> Option<OsString>) -> Res
         .map_err(Failure::WorksNotRead)?;
     let not_read = works.not_read.take().unwrap_or_default();
     Ok(List {
-        groups: groups_of(&works, &not_read),
+        groups: Groups::of(works).text(&not_read),
         end: if not_read.is_empty() {
             Ok(())
         } else {
@@ -417,16 +454,19 @@ pub fn give(
         answer,
     } = command.send_to(&mut server);
     match (answer, written_before) {
-        (Ok(Answer::Done(work)), _) => Ok(Written {
-            text: format!(
-                "{}\n{}{}",
-                how_a_work_is_after(command.act),
-                entry_of(&work, None),
-                line_under_the_entry(&command, &work)
-            ),
-            told_to_the_terminal: told_after(command.act, &work)
-                .and_then(|told| told.unless_a_work_has(&command.session)),
-        }),
+        (Ok(Answer::Done { work, person }), _) => {
+            let entry = Entry::after_a_command(*work, person.as_deref());
+            Ok(Written {
+                text: format!(
+                    "{}\n{}{}",
+                    how_a_work_is_after(command.act),
+                    entry.text(),
+                    line_under_the_entry(&command, &entry.work)
+                ),
+                told_to_the_terminal: told_after(command.act, &entry.work)
+                    .and_then(|told| told.unless_a_work_has(&command.session)),
+            })
+        }
         (Ok(Answer::NotHeldByTheSession), _) => Ok(Written {
             text: line_on_a_work_that_the_session_does_not_hold(&command),
             told_to_the_terminal: Told::of_no_work().unless_a_work_has(&command.session),

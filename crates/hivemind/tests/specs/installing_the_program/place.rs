@@ -5,7 +5,7 @@ use std::os::unix::fs::symlink;
 
 use crate::agent::write_a_program;
 use crate::computer::Computer;
-use crate::installing_the_program::{Origin, program_that_says};
+use crate::installing_the_program::{Origin, names_in, program_that_says};
 
 const VERSION: &str = "0.2.0";
 
@@ -20,7 +20,10 @@ fn a_link_at_the_place() {
 
     origin.installs(VERSION, &computer);
 
-    assert!(!computer.place().is_symlink());
+    assert_eq!(
+        fs::read_link(computer.place()).unwrap(),
+        computer.program_of(VERSION)
+    );
     assert_eq!(computer.version_at_the_place(), "hivemind 0.2.0\n");
     assert_eq!(
         fs::read_to_string(build).unwrap(),
@@ -49,12 +52,8 @@ fn a_folder_of_that_name() {
 
         let expected = format!("a folder stands at {}", place.display());
         assert!(refusal.contains(&expected), "{refusal}");
-        let names: Vec<_> = fs::read_dir(&folder)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        assert_eq!(names, ["kept"]);
-        assert!(!computer.place_of_the_notices().exists());
+        assert_eq!(names_in(&folder), ["kept"]);
+        assert!(!computer.own_folder_of_the_program().exists());
         assert_eq!(place.is_symlink(), is_a_link);
     }
 }

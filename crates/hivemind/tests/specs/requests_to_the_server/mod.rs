@@ -30,6 +30,7 @@ mod signs;
 mod statuses_at_a_start;
 mod steps;
 pub mod waiting;
+mod works_for_a_person;
 
 use crate::agent::TestAgent;
 use crate::runs::{Ran, computer_of, ran_on};

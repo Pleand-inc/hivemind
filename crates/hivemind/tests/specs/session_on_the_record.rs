@@ -34,11 +34,15 @@ pub const START: Act = Act {
     request: "",
 };
 pub const OPEN: Act = Act {
-    word: "open",
+    word: "add",
     values: &["--what", "Move the button to the left"],
     state: "open",
     session: None,
     request: "",
+};
+pub const OPEN_FOR_A_PERSON: Act = Act {
+    values: &["--what", "x", "--for", "Ada"],
+    ..OPEN
 };
 pub const CLAIM: Act = Act {
     word: "claim",

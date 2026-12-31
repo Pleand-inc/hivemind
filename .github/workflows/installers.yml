@@ -75,6 +75,7 @@ jobs:
     env:
       VERSION: ${{ needs.look.outputs.version }}
       RUST_RELEASE: ${{ needs.look.outputs.rust }}
+      ARCHIVE: hivemind-macos.tar.gz
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - *checkout
@@ -90,39 +91,55 @@ jobs:
         with:
           name: notices
           path: notices
-      - name: Make the package
+      - name: Join and sign the two halves, and pack them with the notices
         run: >-
-          sh release/macos/build-pkg.sh
+          sh release/macos/build-archive.sh
           target/aarch64-apple-darwin/release/hivemind
           target/x86_64-apple-darwin/release/hivemind
           notices/THIRD-PARTY-NOTICES.txt
-          "$VERSION"
           files
-      - name: Try the package over what a Mac can hold
-        run: bash release/macos/try-pkg.sh files/hivemind-macos.pkg notices/THIRD-PARTY-NOTICES.txt "$VERSION"
-      - name: Install the package as a browser would have left it
+      - &write_the_install_script
+        name: Write the install script of this version
+        run: sed "s/@VERSION@/$VERSION/" release/install.sh > files/install.sh
+      - &install_the_archive
+        name: Install the archive into a home folder made for it
+        id: installed
         run: |
-          xattr -w com.apple.quarantine '0083;00000000;Safari;' files/hivemind-macos.pkg
-          sudo installer -pkg files/hivemind-macos.pkg -target /
-          xattr -d com.apple.quarantine files/hivemind-macos.pkg
-          if xattr -p com.apple.quarantine /usr/local/bin/hivemind; then exit 1; fi
-      - name: Fail when a half of the installed program needs another macOS than 11.0
+          home=$(sh release/try-archive.sh files/install.sh "files/$ARCHIVE" notices/THIRD-PARTY-NOTICES.txt)
+          echo "place=$home/.local/bin/hivemind" | tee -a "$GITHUB_OUTPUT"
+      - name: Fail when the installed program is not one of each processor for macOS 11.0
+        env:
+          PLACE: ${{ steps.installed.outputs.place }}
         run: |
+          [ "$(lipo -archs "$PLACE")" = "x86_64 arm64" ]
           for half in arm64 x86_64; do
-            vtool -arch "$half" -show-build /usr/local/bin/hivemind | tee "$RUNNER_TEMP/said"
+            vtool -arch "$half" -show-build "$PLACE" | tee "$RUNNER_TEMP/said"
             grep -qE '^ *minos 11\.0$' "$RUNNER_TEMP/said"
           done
+      - name: Fail when a half of the installed program has another signature than one made ad hoc
+        env:
+          PLACE: ${{ steps.installed.outputs.place }}
+        run: |
+          codesign --verify --strict --all-architectures "$PLACE"
+          for half in arm64 x86_64; do
+            codesign -dv --arch "$half" "$PLACE" 2>&1 | tee "$RUNNER_TEMP/said"
+            grep -qFx 'Signature=adhoc' "$RUNNER_TEMP/said"
+            grep -qFx 'TeamIdentifier=not set' "$RUNNER_TEMP/said"
+          done
       - name: Start the installed program as one of each processor
+        env:
+          PLACE: ${{ steps.installed.outputs.place }}
         run: |
           for half in arm64 x86_64; do
-            said=$(arch "-$half" /usr/local/bin/hivemind --version)
+            said=$(arch "-$half" "$PLACE" --version)
             echo "$half: $said"
             [ "$said" = "hivemind $VERSION" ]
           done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - &keep_the_archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: macos
-          path: files/hivemind-macos.pkg
+          name: ${{ github.job }}
+          path: files/${{ env.ARCHIVE }}
           if-no-files-found: error
           retention-days: 3
 
@@ -146,22 +163,16 @@ jobs:
           install -m 755 target/release/hivemind packed/hivemind
           install -m 644 notices/THIRD-PARTY-NOTICES.txt packed/THIRD-PARTY-NOTICES.txt
           tar -czf "files/$ARCHIVE" --owner 0 --group 0 --numeric-owner -C packed hivemind THIRD-PARTY-NOTICES.txt
-      - name: Start the program of the archive
+      - *write_the_install_script
+      - *install_the_archive
+      - name: Start the installed program
+        env:
+          PLACE: ${{ steps.installed.outputs.place }}
         run: |
-          mkdir unpacked
-          tar -xzf "files/$ARCHIVE" -C unpacked
-          ls -l unpacked
-          [ "$(LC_ALL=C ls -A unpacked)" = $'THIRD-PARTY-NOTICES.txt\nhivemind' ]
-          cmp notices/THIRD-PARTY-NOTICES.txt unpacked/THIRD-PARTY-NOTICES.txt
-          said=$(unpacked/hivemind --version)
+          said=$("$PLACE" --version)
           echo "$(uname -m): $said"
           [ "$said" = "hivemind $VERSION" ]
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ${{ github.job }}
-          path: files/${{ env.ARCHIVE }}
-          if-no-files-found: error
-          retention-days: 3
+      - *keep_the_archive
 
   linux-amd64:
     needs: [look, notices]
@@ -185,12 +196,11 @@ jobs:
         with:
           path: files
           merge-multiple: true
-      - name: Write the install script of this version
-        run: sed "s/@VERSION@/$VERSION/" release/install.sh > files/install.sh
-      - name: Give the package and the archives their second names
+      - *write_the_install_script
+      - name: Give the archives their second names
         working-directory: files
         run: |
-          cp hivemind-macos.pkg "hivemind-$VERSION-macos.pkg"
+          cp hivemind-macos.tar.gz "hivemind-$VERSION-macos.tar.gz"
           cp hivemind-linux-amd64.tar.gz "hivemind-$VERSION-linux-amd64.tar.gz"
           cp hivemind-linux-arm64.tar.gz "hivemind-$VERSION-linux-arm64.tar.gz"
       - name: Write the checksums

@@ -12,6 +12,7 @@ use crate::moment::Moment;
 use crate::own_folder::{self, LockThatWasMade, OwnFolder};
 use crate::process::Process;
 use crate::round::{Look, Rounds};
+use crate::rounds_of_the_checks::have_a_check_taken;
 use crate::signs::Signs;
 use crate::watch::{Clock, TIME_BETWEEN_LOOKS};
 
@@ -128,6 +129,7 @@ pub fn accompany(
         collect_those_that_ended();
         match rounds.look(&clock.now) {
             Look::GoesOn => {
+                have_a_check_taken(rounds, (clock.now)().by_the_day);
                 signs.look(session, &clock.now);
                 (clock.pause)(TIME_BETWEEN_LOOKS);
             }

@@ -49,7 +49,7 @@ impl Told {
     pub fn of_the_one_held_in(works: &Works) -> Option<Self> {
         let each_place_was_read = works.not_read.as_ref().is_none_or(Vec::is_empty);
         match works.yours.as_slice() {
-            [work] => Some(Self::of(work)),
+            [listed] => Some(Self::of(&listed.work)),
             [] => each_place_was_read.then(Self::of_no_work),
             [_, _, ..] => None,
         }

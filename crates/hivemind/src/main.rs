@@ -5,16 +5,18 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use hivemind::answer_of_a_hook::AnswerAtAStart;
 use hivemind::asking;
+use hivemind::check_on_another_computer;
 use hivemind::cleared_sessions::{self, Note};
 use hivemind::command_line::{self, Command};
 use hivemind::command_on_the_record;
 use hivemind::companion;
 use hivemind::detached;
 use hivemind::ended_sessions;
+use hivemind::ending_signals::EndingSignals;
 use hivemind::event_of_a_hook::{self, Event};
 use hivemind::following::{Followed, ReadWorks};
 use hivemind::hook::{self, Opened};
@@ -37,6 +39,7 @@ use hivemind::record;
 use hivemind::reminder;
 use hivemind::requests::Server;
 use hivemind::round::Rounds;
+use hivemind::run_of_a_check;
 use hivemind::session_of_a_command::{Session, session_of_claude_code, session_that_runs_it};
 use hivemind::settings::{self, Settings};
 use hivemind::settings_of_claude_code::{self, SettingsFile};
@@ -44,14 +47,19 @@ use hivemind::show;
 use hivemind::take;
 use hivemind::tell;
 use hivemind::terminal_of_a_session::{Terminal, Told};
+use hivemind::update;
 use hivemind::watch::Clock;
 use hivemind::watcher;
+use nix::errno::Errno;
 
 enum Failure {
     OwnFolderNotKnown(own_folder::Failure),
     OwnPathNotKnown(own_path::Failure),
     Accompany(companion::Failure),
     CallNotCounted(kept_questions::Failure),
+    Check(run_of_a_check::Failure),
+    CheckEnded(check_on_another_computer::End),
+    CheckWithoutAnEnd(Box<check_on_another_computer::Failure>),
     CommandOnTheRecord(command_on_the_record::Failure),
     CompanionNotStarted(detached::Failure),
     CompanionsNotCounted(own_folder::Failure),
@@ -66,11 +74,14 @@ enum Failure {
     Leaving(leaving::Failure),
     LeavingNotSent(Box<Self>),
     List(living_sessions::Failure),
+    NotDetached(Errno),
     Show(record::Failure),
     OpenFiles(open_files::Failure),
     SettingsOfClaudeCode(settings_of_claude_code::Failure),
+    SignalsNotHeld(Errno),
     Take(take::Failure),
     Tell(tell::Failure),
+    Update(update::Failure),
     Watch(watcher::Failure),
     NotPrinted(io::Error),
 }
@@ -100,6 +111,17 @@ impl fmt::Display for Failure {
             Self::OwnPathNotKnown(cause) => cause.fmt(formatter),
             Self::Accompany(cause) => cause.fmt(formatter),
             Self::CallNotCounted(cause) => cause.fmt(formatter),
+            Self::Check(cause) => cause.fmt(formatter),
+            Self::CheckEnded(end) => end.fmt(formatter),
+            Self::CheckWithoutAnEnd(cause) => cause.fmt(formatter),
+            Self::SignalsNotHeld(cause) => write!(
+                formatter,
+                "The signals that end the command could not be waited for: {cause}"
+            ),
+            Self::NotDetached(cause) => write!(
+                formatter,
+                "The run of the check could not leave the terminal: {cause}"
+            ),
             Self::CommandOnTheRecord(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
             Self::Event(cause) => cause.fmt(formatter),
@@ -131,6 +153,7 @@ impl fmt::Display for Failure {
             Self::SettingsOfClaudeCode(cause) => cause.fmt(formatter),
             Self::Take(cause) => cause.fmt(formatter),
             Self::Tell(cause) => cause.fmt(formatter),
+            Self::Update(cause) => cause.fmt(formatter),
             Self::Watch(cause) => cause.fmt(formatter),
             Self::NotPrinted(cause) => {
                 write!(formatter, "The output could not be written: {cause}")
@@ -265,10 +288,10 @@ fn telling_to(
             .map_err(Cause::OwnPathNotKnown)
     }) {
         Ok(read) => Telling {
-            reminder: reminder::with_the_works(&line_before, &read.works, read.read_at),
-            notice: None,
             to_the_terminal: Told::of_the_one_held_in(&read.works)
                 .and_then(|told| told.unless_a_work_has(session)),
+            reminder: reminder::with_the_works(&line_before, read.works, read.read_at),
+            notice: None,
         },
         Err(cause) => telling_without_the_works(&line_before, &cause),
     }
@@ -491,6 +514,39 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
     printed.map_err(Failure::NotPrinted)
 }
 
+fn run_a_check_on_another_computer(
+    order: &check_on_another_computer::Order,
+    own: &OwnFolder,
+) -> Result<(), Failure> {
+    let without_an_end = |cause| Failure::CheckWithoutAnEnd(Box::new(cause));
+    let signals = EndingSignals::held_from_now_on().map_err(Failure::SignalsNotHeld)?;
+    let mut check =
+        check_on_another_computer::made_for(order, own, &signals).map_err(without_an_end)?;
+    let clock = Clock {
+        now: Instant::now,
+        pause: |time| signals.one_within(time),
+    };
+    let end = check
+        .end(&clock, &mut |line| eprintln!("{line}"))
+        .map_err(without_an_end)?;
+    print(&end.output).map_err(Failure::NotPrinted)?;
+    if end.status() == 0 {
+        eprintln!("{end}");
+        Ok(())
+    } else {
+        Err(Failure::CheckEnded(end))
+    }
+}
+
+fn take_one_check(own: &OwnFolder) -> Result<(), Failure> {
+    open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
+    detached::detach().map_err(Failure::NotDetached)?;
+    let home = home().map_err(Failure::OwnFolderNotKnown)?;
+    let notice = run_of_a_check::run(own, home).map_err(Failure::Check)?;
+    eprintln!("{notice}");
+    Ok(())
+}
+
 fn accompany_the_process_with(number: u32, own: OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
     let hivemind = own_path()?;
@@ -562,6 +618,8 @@ fn question_of_the_session(
 fn run(command: &Command) -> Result<(), Failure> {
     let own = || own_folder().map_err(Failure::OwnFolderNotKnown);
     match command {
+        Command::CheckRun(order) => run_a_check_on_another_computer(order, &own()?),
+        Command::CheckTake => take_one_check(&own()?),
         Command::HookAdd => add_the_hook(),
         Command::HookRemove => remove_the_hook(&own()?),
         Command::HookRun => match WhatHappened::read_from(io::stdin().lock()) {
@@ -595,6 +653,9 @@ fn run(command: &Command) -> Result<(), Failure> {
         Command::SessionWatch(work) => {
             watcher::watch(own()?, work, &clock_of_the_computer()).map_err(Failure::Watch)
         }
+        Command::Update(version) => home()
+            .map_err(Failure::OwnFolderNotKnown)
+            .and_then(|home| update::to(*version, &home).map_err(Failure::Update)),
         Command::WorkComplete(work) => {
             say_what_was_told(tell::that_a_work_is_completed(&own()?, work))
         }
@@ -631,9 +692,16 @@ fn run(command: &Command) -> Result<(), Failure> {
 fn status_after(command: &Command) -> ExitCode {
     match run(command) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Update(update::Failure::ToldByTheScript)) => ExitCode::FAILURE,
         Err(failure) => {
             eprintln!("{failure}");
-            ExitCode::FAILURE
+            if let Failure::CheckEnded(end) = failure {
+                ExitCode::from(end.status())
+            } else if let Failure::CheckWithoutAnEnd(cause) = failure {
+                ExitCode::from(cause.status())
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }

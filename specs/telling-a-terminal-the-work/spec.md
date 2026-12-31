@@ -63,7 +63,7 @@ A command that the requirements above do not name runs no program of the termina
 
 #### Scenario: Commands that change no work of the session
 
-- **WHEN** S holds `move-the-button`, and `hivemind work open oil-the-lift --what "Oil it"`, `hivemind work list` and `hivemind hook show` run, and in further cases `hivemind work show`, `link`, `complete` and `fail` with the identifier of a work that was handed over and whose record is there
+- **WHEN** S holds `move-the-button`, and `hivemind work add oil-the-lift --what "Oil it"`, `hivemind work list` and `hivemind hook show` run, and in further cases `hivemind work show`, `link`, `complete` and `fail` with the identifier of a work that was handed over and whose record is there
 - **THEN** each ends as it does without `HANJI_HOLDER`, and P did not run
 
 #### Scenario: Commands that write no work of the record

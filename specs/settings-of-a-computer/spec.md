@@ -22,6 +22,7 @@ The file is an object in JSON that a person writes, and `hivemind` does not chan
 | `answers` | `true` when the server gets what a session asks a permission for, and an answer given on the web allows or denies it, else `false` | `false` |
 | `remind` | `true` when a session is told at each start which works it holds, as the spec `telling-a-session-its-works` says, else `false` | `true` |
 | `signs` | `true` when the server learns whether the sessions that a person attends work or wait, as the spec `telling-whether-a-session-works` says, else `false` | `true` |
+| `checks` | The repositories whose checks this computer runs, as the spec `checks-of-an-organization` says: a list of at most 100 objects with `organization`, the UUID of an organization in lower case, `repository`, a name of 1 to 100 letters, digits, dots, hyphens and underscores, `folder`, the full path of a checkout of it, and, where the person opens folders to its checks, `reads`, a list of full paths. No other key stands in such an object, and no two objects name one repository of one organization | `[]` |
 | `agent` | The program that starts a session, and its first arguments, as a list of texts with at least one | `["claude", "--bg"]` |
 | `sessions` | The program that lists the sessions of the agent, and its arguments, as a list of texts with at least one | `["claude", "agents", "--json"]` |
 | `stop` | The program that ends a session whose time is over, as the spec `watching-a-session` says, and its first arguments, as a list of texts with at least one | `["claude", "stop"]` |
@@ -100,6 +101,16 @@ The file is an object in JSON that a person writes, and `hivemind` does not chan
 
 - **WHEN** `signs` is `"false"`, `0` or `null`, each in a case of its own, a run takes work, and a session with a companion is open
 - **THEN** the run ends with 1 and names the file and `signs`, and the server gets no request, neither of the run nor of the companion
+
+#### Scenario: The most checks
+
+- **WHEN** `checks` holds 100 entries, of which one has a repository with a name of 100 letters, digits, dots, hyphens and underscores, and two name one repository of two organizations
+- **THEN** `hivemind check take` asks the server for checks of these 100
+
+#### Scenario: Checks of another form
+
+- **WHEN** `checks` is `{}`, holds 101 entries, one without `organization`, one without `repository`, one without `folder`, one with the organization `dd` or a UUID in upper case, with the repository `a/b`, an empty one or one of 101 letters, with the folder `engine`, with `reads` as `"/opt"` or `["store"]`, with a further key, or two of one repository of one organization, each in a run of its own
+- **THEN** each run ends with 1 and names the file and `checks`, and the server gets no request
 
 ### Requirement: Settings that cannot be used are named
 

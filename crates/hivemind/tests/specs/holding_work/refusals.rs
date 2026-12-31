@@ -3,9 +3,9 @@
 use hivemind::process::Process;
 
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, NOTE_WITH_A_BRANCH, ON_A_REQUEST, OPEN, RELEASE,
-    RELEASE_WITH_NEXT, REQUEST, START, SessionOnTheRecord, TAKING_OVER, TICK, UNTICK,
-    assert_holds_each, line_of_a_refusal, refusal, refused_with,
+    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NOTE, NOTE_WITH_A_BRANCH, ON_A_REQUEST, OPEN,
+    OPEN_FOR_A_PERSON, RELEASE, RELEASE_WITH_NEXT, REQUEST, START, SessionOnTheRecord, TAKING_OVER,
+    TICK, UNTICK, assert_holds_each, line_of_a_refusal, refusal, refused_with,
 };
 use crate::work::W;
 
@@ -16,6 +16,10 @@ const HELD_BY_ANOTHER: &str = "Another session holds the work";
 const NOT_HELD_BY_THIS_ONE: &str = "This session does not hold it";
 const HAS_THE_BRANCH: &str = "Another work has the branch";
 const EACH_PLACE: [&str; 2] = ["`--organization`", "`--without-organization`"];
+const OPEN_OF_X: Act = Act {
+    values: &["--what", "x"],
+    ..OPEN
+};
 
 fn line_of(words: &[String], word: &str, beside: &str) -> String {
     let session = SessionOnTheRecord::with(vec![refused_with(word, beside)]);
@@ -132,6 +136,64 @@ fn a_refusal_without_its_holder() {
         let line = line_after(act, word, "");
 
         assert!(line.ends_with(whole), "{line}");
+    }
+}
+
+#[test]
+fn the_person_of_a_holder_in_a_refusal() {
+    const BEN: &str = r#","holder":{"session":"9f8e7d6c","computer":"ben-desk","person":"Ben Lee","state":"alive"}"#;
+    for (act, word) in [(START, "exists"), (CLAIM, "held"), (NOTE, "not-holder")] {
+        assert_holds_each(
+            &line_after(act, word, BEN),
+            &["9f8e7d6c of Ben Lee on ben-desk, alive"],
+        );
+    }
+}
+
+#[test]
+fn a_person_that_the_server_does_not_know() {
+    for options in [&[][..], &["--organization", "Acme"]] {
+        let words = OPEN_OF_X.words_with(&[&["--for", "Ada Park"], options].concat());
+
+        assert_holds_each(
+            &line_of(&words, "unknown-person", ""),
+            &[
+                "The server knows no such person in the place that this command goes to: Ada Park. `--organization` or `--without-organization` names another place.",
+            ],
+        );
+    }
+}
+
+#[test]
+fn more_than_one_person_of_a_name() {
+    const NAMES_SEVERAL: &str =
+        "Ada names more than one person there. `--for` takes a text that names one";
+    for (persons, end) in [
+        (
+            r#","persons":["Ada Park","ada-2"]"#,
+            ": --for 'Ada Park' or --for ada-2.",
+        ),
+        ("", "."),
+    ] {
+        let line = line_after(OPEN_FOR_A_PERSON, "ambiguous-person", persons);
+
+        assert!(line.ends_with(&format!("{NAMES_SEVERAL}{end}")), "{line}");
+    }
+}
+
+#[test]
+fn a_person_of_white_space_alone() {
+    const NOT_TAKEN: &str = "The record does not take this request: the request or a part is white space alone, one part stands twice, or the work would have parts without a request.";
+    for (options, end) in [
+        (
+            &["--for", " "][..],
+            " The text of `--for` can be white space alone too.",
+        ),
+        (&[], ""),
+    ] {
+        let line = line_of(&OPEN_OF_X.words_with(options), "bad-request", "");
+
+        assert!(line.ends_with(&format!("{NOT_TAKEN}{end}")), "{line}");
     }
 }
 

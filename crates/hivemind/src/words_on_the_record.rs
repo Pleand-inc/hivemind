@@ -4,6 +4,7 @@ use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, value_parser};
 use crate::command_on_the_record::Order;
 use crate::record_of_works::{Act, Given, NotedBranch, Place};
 
+const EARLIER_WORD_OF_ADD: &str = "open";
 const NAME: &str = "name";
 const WHAT: &str = "what";
 const PROGRESS: &str = "progress";
@@ -16,11 +17,14 @@ const WITHOUT_ORGANIZATION: &str = "without-organization";
 const SAID: &str = "said";
 const REQUEST: &str = "request";
 const PART: &str = "part";
+const PERSON: &str = "for";
 const NUMBER_OF_A_PART: &str = "number";
 const VALUES: &str = "values";
 const NAME_AND_NUMBER_OF_A_PART: &str = "<name> <number>";
 const NAME_AND_VALUES_OF_A_REQUEST: &str = "<name> {--request <text> | --part <text>}...";
 const NAME_WHAT_AND_REQUEST: &str = "<name> --what <text> [--request <text> [--part <text>]...]";
+const NAME_WHAT_REQUEST_AND_PERSON: &str =
+    "<name> --what <text> [--request <text> [--part <text>]...] [--for <person>]";
 const NAME_AND_VALUES_OF_A_NOTE: &str = "<name> {--progress <text> | --waits <text> | --next <text> | --branch <repository>:<branch> [--pr <number>]}...";
 
 fn name(help: &'static str) -> Arg {
@@ -60,6 +64,15 @@ fn part() -> Arg {
     )
     .value_parser(NonEmptyStringValueParser::new())
     .action(ArgAction::Append)
+}
+
+fn person() -> Arg {
+    option(
+        PERSON,
+        "The person that the work is for, by a text by which the server knows the person. The sessions of the person are told of the work at their start",
+    )
+    .value_name("person")
+    .value_parser(NonEmptyStringValueParser::new())
 }
 
 fn said() -> Arg {
@@ -161,8 +174,8 @@ fn one_or_more_of<const COUNT: usize>(options: [&'static str; COUNT]) -> ArgGrou
         .required(true)
 }
 
-fn command_that_writes_a_new_work(act: Act, about: &'static str) -> Command {
-    command_on_a_name(act, NAME_WHAT_AND_REQUEST, about)
+fn command_that_writes_a_new_work(act: Act, words: &str, about: &'static str) -> Command {
+    command_on_a_name(act, words, about)
         .arg(what())
         .arg(request())
         .arg(part().requires(REQUEST))
@@ -177,12 +190,16 @@ pub fn commands_that_take_a_name_alone() -> [Command; 8] {
     [
         command_that_writes_a_new_work(
             Act::Start,
+            NAME_WHAT_AND_REQUEST,
             "Begin a work that this session holds, for others to see",
         ),
         command_that_writes_a_new_work(
             Act::Open,
-            "Write a work down that another session is to do",
-        ),
+            NAME_WHAT_REQUEST_AND_PERSON,
+            "Write a work down that another session is to do, and with --for one for the person that this names",
+        )
+        .arg(person())
+        .alias(EARLIER_WORD_OF_ADD),
         command_on_a_name(
             Act::Claim,
             "<name> [--said <text>]",
@@ -273,6 +290,7 @@ pub fn order_in(act: Act, words: &ArgMatches) -> Option<Order> {
             said: value(SAID),
             request: value(REQUEST),
             parts: parts_in(words),
+            person: value(PERSON),
             number_of_a_part: words
                 .try_get_one::<u32>(NUMBER_OF_A_PART)
                 .unwrap_or_default()

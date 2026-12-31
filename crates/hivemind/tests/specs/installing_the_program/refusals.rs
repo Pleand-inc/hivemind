@@ -6,11 +6,19 @@ use std::path::Path;
 use crate::agent::write_a_program;
 use crate::computer::{Computer, give};
 use crate::installing_the_program::{
-    AMD64, NOTICES, Origin, SUMS, notices_of, pack_into, program_that_says,
+    AMD64, NOTICES, Origin, SUMS, names_in, notices_of, pack_into, program_that_says,
 };
 
+const FIRST: &str = "0.0.9";
 const EARLIER: &str = "0.1.0";
 const VERSION: &str = "0.2.0";
+const TAR_THAT_TELLS_ITS_FOLDER: &str = r#"
+previous=
+for word; do
+  [ "$previous" = -C ] && echo "$word" >> "$here/unpacked-into"
+  previous=$word
+done
+exec /usr/bin/tar "$@""#;
 
 struct Fault {
     of: &'static str,
@@ -18,16 +26,19 @@ struct Fault {
     happens: fn(&Origin),
 }
 
-fn breaks_off(file: &str, origin: &Origin) {
-    let served = origin.served(VERSION, file);
-    let bytes = fs::read(&served).unwrap();
-    let half = &bytes[..bytes.len() / 2];
-    fs::write(served.with_file_name(format!("{file}.broken-off")), half).unwrap();
+struct ClosedFolder {
+    of: &'static str,
+    named: &'static str,
+    comes_to_be: fn(&Computer),
 }
 
 fn packs(origin: &Origin, fill: fn(&Path)) {
     pack_into(&origin.served(VERSION, AMD64), fill);
     origin.writes_the_checksums_of(VERSION);
+}
+
+fn installs_the_earlier_version(computer: &Computer) {
+    Origin::of(EARLIER).installs(EARLIER, computer);
 }
 
 const FAULTS: [Fault; 10] = [
@@ -44,22 +55,17 @@ const FAULTS: [Fault; 10] = [
     Fault {
         of: "an archive that breaks off",
         says: [AMD64, "download"],
-        happens: |origin| breaks_off(AMD64, origin),
+        happens: |origin| origin.breaks_off(VERSION, AMD64),
     },
     Fault {
         of: "checksums that break off",
         says: [SUMS, "download"],
-        happens: |origin| breaks_off(SUMS, origin),
+        happens: |origin| origin.breaks_off(VERSION, SUMS),
     },
     Fault {
         of: "another byte",
         says: [AMD64, "checksum"],
-        happens: |origin| {
-            let archive = origin.served(VERSION, AMD64);
-            let mut bytes = fs::read(&archive).unwrap();
-            *bytes.last_mut().unwrap() ^= 1;
-            fs::write(archive, bytes).unwrap();
-        },
+        happens: |origin| origin.changes_a_byte_of(VERSION, AMD64),
     },
     Fault {
         of: "no line for the archive",
@@ -110,6 +116,33 @@ const FAULTS: [Fault; 10] = [
     },
 ];
 
+const CLOSED_FOLDERS: [ClosedFolder; 4] = [
+    ClosedFolder {
+        of: ".local/bin",
+        named: ".local/bin",
+        comes_to_be: installs_the_earlier_version,
+    },
+    ClosedFolder {
+        of: ".local/share/hivemind/versions",
+        named: ".local/share/hivemind/versions",
+        comes_to_be: installs_the_earlier_version,
+    },
+    ClosedFolder {
+        of: ".local/share",
+        named: ".local/share/hivemind",
+        comes_to_be: |computer| {
+            fs::create_dir_all(computer.folder_of_the_place()).unwrap();
+            write_a_program(&computer.place(), &program_that_says(EARLIER));
+            fs::create_dir(computer.local().join("share")).unwrap();
+        },
+    },
+    ClosedFolder {
+        of: ".local",
+        named: ".local/bin",
+        comes_to_be: |computer| fs::create_dir(computer.local()).unwrap(),
+    },
+];
+
 fn refusal_of_a_program_that(starts: &str, computer: &Computer) -> String {
     let origin = Origin::new();
     origin.releases(VERSION, &format!("#!/bin/sh\n{starts}"));
@@ -119,16 +152,20 @@ fn refusal_of_a_program_that(starts: &str, computer: &Computer) -> String {
 #[test]
 fn macos() {
     let origin = Origin::of(VERSION);
-    origin.is_asked_by("Darwin", "arm64");
+    origin.is_asked_by_macos("10.15.7", "x86_64");
     let computer = Computer::new();
 
     let refusal = origin.tries_to_install(VERSION, &computer).refusal();
 
-    for part in ["macOS", "hivemind-macos.pkg"] {
+    for part in ["10.15.7", "needs macOS 11.0 or a newer one"] {
         assert!(refusal.contains(part), "{refusal}");
     }
     assert_eq!(origin.asked(), "");
     assert!(!computer.local().exists());
+    for version in ["11.0", "26.0"] {
+        origin.is_asked_by_macos(version, "x86_64");
+        origin.installs(VERSION, &Computer::new());
+    }
 }
 
 #[test]
@@ -152,12 +189,12 @@ fn another_system_and_another_processor() {
 #[test]
 fn what_cannot_be_used() {
     for fault in FAULTS {
-        let origin = Origin::of(EARLIER);
-        origin.releases(VERSION, &program_that_says(VERSION));
+        let origin = Origin::of_each([FIRST, EARLIER, VERSION]);
         let computer = Computer::new();
+        origin.installs(FIRST, &computer);
         origin.installs(EARLIER, &computer);
-        let before = computer.files_in_local();
-        assert_eq!(before.len(), 2);
+        let before = computer.local_as_it_is();
+        assert_eq!(computer.files_in_local().len(), 5);
         (fault.happens)(&origin);
 
         let refusal = origin.tries_to_install(VERSION, &computer).refusal();
@@ -165,10 +202,24 @@ fn what_cannot_be_used() {
         for part in fault.says {
             assert!(refusal.contains(part), "{}: {refusal}", fault.of);
         }
-        assert_eq!(computer.files_in_local(), before, "{}", fault.of);
-        let temporary = fs::read_dir(origin.path("temporary")).unwrap();
-        assert_eq!(temporary.count(), 0, "{}", fault.of);
+        assert_eq!(computer.local_as_it_is(), before, "{}", fault.of);
+        assert_eq!(names_in(&origin.path("temporary")), [""; 0], "{}", fault.of);
     }
+}
+
+#[test]
+fn a_damaged_version_that_cannot_be_put_right() {
+    let origin = Origin::of_each([EARLIER, VERSION]);
+    let computer = Computer::new();
+    origin.installs(VERSION, &computer);
+    origin.installs(EARLIER, &computer);
+    fs::remove_file(computer.program_of(VERSION)).unwrap();
+    let before = computer.local_as_it_is();
+    fs::remove_file(origin.served(VERSION, AMD64)).unwrap();
+
+    origin.tries_to_install(VERSION, &computer).refusal();
+
+    assert_eq!(computer.local_as_it_is(), before);
 }
 
 #[test]
@@ -181,73 +232,57 @@ fn a_try_that_failed_takes_the_folders_that_it_made_away() {
 
     origin.tries_to_install(VERSION, &computer).refusal();
 
-    for (folder, names) in [(computer.local(), 1), (share, 0)] {
-        assert_eq!(fs::read_dir(folder).unwrap().count(), names);
-    }
+    assert_eq!(names_in(&computer.local()), ["share"]);
+    assert_eq!(names_in(&share), [""; 0]);
 }
 
 #[test]
 fn a_folder_that_cannot_be_written() {
-    for below in [".local/bin", ".local/share/doc/hivemind"] {
-        let origin = Origin::of(EARLIER);
-        origin.releases(VERSION, &program_that_says(VERSION));
+    for closed in CLOSED_FOLDERS {
+        let origin = Origin::of(VERSION);
         let computer = Computer::new();
-        origin.installs(EARLIER, &computer);
-        let before = computer.files_in_local();
-        let folder = computer.home().join(below);
+        (closed.comes_to_be)(&computer);
+        let folder = computer.home().join(closed.of);
         give(&folder, 0o500);
+        let before = computer.local_as_it_is();
 
-        let refusal = origin.tries_to_install(VERSION, &computer).refusal();
+        let tried = origin.tries_to_install(VERSION, &computer);
 
+        let after = computer.local_as_it_is();
         give(&folder, 0o755);
-        assert!(refusal.contains(folder.to_str().unwrap()), "{refusal}");
-        assert_eq!(computer.files_in_local(), before);
+        let refusal = tried.refusal();
+        let named = computer.home().join(closed.named);
+        let expected = format!("the folder {} cannot be", named.display());
+        assert!(refusal.contains(&expected), "{}: {refusal}", closed.of);
+        assert_eq!(after, before, "{}", closed.of);
+        assert_eq!(origin.asked(), "", "{}", closed.of);
     }
-}
-
-#[test]
-fn a_folder_of_the_notices_that_cannot_be_made() {
-    let origin = Origin::of(VERSION);
-    let computer = Computer::new();
-    let share = computer.local().join("share");
-    for folder in [computer.folder_of_the_place(), share.clone()] {
-        fs::create_dir_all(folder).unwrap();
-    }
-    write_a_program(&computer.place(), &program_that_says(EARLIER));
-    let before = computer.files_in_local();
-    give(&share, 0o500);
-
-    let refusal = origin.tries_to_install(VERSION, &computer).refusal();
-
-    give(&share, 0o755);
-    let named = share.join("doc");
-    assert!(refusal.contains(named.to_str().unwrap()), "{refusal}");
-    assert_eq!(computer.files_in_local(), before);
 }
 
 #[test]
 fn the_folder_of_the_try() {
     let origin = Origin::new();
-    let told = origin.path("told");
+    let started = origin.path("started");
     origin.releases(
         VERSION,
         &format!(
             "#!/bin/sh\necho \"$0\" >> '{}'\necho 'hivemind {VERSION}'",
-            told.display()
+            started.display()
         ),
     );
+    origin.write_the_program("tar", TAR_THAT_TELLS_ITS_FOLDER);
     let computer = Computer::new();
 
     origin.installs(VERSION, &computer);
 
-    let told = fs::read_to_string(told).unwrap();
-    let [started] = told.lines().collect::<Vec<_>>()[..] else {
-        panic!("{told}")
-    };
-    assert!(
-        Path::new(started).starts_with(computer.folder_of_the_place()),
-        "{started}"
-    );
+    for file in [started, origin.path("unpacked-into")] {
+        let told = fs::read_to_string(file).unwrap();
+        assert_eq!(told.lines().count(), 1, "{told}");
+        assert!(
+            Path::new(told.trim_end()).starts_with(computer.own_folder_of_the_program()),
+            "{told}"
+        );
+    }
 }
 
 #[test]
@@ -261,7 +296,7 @@ fn an_older_c_library() {
     for part in [said, "C library of Ubuntu 24.04"] {
         assert!(refusal.contains(part), "{refusal}");
     }
-    assert_eq!(computer.files_in_local().len(), 0);
+    assert!(!computer.local().exists());
 }
 
 #[test]
@@ -272,7 +307,7 @@ fn a_program_that_does_not_start_for_another_reason() {
 
     assert!(refusal.contains("Permission denied"), "{refusal}");
     assert!(!refusal.contains("C library"), "{refusal}");
-    assert_eq!(computer.files_in_local().len(), 0);
+    assert!(!computer.local().exists());
 }
 
 #[test]

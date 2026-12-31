@@ -11,7 +11,10 @@ What is built is these commands. No server comes with them.
 | `hivemind hook show` | The person | Prints whether the computer asks for work, what it met last, what became of the last sign of an open session, and whether the sessions of works tell their questions |
 | `hivemind hook remove` | The person | Ends that, for the open sessions too |
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
+| `hivemind check take` | The person or `hivemind` itself | Takes one check that a member of an organization sent, and [runs it in a closed place](#the-checks-of-your-organization) |
+| `hivemind check run --organization <text> -- <command>` | The person or a script | Has another computer of the organization [run the command on the code of this checkout](#sending-a-check), and ends as it did |
 | `hivemind session list` | The person | Prints the sessions that live |
+| `hivemind update` | The person | Installs the newest release, or the version that is named after it, as [Installing another version](#installing-another-version) says |
 | `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened, and tells a session at each start which works it holds. Tells the server when a person leaves a session at its prompt |
 | `hivemind question ask <identifier>` | Claude Code | Tells the server that the session of a work waits at a question for a permission, and hands an answer of the web to the session |
 | `hivemind question settle <identifier>` | Claude Code | Keeps that a call ran, so that its question ends after a yes at the terminal |
@@ -22,7 +25,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work complete <identifier>` | The session | Tells the server that the session did what the work asks |
 | `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
 | `hivemind work start <name> --what <text>` | A session | Begins a work that the session holds, for others to see, with `--request <text>` and one or more `--part <text>` beside it or without |
-| `hivemind work open <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without |
+| `hivemind work add <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without, and with `--for <person>` one [for another person](#a-work-for-another-person) |
 | `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds, and with `--said <text>` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` | A session | Writes what a person asked for with a work that the session holds: `--request <text>`, the whole list of `--part <text>`, or both |
 | `hivemind work tick <name> <number>` | A session | Marks the part with this number as done |
@@ -30,7 +33,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work note <name>` | A session | Writes how a work stands that the session holds: `--progress`, `--waits`, `--next`, and `--branch <repository>:<branch>` with or without `--pr <number>` |
 | `hivemind work release <name>` | A session | Gives a work back that the session holds, with `--next` or without |
 | `hivemind work complete <name>` | A session | Ends a work that the session holds as done |
-| `hivemind work list` | A session or the person | Prints the works that are not done, and who holds them |
+| `hivemind work list` | A session or the person | Prints the works that are not done, and who holds them. Those that wait for the person of the computer and those that the session opened [for a person](#a-work-for-another-person) stand in groups of their own, the second also when they are done |
 
 The first text of a session that was started for a work names `show`, `link`, `complete` and `fail` to it. The commands that take a name are those of [the record of works](#the-record-of-works).
 
@@ -42,29 +45,9 @@ The specs are in `specs/`, one folder a part, and a change to them is a unit in 
 
 ## Installing
 
-A [release](https://github.com/Pleand-inc/hivemind/releases) holds a package for macOS and an archive for each of the two kinds of Linux, on x86-64 and on arm64. There is no program for Windows. The lines for each system install the newest release. The same lines bring a newer version later: they replace the program at its place, and a hook that names it stays as it is.
+A [release](https://github.com/Pleand-inc/hivemind/releases) holds an archive for macOS, on Apple silicon and Intel alike, and one for each of the two kinds of Linux, on x86-64 and on arm64. The program for macOS needs macOS 11.0 or a newer one, and the program for Linux needs the C library of Ubuntu 24.04 or a newer one. There is no program for Windows.
 
-`releases/latest/download` in the lines is the newest release. For one version write `releases/download/v0.1.0` in its place, with the number of that version. An older version is installed over a newer one in the same way.
-
-### Installing on macOS
-
-The program needs macOS 11.0 or a newer one. These lines compare the package with its checksum and install it as `/usr/local/bin/hivemind`, for Apple silicon and Intel alike:
-
-```sh
-(
-  cd "$(mktemp -d)" &&
-    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/hivemind-macos.pkg &&
-    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/SHA256SUMS &&
-    grep ' hivemind-macos.pkg$' SHA256SUMS | shasum --algorithm 256 --check &&
-    sudo installer -pkg hivemind-macos.pkg -target /
-)
-```
-
-The package carries no signature of Apple and is not notarized. So macOS does not open it the first time when a browser downloaded it. After you tried to open it, go to the System Settings, open Privacy & Security, and press Open Anyway beside the name of the package. The lines above download with `curl` and do not meet this.
-
-### Installing on Linux
-
-The program needs the C library of Ubuntu 24.04 or a newer one. These lines save the install script and start it, and it puts the program at `~/.local/bin/hivemind`:
+These lines install the newest release on macOS and on Linux. They save the install script and start it when it arrived whole, and it puts the program at `~/.local/bin/hivemind`:
 
 ```sh
 (
@@ -74,7 +57,37 @@ The program needs the C library of Ubuntu 24.04 or a newer one. These lines save
 )
 ```
 
-The script needs no rights of an administrator. It compares the archive with its checksum and starts the program once before it replaces an earlier one. It says when `~/.local/bin` is not in your `PATH`.
+The script needs no rights of an administrator. It compares the archive with its checksum and starts the program once before it puts it in use. When `~/.local/bin` is not in your `PATH`, it gives the line that puts it there.
+
+For one version write `releases/download/v0.5.0` in the place of `releases/latest/download`, with the number of that version.
+
+### Installing another version
+
+`hivemind update` installs the newest release, and `hivemind update <version>` that version, such as `hivemind update 0.5.0`, also an older one. A version up to `0.4.0` has no `hivemind update`: where one is installed, the lines above bring a newer version.
+
+- The version that was in use before stays on the computer. `hivemind update` with its number puts it in use again without a download. Every other version is deleted.
+- Nothing looks for a new version by itself.
+- A companion and a watcher that run go on with the version that they began with.
+- A hook that names `~/.local/bin/hivemind` stays as it is and starts the version in use.
+- On a Mac `hivemind update` cannot install a release up to `0.4.0`, because these hold no archive for macOS.
+
+### Leaving the package of an earlier release on a Mac
+
+The releases up to `0.4.0` had a package for macOS. Its program stays at `/usr/local/bin/hivemind` after an installation. When the hook of Claude Code names that program, this line makes it name the new one:
+
+```sh
+~/.local/bin/hivemind hook add
+```
+
+Delete the program of the package when no session of Claude Code is open that began before, because such a session goes on calling it:
+
+```sh
+sudo rm -r /usr/local/bin/hivemind /usr/local/share/doc/hivemind
+```
+
+### A copy that a browser downloaded on a Mac
+
+The program for macOS carries no signature of Apple and is not notarized, so macOS can block a copy that a browser downloaded. The lines of this section download with `curl` and do not meet this.
 
 ### Building it where no file of a release fits
 
@@ -82,17 +95,11 @@ With Rust and a compiler of C, `cargo build --release --locked` in a clone of th
 
 ### The licences of the libraries
 
-`THIRD-PARTY-NOTICES.txt` holds the licences of the libraries in the program. An installation puts it into `/usr/local/share/doc/hivemind` on macOS and into `~/.local/share/doc/hivemind` on Linux, and each release holds the file under that name.
+`THIRD-PARTY-NOTICES.txt` holds the licences of the libraries in the program. An installation puts it beside the program into the folder of the version, `~/.local/share/hivemind/versions/<version>`, and each release holds the file under that name.
 
 ### When a hook names another build
 
-A hook that a build in another folder added goes on naming that build after an installation. This line makes it name the installed program, on macOS:
-
-```sh
-/usr/local/bin/hivemind hook add
-```
-
-and on Linux:
+A hook that a build in another folder added goes on naming that build after an installation. This line makes it name the installed program:
 
 ```sh
 ~/.local/bin/hivemind hook add
@@ -100,18 +107,11 @@ and on Linux:
 
 ### Taking the program away
 
-Take the hook out first, and delete the program only when that succeeded. Otherwise Claude Code shows a hook that failed at the start and at the end of each session. On macOS:
-
-```sh
-/usr/local/bin/hivemind hook remove &&
-  sudo rm -r /usr/local/bin/hivemind /usr/local/share/doc/hivemind
-```
-
-and on Linux:
+Take the hook out first, and delete the program only when that succeeded. Otherwise Claude Code shows a hook that failed at the start and at the end of each session. These lines do both, and delete every version:
 
 ```sh
 ~/.local/bin/hivemind hook remove &&
-  rm -r ~/.local/bin/hivemind ~/.local/share/doc/hivemind
+  rm -r ~/.local/bin/hivemind ~/.local/share/hivemind
 ```
 
 The folder `~/.hivemind` stays, with the settings, the key and the records in it.
@@ -200,6 +200,8 @@ The hook also asks the server which works of [the record](#the-record-of-works) 
 
 - The session gets the works that it holds, as `hivemind work list` prints them, and the number of the others. Texts that are too long together are shortened, and the text says so.
 - It also gets the works that were [let go of when you left it](#what-happens-to-the-works-when-you-leave-a-session), each with the command that claims it again. The hook claims none by itself.
+- It gets the works [for a person](#a-work-for-another-person) in two groups: those that are for the person of this computer and that no session holds, each with its texts, with the session that opened it and with the command that claims it, and those that the session opened for a person, each with its texts and with who holds it, that nobody does or that it is done. A work that was let go of stands with its command alone.
+- The works that the session holds and those that were let go of get their room first. The two groups get what is left of it, and their texts are shortened, or works left out, when that is too little. The text then says so.
 - Told are the sessions that you opened, and the session of a work also when it runs in the background. The second is told too how to read what its work asks and how to tell the server of its end.
 - When the works could not be read, the session is told that and why. The start waits up to 5 seconds for the server.
 - When you have to mend something before the works can be read, such as the settings, the key or the address of the server, a line on the screen says what is wrong and what to do. It comes at each start until that is done, and not after a compaction. A server that gives no answer or is not well brings no line.
@@ -283,7 +285,7 @@ hivemind work tick move-the-button 2
 hivemind work complete move-the-button
 ```
 
-With the hook, a session is told at its start [what it holds](#what-a-session-is-told-at-its-start) and the command `hivemind work list`. But for the `claim` of a work that was let go of, nothing tells it the other commands. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
+With the hook, a session is told at its start [what it holds](#what-a-session-is-told-at-its-start) and the command `hivemind work list`. But for the `claim` of a work that was let go of or that waits for the person, nothing tells it the other commands. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
 
 - A name is made of lower-case letters from `a` to `z`, digits and hyphens. The identifier of a work that was handed over is no name.
 - The server decides who holds a work. A command that ends with 0 prints the work as the record then has it, and `release` prints that this session does not hold the work. One that ends with 1 says that it wrote nothing and why, that it wrote one part of what it was given and not the rest, or that nobody knows whether it wrote. In the last two cases the session can give the same command again.
@@ -297,6 +299,28 @@ With the hook, a session is told at its start [what it holds](#what-a-session-is
 - When the server keeps the works of several organizations apart, a work goes to the default that the server has for the computer. `--organization <organization>` names another place and `--without-organization` the one of no organization. `list` shows every place and names each that the server could not read.
 
 Whoever the server shows a work can read each text that a session wrote into it, the words of the person in the request among them, and an organization can have many members. Put nothing into them that those people are not to read: `hivemind` sends the texts as they are and looks for no password and no path in them. Beside them the server gets the id of the session, or the identifier of its work, and with the key it knows the computer. The spec `requests-to-the-server` has a server give other sessions the first eight characters of that id alone.
+
+### A work for another person
+
+Two persons can share one record. When a session needs something that only the other side can do, it writes the work down for that person:
+
+```sh
+hivemind work add push-the-branch --what 'Push the branch of the lift' \
+  --request 'Push feat/lift, and say when it is there' \
+  --part 'Push feat/lift' --part 'Say when it is there' --for 'Ben Lee'
+```
+
+1. The server finds the person and writes the work, and the command prints it with the person as the server names them.
+2. With the hook, each session of Ben Lee that starts is told of the work, of the session that opened it and of the command `hivemind work claim push-the-branch`, until a session claims it.
+3. The session that claimed it holds it like each other work. It marks the parts with `tick`, answers with `hivemind work note push-the-branch --progress 'Pushed at noon'`, and ends the work with `complete`.
+4. The session that opened it reads in `hivemind work list` who holds it, which parts are done and the progress, and is told the same at each of its starts. Once the work is done, it reads that for as long as the server gives it.
+
+- The server decides by which texts it knows a person, such as a name. When it knows no such person in the place where the work goes, or more than one, the command writes nothing and says so, with the texts that name each of them when the server gives these.
+- When the answer names no person, the command ends with 1 and says that it is not known whether the work was written. A server that keeps no works for a person refuses the command.
+- A session that is open already is told at its next start, such as after a compaction, and finds the work in `hivemind work list` before that. Several sessions of the person can be told of one work, and the first that claims it holds it.
+- No command changes the person of a work. To take one back, claim it and complete it.
+- Whoever the server shows the work reads for whom it is.
+- Whoever may open a work for a person can put a text into each session of that person, at each start until a session claims the work. The line above these works says that another session wrote the text and that no person said it in this session. Nothing makes a session heed that.
 
 ### Taking a work over from another session
 
@@ -338,6 +362,72 @@ A terminal can show in the row of a tab which work its session is at. The termin
 - A command and a start wait for the program 1 second at most, and end it then. A telling that failed changes nothing of what they print, and nobody is told of it. To see why a row stays empty, run `echo '{}' | "$HANJI_HOLDER" tell` in a command of the session: hanji then prints why it takes no telling, and changes nothing when it does.
 - Without the variable nothing is run. `"remind": false` in the settings ends the telling at a start, and none ends the one after a command.
 - Any terminal can take part by giving the variable to the programs in it, with the path of a program that takes these two texts.
+
+## The checks of your organization
+
+A computer can run checks, such as the tests of a repository, that another member of an organization sent to the server. It does so only for the repositories that you name in `~/.hivemind/settings.json`:
+
+```json
+{
+  "checks": [
+    {
+      "organization": "01890a5d-ac96-774b-bcce-b302099a8057",
+      "repository": "engine",
+      "folder": "/srv/projects/engine",
+      "reads": ["/home/ada/.cargo/registry"]
+    }
+  ]
+}
+```
+
+`folder` is your checkout of the repository. A check gets its commits from there and from what the sender added, and your files, your branch and your index stay as they are. When a commit is missing, `git fetch` runs in the checkout.
+
+While a session of Claude Code is open, its companion asks for a check every 30 seconds, unless the computer is busy or a check is at work. `hivemind check take` asks once. `take` has nothing to do with it, and one check runs at a time.
+
+A check runs in a closed place:
+
+- It writes only into a folder of its own, which is deleted after it.
+- It reads that folder, the system and the installed programs, and none of your other files. `reads` opens further folders for reading, such as the folder in which a package manager keeps what it loaded. Open none that holds a key. With the store of `pnpm`, the command of the check needs `pnpm install --offline --frozen-lockfile --frozen-store`.
+- It has no network. On macOS that holds for `127.0.0.1` too, so a test that starts a server of its own fails there.
+- It does not reach your keychain, your clipboard, your screen or your other programs.
+
+It can use the processors, the memory and the disk for as long as the server says, an hour at most. What it writes to its output goes to the server. On macOS a program of a check that hides from `hivemind` can go on after the check, and it stays in the closed place.
+
+On Linux the closed place is made by `bwrap`, from the package `bubblewrap`. Where it is missing, or where the system does not let it make a place, no check runs and the server is told so. Ubuntu 24.04 lets it only after an administrator allowed it.
+
+To stop, take the entry out of `checks`. A check that runs goes on to its end.
+
+### Sending a check
+
+In a checkout whose remote `origin` is the repository:
+
+```sh
+hivemind check run --organization Acme -- make test
+```
+
+Another computer of the organization runs the command on the code of your checkout, at its root and without a shell. Your computer waits, prints the output when the command ended, and ends with its exit status. `--ends-after <seconds>` sets a shorter time than the hour after which the other computer ends the command. Ctrl-C ends the check there too.
+
+The code is what your checkout holds at that moment, without a commit made for it:
+
+- Every file that git does not ignore leaves your computer: what you changed, and new files too. Look for a new file that holds a secret and that no ignore file names. The code goes to the server, stands in the database of the organization until the check is over, and goes to the computer that runs it.
+- Only the commits that the remote lacks are sent, 3,000,000 bytes at most. The submodules that are checked out and the repositories within the checkout go along.
+- A file that git keeps with Git LFS arrives as its pointer.
+
+The output is what the command wrote to its standard output and to its standard error, as one text, and of a longer one the last 1,000,000 bytes. Your computer takes it as the other one tells it.
+
+| Status | What happened |
+| --- | --- |
+| That of the command | The command ended |
+| 124 | Its time was over, or it wrote more than the other computer keeps |
+| 75 | No other computer ran it to its end: none takes checks of this repository, none came within 2 minutes, or one could not run it. The line on the standard error says which |
+| 129, 130 or 143 | A signal ended the wait, such as Ctrl-C |
+| 2 | The words of `hivemind check run` do not fit |
+
+With 75, a script runs the command on this computer:
+
+```sh
+hivemind check run --organization Acme -- make test || { [ $? -eq 75 ] && make test; }
+```
 
 ## Checks
 
