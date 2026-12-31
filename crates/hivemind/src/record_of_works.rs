@@ -620,6 +620,13 @@ pub fn works_told_after_a_following(
     works_in(&server.whole_answer_to(request, LONGEST_WAIT_OF_A_HOOK)?)
 }
 
+fn says_that_no_record_is_kept(answer: &WholeAnswer) -> bool {
+    answer.status == StatusCode::NOT_FOUND
+        && answer
+            .read::<AnswerWithARefusal>()
+            .is_ok_and(|answer| answer.error.code == "no-record")
+}
+
 pub fn works_told_to(
     session: Option<&Identifier>,
     server: &mut Server,
@@ -632,5 +639,10 @@ pub fn works_told_to(
         method: Method::Get,
         path: format!("/works{query}"),
     };
-    works_in(&server.whole_answer_to(request, longest)?)
+    let answer = server.whole_answer_to(request, longest)?;
+    if says_that_no_record_is_kept(&answer) {
+        Err(requests::Failure::NoRecordKept)
+    } else {
+        works_in(&answer)
+    }
 }

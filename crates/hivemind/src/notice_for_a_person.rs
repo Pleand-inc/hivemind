@@ -91,11 +91,15 @@ fn on_the_answer(cause: &requests::Failure, settings: &Path) -> Option<String> {
             if *status == StatusCode::NOT_FOUND || status.is_redirection() =>
         {
             Some(format!(
-                r#"No record of works stands at the address in {} (status {}). Correct "server" there, or write "remind": false into it when your server keeps no record."#,
+                r#"No record of works stands at the address in {} (status {}). Correct "server" there."#,
                 settings.display(),
                 status.as_u16()
             ))
         }
+        requests::Failure::NoRecordKept => Some(format!(
+            r#"The server at the address in {} keeps no record of works. Write "remind": false into that file."#,
+            settings.display()
+        )),
         requests::Failure::AnotherStatus(_)
         | requests::Failure::NotPutIntoJson(_)
         | requests::Failure::NoAnswerWithin(_)

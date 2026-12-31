@@ -49,6 +49,7 @@ pub enum Failure {
     NoAnswerWithin(Duration),
     NoAnswer(ureq::Error),
     AnotherStatus(StatusCode),
+    NoRecordKept,
     TooLarge(u64),
     NoJson(serde_json::Error),
     AnotherForm(serde_json::Error),
@@ -82,6 +83,7 @@ impl fmt::Display for Failure {
                 "The server answered with the status {}.",
                 status.as_u16()
             ),
+            Self::NoRecordKept => formatter.write_str("The server keeps no record of works."),
             Self::TooLarge(most) => write!(
                 formatter,
                 "The answer of the server is larger than {most} bytes."
