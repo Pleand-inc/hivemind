@@ -24,16 +24,22 @@ The file is an object in JSON that a person writes, and `hivemind` does not chan
 | `signs` | `true` when the server learns whether the sessions that a person attends work or wait, as the spec `telling-whether-a-session-works` says, else `false` | `true` |
 | `agent` | The program that starts a session, and its first arguments, as a list of texts with at least one | `["claude", "--bg"]` |
 | `sessions` | The program that lists the sessions of the agent, and its arguments, as a list of texts with at least one | `["claude", "agents", "--json"]` |
+| `stop` | The program that ends a session whose time is over, as the spec `watching-a-session` says, and its first arguments, as a list of texts with at least one | `["claude", "stop"]` |
 
 #### Scenario: Every key
 
-- **WHEN** the file is `{"server":"https://work.example/hivemind","folder":"/srv/projects","take":true,"concurrent":100,"load":1000,"answers":true,"remind":false,"signs":false,"agent":["/opt/agent","--in"],"sessions":["/opt/agent","list","a $HOME b"]}`, a key is set with `hivemind key set`, and a run takes a work
+- **WHEN** the file is `{"server":"https://work.example/hivemind","folder":"/srv/projects","take":true,"concurrent":100,"load":1000,"answers":true,"remind":false,"signs":false,"agent":["/opt/agent","--in"],"sessions":["/opt/agent","list","a $HOME b"],"stop":["/opt/agent","end"]}`, a key is set with `hivemind key set`, and a run takes a work
 - **THEN** the request goes to that server, `/opt/agent` is started with `--in` in `/srv/projects` and then with the arguments `list` and `a $HOME b` alone, and the file has the bytes that it had
 
 #### Scenario: No agent is named
 
 - **WHEN** the file has no `agent` and no `sessions`, and a program `claude` of the test is the first of that name in `PATH`
 - **THEN** a run that takes a work starts that program with the arguments of the spec `questions-of-a-session`, `--bg` and the text of the start, and then with the arguments `agents` and `--json` alone
+
+#### Scenario: No program that ends a session is named
+
+- **WHEN** the file has no `stop`, a program `claude` of the test is the first of that name in `PATH`, and the time of a session is over
+- **THEN** its watcher starts that program with the arguments `stop` and the id of the session alone
 
 #### Scenario: Other keys are missing
 
@@ -59,6 +65,11 @@ The file is an object in JSON that a person writes, and `hivemind` does not chan
 
 - **WHEN** `sessions` is `[]`, and in another run `"claude agents --json"`
 - **THEN** each run ends with 1 and names the file and `sessions`, and the server gets no request
+
+#### Scenario: A program that ends a session of another form
+
+- **WHEN** `stop` is `[]`, and in another run `"claude stop"`
+- **THEN** each run ends with 1 and names the file and `stop`, and the server gets no request
 
 #### Scenario: A number of another form
 
