@@ -49,6 +49,7 @@ pub enum Failure {
     NoAnswerWithin(Duration),
     NoAnswer(ureq::Error),
     AnotherStatus(StatusCode),
+    NoRecordKept,
     TooLarge,
     NoJson(serde_json::Error),
     AnotherForm(serde_json::Error),
@@ -82,6 +83,7 @@ impl fmt::Display for Failure {
                 "The server answered with the status {}.",
                 status.as_u16()
             ),
+            Self::NoRecordKept => formatter.write_str("The server keeps no record of works."),
             Self::TooLarge => write!(
                 formatter,
                 "The answer of the server is larger than {MOST_BYTES_OF_AN_ANSWER} bytes."
@@ -102,6 +104,17 @@ impl fmt::Display for Failure {
                 formatter,
                 "The server gave a work that cannot be read: its {field}."
             ),
+        }
+    }
+}
+
+impl Failure {
+    #[must_use]
+    pub fn after_the_wait_of_a_hook(self) -> Self {
+        if matches!(self, Self::NoAnswerWithin(_)) {
+            Self::NoAnswerWithin(LONGEST_WAIT_OF_A_HOOK)
+        } else {
+            self
         }
     }
 }
@@ -526,13 +539,18 @@ impl Server {
     pub fn tell_the_leaving_of(
         &mut self,
         session: &Identifier,
+        time_left: Duration,
     ) -> Result<ReceptionOfALeaving, Failure> {
+        if time_left.is_zero() {
+            return Err(Failure::NoAnswerWithin(LONGEST_WAIT_OF_A_HOOK));
+        }
         let request = Request {
             method: Method::Patch(r#"{"state":"left"}"#.to_owned()),
             path: format!("/sessions/{}", session.text()),
         };
         let status = self
-            .whole_answer_to(request, LONGEST_WAIT_OF_A_HOOK)?
+            .whole_answer_to(request, time_left)
+            .map_err(Failure::after_the_wait_of_a_hook)?
             .status;
         if status.is_success() {
             Ok(ReceptionOfALeaving::Taken)

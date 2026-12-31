@@ -129,6 +129,7 @@ impl Window {
         Self {
             accompanied: AccompaniedSession {
                 process: open.process.clone(),
+                started_by: None,
                 lock_of_the_companion: File::open(PROGRAM).unwrap(),
             },
             signs: Signs::before_the_first(computer.own()),

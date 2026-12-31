@@ -107,19 +107,12 @@ impl Followed {
         if let Some(read) = self.works.take() {
             return Ok(read);
         }
-        let no_answer = || Failure::NoAnswerWithin(LONGEST_WAIT_OF_A_HOOK);
         if self.time_left.is_zero() {
-            return Err(no_answer());
+            return Err(Failure::NoAnswerWithin(LONGEST_WAIT_OF_A_HOOK));
         }
         let read_at = SystemTime::now();
         works_told_to(Some(session), server, self.time_left)
             .map(|works| ReadWorks { works, read_at })
-            .map_err(|cause| {
-                if matches!(cause, Failure::NoAnswerWithin(_)) {
-                    no_answer()
-                } else {
-                    cause
-                }
-            })
+            .map_err(Failure::after_the_wait_of_a_hook)
     }
 }

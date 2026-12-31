@@ -78,7 +78,7 @@ When 300 seconds went by after a sign that was taken, the companion sends the ne
 
 ### Requirement: The end of the process is told and not guessed
 
-When a look finds that the process of the session is gone, the companion starts the program of the list once more. When the list names the session with no other process that is there, the companion sends a sign with `{"state":"gone"}`, once, whatever the server answers, and ends. It tells the end only of a session for which it sent a sign before. How long a session has been silent never makes the computer send this sign.
+When a look finds that the process of the session is gone, the companion starts the program of the list once more. When the list names the session with no other process that is there, the companion sends a sign with `{"state":"gone"}`, once, whatever the server answers. It sends no sign after that look, and ends as the spec `asking-while-a-session-is-open` says. It tells the end only of a session for which it sent a sign before. How long a session has been silent never makes the computer send this sign.
 
 #### Scenario: The process ends in the middle of a turn
 
@@ -114,6 +114,11 @@ When a look finds that the process of the session is gone, the companion starts 
 
 - **WHEN** the process of S ends, and the server answers the sign `gone` with 500, in another case not at all
 - **THEN** the server got that sign once, and the companion is gone
+
+#### Scenario: The end of a process that has a note
+
+- **WHEN** a sign of S was taken, a note of the end of its process is there, as the spec `leaving-a-session` has it, the process ends, the one that started it goes on, and the server answers the sign `gone` with 500
+- **THEN** the server gets that sign once and the leaving of S after it, and no other sign, and the companion is gone
 
 ### Requirement: The signs follow the session of the window
 

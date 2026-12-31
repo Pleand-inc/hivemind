@@ -50,6 +50,7 @@ impl TimedRounds {
                 own: session.computer.own(),
                 session: AccompaniedSession {
                     process: open.process.clone(),
+                    started_by: None,
                     lock_of_the_companion: File::open(PROGRAM).unwrap(),
                 },
                 hivemind: hivemind.to_owned(),

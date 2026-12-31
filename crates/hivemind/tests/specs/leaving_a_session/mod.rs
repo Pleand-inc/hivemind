@@ -1,9 +1,14 @@
 #![cfg(test)]
 
+mod archived;
+mod begins_again;
 mod failed;
 mod left_behind;
+mod not_archived;
 mod not_told;
+mod noted;
 mod other_ends;
+mod stayed_behind;
 mod told;
 
 use std::process::Command;
