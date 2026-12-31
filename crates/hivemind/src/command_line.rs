@@ -4,10 +4,12 @@ use clap::builder::{StyledStr, ValueParser};
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgMatches, Error, value_parser};
 
+use crate::check_on_another_computer;
 use crate::command_on_the_record::Order;
 use crate::identifier::Identifier;
 use crate::name_of_a_work::NameOfAWork;
 use crate::record_of_works::{Act, Place};
+use crate::words_of_a_check;
 use crate::words_on_the_record::{self, order_in};
 
 const IDENTIFIER: &str = "identifier";
@@ -15,6 +17,7 @@ const ADDRESS: &str = "address";
 const NUMBER: &str = "number";
 
 pub enum Command {
+    CheckRun(check_on_another_computer::Order),
     CheckTake,
     HookAdd,
     HookRemove,
@@ -55,6 +58,7 @@ fn group(name: &'static str) -> clap::Command {
 fn commands_of_the_checks() -> clap::Command {
     group("check")
         .about("The checks that members of your organizations have other computers run")
+        .subcommand(words_of_a_check::run())
         .subcommand(clap::Command::new("take").about(
             "Take one check of a repository that \"checks\" of the settings names, and run it in a closed place: without the network, and without your files",
         ))
@@ -191,6 +195,7 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
     let (act, words) = words.subcommand()?;
     let given = |name| words.get_one::<OsString>(name).cloned();
     match (group, act) {
+        ("check", "run") => words_of_a_check::order_in(words).map(Command::CheckRun),
         ("check", "take") => Some(Command::CheckTake),
         ("hook", "add") => Some(Command::HookAdd),
         ("hook", "remove") => Some(Command::HookRemove),
@@ -238,7 +243,49 @@ fn usage_of_the_command_in(words: &[OsString]) -> Option<StyledStr> {
         .map(clap::Command::render_usage)
 }
 
+fn option_that_does_not_fit(failure: &Error) -> Option<String> {
+    if !matches!(
+        failure.kind(),
+        ErrorKind::MissingRequiredArgument | ErrorKind::InvalidValue | ErrorKind::ValueValidation
+    ) {
+        return None;
+    }
+    failure
+        .get(ContextKind::InvalidArg)
+        .map(ContextValue::to_string)
+}
+
+fn failure_of_a_check_to_run(failure: &Error, words: &[OsString]) -> Option<Error> {
+    let [_, group, act, ..] = words else {
+        return None;
+    };
+    if group != "check" || act != "run" {
+        return None;
+    }
+    let option = option_that_does_not_fit(failure)?;
+    Some(of_a_check_to_run(
+        failure.kind(),
+        &format!("{option} is missing or has another form"),
+    ))
+}
+
+fn of_a_check_to_run(kind: ErrorKind, what: &str) -> Error {
+    let mut commands = commands();
+    commands.build();
+    let failure = Error::raw(kind, what);
+    match commands
+        .find_subcommand_mut("check")
+        .and_then(|checks| checks.find_subcommand_mut("run"))
+    {
+        Some(run) => failure.format(run),
+        None => failure,
+    }
+}
+
 fn without_the_words_typed(mut failure: Error, words: &[OsString]) -> Error {
+    if let Some(failure) = failure_of_a_check_to_run(&failure, words) {
+        return failure;
+    }
     let told: Vec<_> = failure.context().map(|(kind, _)| kind).collect();
     for kind in told {
         if kind != ContextKind::Usage {
@@ -263,5 +310,14 @@ pub fn command_in(words: impl IntoIterator<Item = OsString>) -> Result<Command, 
         )
         .format(&mut words_on_the_record::complete()));
     }
-    command_of(&read).ok_or_else(|| Error::new(ErrorKind::InvalidSubcommand).with_cmd(&commands()))
+    match command_of(&read) {
+        Some(Command::CheckRun(order)) if words_of_a_check::names_no_program(&order) => {
+            Err(of_a_check_to_run(
+                ErrorKind::InvalidValue,
+                "the command behind -- names no program",
+            ))
+        }
+        Some(command) => Ok(command),
+        None => Err(Error::new(ErrorKind::InvalidSubcommand).with_cmd(&commands())),
+    }
 }
