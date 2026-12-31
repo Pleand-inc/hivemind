@@ -427,12 +427,13 @@ impl Taking {
     }
 
     fn start(&mut self, work: Work, asked: Moment) -> Result<(), Failure> {
-        let record = Record {
+        let mut record = Record {
             id: work.id,
             asks: work.asks,
             state: State::Starting,
             told: false,
             session: None,
+            ends_at: None,
             steps: Steps::default(),
         };
         self.keep(&record)?;
@@ -441,7 +442,10 @@ impl Taking {
             asked,
         };
         match self.start_a_session(&record.id, &hold) {
-            Ok(session) => self.tell_that_it_started(record, session),
+            Ok(session) => {
+                record.ends_at = work.time.last_millisecond_from(Moment::now().by_the_day);
+                self.tell_that_it_started(record, session)
+            }
             Err(cause) => self.tell_that_it_failed(record, cause),
         }
     }

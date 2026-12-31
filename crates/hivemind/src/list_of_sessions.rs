@@ -1,22 +1,20 @@
 use std::fmt;
 use std::io;
-use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus};
 use std::time::{Duration, Instant};
 
-use nix::sys::signal::{Signal, killpg};
-use nix::unistd::Pid;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::identifier::Identifier;
 use crate::process::Process;
-use crate::program::{OutputWithoutAName, end_before};
+use crate::program::{
+    OutputWithoutAName, end_before, end_with_its_group, start_in_a_group_of_its_own,
+};
 use crate::requests::StateOfASession;
 use crate::settings::Program;
 
 pub const LONGEST_LIST: Duration = Duration::from_secs(10);
-const FOLDER: &str = "/";
 
 #[derive(Debug)]
 pub enum Failure {
@@ -150,29 +148,16 @@ impl EntryOnASession {
     }
 }
 
-fn end_with_what_it_started(program: &mut Child) -> io::Result<ExitStatus> {
-    let group = i32::try_from(program.id()).map_err(io::Error::other)?;
-    killpg(Pid::from_raw(group), Signal::SIGKILL)?;
-    program.wait()
-}
-
 fn output_of(program: &Program, deadline: Instant) -> Result<Vec<u8>, Failure> {
     let output = OutputWithoutAName::new().map_err(Failure::NoPlaceForTheOutput)?;
-    let mut started = Command::new(&program.name)
-        .args(&program.arguments)
-        .current_dir(FOLDER)
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(
-            output
-                .for_a_program()
-                .map_err(Failure::NoPlaceForTheOutput)?,
-        )
-        .stderr(Stdio::null())
-        .spawn()
+    let place = output
+        .for_a_program()
+        .map_err(Failure::NoPlaceForTheOutput)?;
+    let mut command = Command::new(&program.name);
+    let mut started = start_in_a_group_of_its_own(place, command.args(&program.arguments))
         .map_err(Failure::NotStarted)?;
     let Some(status) = end_before(deadline, &mut started).map_err(Failure::EndNotKnown)? else {
-        end_with_what_it_started(&mut started).map_err(Failure::EndNotKnown)?;
+        end_with_its_group(&mut started).map_err(Failure::EndNotKnown)?;
         return Err(Failure::DidNotEnd);
     };
     if status.success() {

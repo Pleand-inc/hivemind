@@ -56,6 +56,10 @@ const SESSIONS: Entry = Entry {
     key: "sessions",
     form: "a list of texts with at least one, such as [\"claude\", \"agents\", \"--json\"]",
 };
+const STOP: Entry = Entry {
+    key: "stop",
+    form: "a list of texts with at least one, such as [\"claude\", \"stop\"]",
+};
 
 #[derive(Debug)]
 pub enum Failure {
@@ -81,7 +85,7 @@ impl fmt::Display for Failure {
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
-                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"load\", \"answers\", \"remind\", \"signs\", \"agent\" and \"sessions\".",
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"load\", \"answers\", \"remind\", \"signs\", \"agent\", \"sessions\" and \"stop\".",
                 file.display()
             ),
             Self::MissingKey(file, entry) => write!(
@@ -126,6 +130,7 @@ pub struct Settings {
     pub signs: SignsOfSessions,
     pub agent: Program,
     pub sessions: Program,
+    pub stop: Program,
 }
 
 #[derive(Default, Deserialize)]
@@ -161,6 +166,8 @@ struct Written {
     agent: Value<Vec<String>>,
     #[serde(default)]
     sessions: Value<Vec<String>>,
+    #[serde(default)]
+    stop: Value<Vec<String>>,
     #[serde(flatten)]
     others: BTreeMap<String, Value<()>>,
 }
@@ -258,6 +265,11 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
             .narrowed(program_in)
             .given(SESSIONS, file)?
             .unwrap_or_else(|| claude_code_with(&["agents", "--json"])),
+        stop: written
+            .stop
+            .narrowed(program_in)
+            .given(STOP, file)?
+            .unwrap_or_else(|| claude_code_with(&["stop"])),
     })
 }
 

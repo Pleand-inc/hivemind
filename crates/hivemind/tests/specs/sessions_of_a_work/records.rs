@@ -18,6 +18,7 @@ fn record_with(state: State, told: bool) -> Record {
         state,
         told,
         session: None,
+        ends_at: None,
         steps: Steps::default(),
     }
 }

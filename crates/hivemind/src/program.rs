@@ -1,10 +1,15 @@
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::FileExt;
-use std::process::{Child, ExitStatus, Stdio};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nix::sys::signal::{Signal, killpg};
+use nix::unistd::Pid;
+
+const FOLDER: &str = "/";
 const PAUSE_BETWEEN_LOOKS: Duration = Duration::from_millis(20);
 
 pub struct OutputWithoutAName(File);
@@ -24,6 +29,22 @@ impl OutputWithoutAName {
         self.0.read_exact_at(&mut written, 0)?;
         Ok(written)
     }
+}
+
+pub fn start_in_a_group_of_its_own(output: Stdio, command: &mut Command) -> io::Result<Child> {
+    command
+        .current_dir(FOLDER)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(output)
+        .stderr(Stdio::null())
+        .spawn()
+}
+
+pub fn end_with_its_group(program: &mut Child) -> io::Result<ExitStatus> {
+    let group = i32::try_from(program.id()).map_err(io::Error::other)?;
+    killpg(Pid::from_raw(group), Signal::SIGKILL)?;
+    program.wait()
 }
 
 pub fn end_before(deadline: Instant, program: &mut Child) -> io::Result<Option<ExitStatus>> {

@@ -36,9 +36,10 @@ fn every_key() {
     ));
     let projects = TempDir::new().unwrap();
     let text = format!(
-        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"load":1000,"answers":true,"remind":false,"signs":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"load":1000,"answers":true,"remind":false,"signs":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"],"stop":[{:?},"end"]}}"#,
         server.address(),
         projects.path(),
+        agent.program(),
         agent.program(),
         agent.program()
     );
@@ -242,6 +243,8 @@ fn a_value_of_another_form() {
         ("agent", r#"["claude",1]"#),
         ("sessions", "[]"),
         ("sessions", r#""claude agents --json""#),
+        ("stop", "[]"),
+        ("stop", r#""claude stop""#),
     ] {
         assert_refused_for(key, |server| {
             let taking = if key == "take" { "" } else { r#""take":true,"# };

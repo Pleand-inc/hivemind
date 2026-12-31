@@ -33,6 +33,12 @@ while read -r id process; do
 done < "$here/sessions"
 printf ']'"#;
 
+pub const END_THE_SESSION_OF_THE_LAST_WORD: &str = r#"
+for last; do :; done
+while read -r id process; do
+  [ "$id" = "$last" ] && kill -9 "$process"
+done < "$here/sessions""#;
+
 pub const PRINT_THE_LIST_THAT_IS_KEPT: &str = r#"
 printf x >> "$here/starts-of-the-list"
 cat "$here/listed""#;
@@ -91,6 +97,23 @@ impl TestAgent {
 
     pub fn lists_with(&self, script: &str) {
         self.write(&self.program_of_the_list(), script);
+    }
+
+    pub fn ends_sessions_with(&self, script: &str) -> PathBuf {
+        let program = self.folder().join("stop");
+        self.write(
+            &program,
+            &format!("echo \"$(printf '%s|' \"$@\")\" >> \"$here/stops\"\n{script}"),
+        );
+        program
+    }
+
+    pub fn words_of_the_stops(&self) -> Vec<String> {
+        fs::read_to_string(self.folder().join("stops"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
     }
 
     pub fn keeps_as_the_list(&self, entries: &[String]) {

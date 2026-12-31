@@ -194,8 +194,9 @@ The answer has the status 200 and a body in JSON with the field `work`. It is `n
 | `kind` | `"session"` |
 | `heldForSeconds` | The seconds for which the computer holds the work, a whole number from 0 to 18446744073709551615. The computer counts them from the moment at which it sent the request |
 | `asks` | What the work asks, a text that is not empty |
+| `endsAfterSeconds` | The seconds after which the computer ends the session of the work, as the spec `watching-a-session` says, a whole number from 1 to 18446744073709551615. The field is missing when the session has no such time |
 
-The computer passes over a field that this spec does not name.
+The computer passes over a field that this spec does not name. Of a work that the server gives once more, the time of its session stays the one that came with it first.
 
 #### Scenario: One work
 
@@ -216,6 +217,21 @@ The computer passes over a field that this spec does not name.
 
 - **WHEN** `heldForSeconds` is 18446744073709551615, and in another run 0
 - **THEN** the computer starts a session in the first run, and in the second it takes the work, starts no session and tells `hold-too-short`
+
+#### Scenario: The longest and the shortest time of a session
+
+- **WHEN** `endsAfterSeconds` is 18446744073709551615, and in another run 1
+- **THEN** the computer starts a session in each run
+
+#### Scenario: A work that is given once more with another time
+
+- **WHEN** a work came with `endsAfterSeconds` 3600, its session lives, and the server gives it once more with 60, and in another run without the field
+- **THEN** the record of the work holds the time that it held before
+
+#### Scenario: A time of a session of another form
+
+- **WHEN** `endsAfterSeconds` is `0`, `-1`, `1.5`, `"3600"`, `null` or `18446744073709551616`, each in a run of its own
+- **THEN** in each run the computer starts no session, tells no step, and holds no record of a work
 
 ### Requirement: An answer of another form gives no work
 

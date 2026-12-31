@@ -130,7 +130,7 @@ Install the program as the section "Installing" says. Then write `~/.hivemind/se
 
 `folder` is where sessions are started, and `take` turns the taking on. Claude Code starts a session only in a folder whose trust prompt the person accepted once, and a repository of its own below such a folder has a prompt of its own. Nobody sits in front of a session that was started this way: when it asks for a permission, it waits until somebody answers, as [When a session asks for a permission](#when-a-session-asks-for-a-permission) says.
 
-A session is started with `claude --bg`, and its process is found with `claude agents --json`. An agent other than Claude Code needs two more settings, each a list of texts with a program and its arguments. `agent` starts a session, prints the id of that session and ends. `sessions` prints the sessions as an array in JSON, each with its `id` and with the number of its process as `pid`. When the process is not found within 30 seconds after the start, the server hears that the start failed and that a session may run.
+A session is started with `claude --bg`, and its process is found with `claude agents --json`. An agent other than Claude Code needs three more settings, each a list of texts with a program and its arguments. `agent` starts a session, prints the id of that session and ends. `sessions` prints the sessions as an array in JSON, each with its `id` and with the number of its process as `pid`. `stop` gets the id of a session as its last argument and ends that session. When the process is not found within 30 seconds after the start, the server hears that the start failed and that a session may run.
 
 Keep the key that the server gave the computer, take one work to see that all of it fits together, and have the open sessions take the next ones:
 
@@ -154,6 +154,7 @@ Claude Code runs the hook when a session begins and when it ends. At the start o
 - While one session of a work is at work, no further work is asked for. The key `concurrent` in the settings, a whole number from 1 to 100, allows more at a time: `"concurrent": 2`.
 - While the computer is busy, no work is asked for, and the server keeps it for another computer or for later. It is busy when its load of the last minute is 2 or more for each processor. The key `load` in the settings, a whole number from 1 to 1000, sets another limit: `"load": 5`. `hivemind work take` takes a work on a busy computer too.
 - A work starts also while you are in the middle of something else. Its session stands in `claude agents` and in `hivemind session list`.
+- The server can give a work a time. When it is over, the session of the work is ended with `claude stop`, in the middle of what it does and also when you went on with it yourself. What it did not commit stays in its folder.
 
 `hivemind hook show` prints six lines, with a tab between their parts:
 
