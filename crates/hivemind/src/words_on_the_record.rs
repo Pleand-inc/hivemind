@@ -131,20 +131,23 @@ fn without_organization() -> Arg {
         .conflicts_with(ORGANIZATION)
 }
 
-fn usage_of(act: Act, words: &str) -> String {
+fn usage_of(command: &str, words: &str) -> String {
     format!(
-        "hivemind work {} {words} [--organization <organization> | --without-organization]",
-        act.word()
+        "hivemind work {command} {words} [--organization <organization> | --without-organization]"
     )
 }
 
-fn command_on_a_name(act: Act, words: &str, about: &'static str) -> Command {
-    Command::new(act.word())
+fn command_named(command: &'static str, words: &str, about: &'static str) -> Command {
+    Command::new(command)
         .about(about)
-        .override_usage(usage_of(act, words))
+        .override_usage(usage_of(command, words))
         .arg(name(
             "The name of the work: lower-case letters, digits and hyphens",
         ))
+}
+
+fn command_on_a_name(act: Act, words: &str, about: &'static str) -> Command {
+    command_named(act.word(), words, about)
 }
 
 fn with_a_place(command: Command) -> Command {
@@ -155,7 +158,7 @@ fn with_a_place(command: Command) -> Command {
 pub fn complete() -> Command {
     let usage = format!(
         "{}\n       hivemind work complete <identifier>",
-        usage_of(Act::Complete, "<name>")
+        usage_of(Act::Complete.word(), "<name>")
     );
     with_a_place(
         Command::new(Act::Complete.word())
@@ -185,8 +188,25 @@ fn command_that_marks_a_part(act: Act, about: &'static str) -> Command {
     command_on_a_name(act, NAME_AND_NUMBER_OF_A_PART, about).arg(number_of_a_part())
 }
 
+fn text_of_a_new_part_in(text: &str) -> Result<String, &'static str> {
+    if text.trim().is_empty() {
+        Err("a part is more than white space")
+    } else {
+        Ok(text.to_owned())
+    }
+}
+
+fn command_that_appends() -> Command {
+    command_named(
+        "append",
+        "<name> --part <text>...",
+        "Write one or more parts behind those that a work has, of a work that nobody holds or that this session holds, and leave each other value and its holder as they are",
+    )
+    .arg(part().value_parser(text_of_a_new_part_in).required(true))
+}
+
 #[must_use]
-pub fn commands_that_take_a_name_alone() -> [Command; 8] {
+pub fn commands_that_take_a_name_alone() -> [Command; 9] {
     [
         command_that_writes_a_new_work(
             Act::Start,
@@ -214,6 +234,7 @@ pub fn commands_that_take_a_name_alone() -> [Command; 8] {
         .arg(request())
         .arg(part())
         .group(one_or_more_of([REQUEST, PART])),
+        command_that_appends(),
         command_that_marks_a_part(
             Act::Tick,
             "Mark a part of the request as done, of a work that this session holds",

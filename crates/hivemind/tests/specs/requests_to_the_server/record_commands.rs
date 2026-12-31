@@ -10,9 +10,10 @@ use crate::conversation::{conversation_of, in_json, keep, typed};
 use crate::runs::start_with;
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMMANDS, COMPLETE, NAME, NOTE, OPEN, RELEASE, RELEASE_WITH_NEXT, REQUEST, S,
-    START, SessionOnTheRecord, TICK, UNTICK, added_the_branch, assert_done, both_done, claimed,
-    done_each, given_back, patched, path_of, path_of_the_holder, put, words_of_each_command,
+    Act, CLAIM, COMPLETE, NAME, NOTE, OPEN, RELEASE, RELEASE_WITH_NEXT, REQUEST,
+    REQUESTS_OF_THE_COMMANDS, S, START, SessionOnTheRecord, TICK, UNTICK, added_the_branch,
+    assert_done, both_done, claimed, done_each, given_back, patched, path_of, path_of_the_holder,
+    put, words_of_each_command,
 };
 
 #[derive(Deserialize)]
@@ -285,7 +286,7 @@ fn what_the_server_learns() {
 
     let requests = session.seen().requests;
 
-    assert_eq!(requests.len(), COMMANDS);
+    assert_eq!(requests.len(), REQUESTS_OF_THE_COMMANDS);
     for request in requests {
         let headers: Vec<_> = request
             .headers

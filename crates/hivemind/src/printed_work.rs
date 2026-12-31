@@ -1,6 +1,7 @@
 use crate::one_line::in_one_line;
 use crate::record_of_works::{
-    Branch, Holder, ListedWork, Part, Place, SessionOfAPerson, Work, WorkOfAnotherSession, Works,
+    Act, Branch, Holder, ListedWork, Part, Place, SessionOfAPerson, Work, WorkOfAnotherSession,
+    Works,
 };
 
 pub const HELD_BY_THIS_SESSION: &str = "Held by this session:";
@@ -317,13 +318,17 @@ pub fn option_that_names_the_person(person: &str) -> String {
 }
 
 #[must_use]
-pub fn command_that_claims(work: &Work) -> String {
-    let name = work.name.text();
-    let option =
-        option_that_names(&work.place).map_or_else(String::new, |option| format!(" {option}"));
+pub fn command_for_the_work(act: Act, name: &str, place: &Place) -> String {
+    let word = act.word();
+    let option = option_that_names(place).map_or_else(String::new, |option| format!(" {option}"));
     if name.starts_with('-') {
-        format!("hivemind work claim{option} -- {name}")
+        format!("hivemind work {word}{option} -- {name}")
     } else {
-        format!("hivemind work claim {name}{option}")
+        format!("hivemind work {word} {name}{option}")
     }
+}
+
+#[must_use]
+pub fn command_that_claims(work: &Work) -> String {
+    command_for_the_work(Act::Claim, work.name.text(), &work.place)
 }

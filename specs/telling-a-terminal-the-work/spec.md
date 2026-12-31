@@ -66,6 +66,11 @@ A command that the requirements above do not name runs no program of the termina
 - **WHEN** S holds `move-the-button`, and `hivemind work add oil-the-lift --what "Oil it"`, `hivemind work list` and `hivemind hook show` run, and in further cases `hivemind work show`, `link`, `complete` and `fail` with the identifier of a work that was handed over and whose record is there
 - **THEN** each ends as it does without `HANJI_HOLDER`, and P did not run
 
+#### Scenario: Parts that are appended
+
+- **WHEN** `hivemind work append move-the-button --part "Oil it"` runs while S holds `move-the-button`, and in another case while nobody holds it
+- **THEN** it ends with 0, and P did not run
+
 #### Scenario: Commands that write no work of the record
 
 - **WHEN** S holds `move-the-button`, and `hivemind hook add`, `hivemind hook remove`, `hivemind key set`, `hivemind session list`, `hivemind session accompany` for the process of S, `hivemind session watch`, `hivemind question ask` and `hivemind question settle` for a work that was handed over, and `hivemind work take` while the server has such a work run, each in a case of its own

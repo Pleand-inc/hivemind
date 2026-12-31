@@ -8,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use hivemind::answer_of_a_hook::AnswerAtAStart;
+use hivemind::appended_parts;
 use hivemind::asking;
 use hivemind::check_on_another_computer;
 use hivemind::cleared_sessions::{self, Note};
@@ -62,6 +63,7 @@ enum Failure {
     CheckEnded(check_on_another_computer::End),
     CheckWithoutAnEnd(Box<check_on_another_computer::Failure>),
     CommandOnTheRecord(command_on_the_record::Failure),
+    PartsNotAppended(appended_parts::Failure),
     CompanionNotStarted(detached::Failure),
     CompanionsNotCounted(own_folder::Failure),
     CompanionsNotEnded(own_folder::Failure),
@@ -125,6 +127,7 @@ impl fmt::Display for Failure {
                 "The run of the check could not leave the terminal: {cause}"
             ),
             Self::CommandOnTheRecord(cause) => cause.fmt(formatter),
+            Self::PartsNotAppended(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
             Self::Event(cause) => cause.fmt(formatter),
             Self::Hook(cause) => cause.fmt(formatter),
@@ -676,6 +679,16 @@ fn run(command: &Command) -> Result<(), Failure> {
                 .map_err(Failure::CommandOnTheRecord)?;
             print(&list.groups).map_err(Failure::NotPrinted)?;
             list.end.map_err(Failure::CommandOnTheRecord)
+        }
+        Command::WorkAppend(order) => {
+            let own = own()?;
+            let request = command_on_the_record::command_for(order, &own, |name| env::var_os(name))
+                .map_err(Failure::CommandOnTheRecord)?;
+            let mut server =
+                command_on_the_record::server_of(&own).map_err(Failure::CommandOnTheRecord)?;
+            let text =
+                appended_parts::append(request, &mut server).map_err(Failure::PartsNotAppended)?;
+            print(&text).map_err(Failure::NotPrinted)
         }
         Command::WorkOnTheRecord(order) => {
             let own = own()?;

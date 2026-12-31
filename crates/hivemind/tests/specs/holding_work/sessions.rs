@@ -6,10 +6,10 @@ use crate::agent::TestAgent;
 use crate::runs::{computer_of, ran_on, ran_with};
 use crate::server::{Reply, TestServer};
 use crate::session_on_the_record::{
-    CLAIM, COMMANDS, EACH_THAT_WRITES, EMPTY_LIST, PRINTED, S, SESSION_OF_W, SessionOnTheRecord,
-    VARIABLE_OF_THE_SESSION, assert_done, assert_holds_each, command_in_no_session,
-    command_in_the_session, done_each, line_of_a_failure, path_of_the_holder,
-    words_of_each_command,
+    CLAIM, EACH_WITH_A_NAME, EMPTY_LIST, PRINTED, REQUESTS_OF_THE_COMMANDS, S, SESSION_OF_W,
+    SessionOnTheRecord, VARIABLE_OF_THE_SESSION, assert_done, assert_holds_each,
+    command_in_no_session, command_in_the_session, done_each, done_each_for, line_of_a_failure,
+    path_of_the_holder, words_of_each_command,
 };
 use crate::work::{ANOTHER_WORK, W};
 
@@ -34,7 +34,7 @@ fn the_session_of_a_person() {
 
     let said = session.said();
 
-    assert_eq!(said.len(), COMMANDS);
+    assert_eq!(said.len(), REQUESTS_OF_THE_COMMANDS);
     for said in said {
         assert!(said.contains(S), "{said}");
     }
@@ -60,7 +60,7 @@ fn no_session() {
             }
             ran_with(&mut command)
         };
-        for act in EACH_THAT_WRITES {
+        for act in EACH_WITH_A_NAME {
             let line = line_of_a_failure(&ran(act.words()));
 
             assert_holds_each(&line, &["runs in no session of Claude Code"]);
@@ -74,12 +74,10 @@ fn no_session() {
 
 #[test]
 fn the_session_of_a_work() {
-    let done = EACH_THAT_WRITES.map(|act| act.done_for("paint-the-door", W));
     let server = TestServer::with(
         [
             vec![Reply::with_w(), Reply::taken()],
-            done.to_vec(),
-            vec![Reply::of(200, EMPTY_LIST)],
+            done_each_for("paint-the-door", W),
         ]
         .concat(),
     );
@@ -90,7 +88,7 @@ fn the_session_of_a_work() {
     let runs =
         |words: Vec<String>| ran_with(&mut command_in_the_session(SESSION_OF_W, &computer, words));
 
-    for act in EACH_THAT_WRITES {
+    for act in EACH_WITH_A_NAME {
         assert_done(&runs(act.on("paint-the-door")));
     }
     assert_done(&runs(vec!["list".to_owned()]));
@@ -100,7 +98,7 @@ fn the_session_of_a_work() {
         .iter()
         .filter(|said| said.contains("paint-the-door") || said.starts_with("GET /works?"))
         .collect();
-    assert_eq!(told.len(), COMMANDS, "{said:#?}");
+    assert_eq!(told.len(), REQUESTS_OF_THE_COMMANDS, "{said:#?}");
     for told in told {
         assert!(told.contains(W), "{told}");
         assert!(!told.contains(PRINTED), "{told}");

@@ -331,7 +331,8 @@ impl Place {
         }
     }
 
-    fn is_answered_with(&self, answered: &Self) -> bool {
+    #[must_use]
+    pub fn is_answered_with(&self, answered: &Self) -> bool {
         match self {
             Self::NotSaid => true,
             Self::WithoutAnOrganization => !matches!(answered, Self::Of(_)),

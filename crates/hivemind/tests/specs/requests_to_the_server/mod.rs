@@ -3,6 +3,7 @@
 mod addresses;
 mod answers;
 mod answers_to_a_question;
+mod appendings;
 mod asking;
 mod branches;
 pub mod certificates;

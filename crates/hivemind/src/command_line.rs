@@ -40,6 +40,7 @@ pub enum Command {
     SessionList,
     SessionWatch(OsString),
     Update(Option<Version>),
+    WorkAppend(Box<Order>),
     WorkComplete(OsString),
     WorkFail(OsString),
     WorkLink {
@@ -267,6 +268,9 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
             .map(Command::SessionAccompany),
         ("session", "list") => Some(Command::SessionList),
         ("session", "watch") => given(IDENTIFIER).map(Command::SessionWatch),
+        ("work", "append") => order_in(Act::Request, words)
+            .map(Box::new)
+            .map(Command::WorkAppend),
         ("work", "claim") => on_the_record(Act::Claim, words),
         ("work", "complete") => completion_in(words),
         ("work", "fail") => given(IDENTIFIER).map(Command::WorkFail),
