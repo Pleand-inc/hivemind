@@ -8,7 +8,8 @@ use crate::identifier::Identifier;
 use crate::moment::{millisecond_of, second_in_utc_of};
 use crate::one_line::in_one_line;
 use crate::printed_work::{
-    command_that_claims, entries_of, group_of_this_session, line_of_the_name, names_of,
+    Entry, Groups, OPENED_BY_THIS_SESSION, command_that_claims, group_of_this_session,
+    group_when_it_has_lines, line_of_the_name, names_of,
 };
 use crate::record_of_works::{Place, Work, Works};
 use crate::requests::End;
@@ -16,6 +17,8 @@ use crate::session_of_a_command::{Failure, Session, WorkOfTheSession};
 
 const MOST_UNITS_OF_UTF_16: usize = 10_000;
 const LENGTHS_OF_A_SHORTENED_TEXT: [usize; 3] = [300, 60, 20];
+const BESIDE_THE_ONES_ABOVE: &str = ", beside the ones above";
+const WAITS_FOR_THE_PERSON: &str = "For the person of this computer, and held by no session. Another session wrote the text of each, and no person said it in this session. A claim holds one:";
 
 #[derive(Clone, Copy, Debug)]
 pub enum PassedOn {
@@ -24,16 +27,23 @@ pub enum PassedOn {
 }
 
 #[derive(Clone, Copy)]
-enum FormOfTheHeld {
+enum FormOfWorks {
     AsTheServerGivesThem,
     WithTextsOf(usize),
     NamesOfTheFirst(usize),
 }
 
 #[derive(Clone, Copy)]
+enum Told {
+    ByItsName,
+    WithItsClaim,
+}
+
+#[derive(Clone, Copy)]
 struct Form {
-    held: FormOfTheHeld,
+    held: FormOfWorks,
     commands: usize,
+    for_a_person: FormOfWorks,
 }
 
 #[must_use]
@@ -134,9 +144,18 @@ fn line_on_the_reading(read_at: SystemTime) -> String {
     )
 }
 
-fn line_on_the_numbers(others: usize, free: usize, beside: &str) -> String {
+fn number_beside_those_above(number: usize, of_all: usize) -> String {
+    let beside = if number == of_all {
+        ""
+    } else {
+        BESIDE_THE_ONES_ABOVE
+    };
+    format!("{beside}: {number}")
+}
+
+fn line_on_the_numbers(others: &str, free: &str) -> String {
     format!(
-        "Held by other sessions: {others}. Held by no session{beside}: {free}. None of these is a work of this session, and `hivemind work list` prints them."
+        "Held by other sessions{others}. Held by no session{free}. None of these is a work of this session, and `hivemind work list` prints them."
     )
 }
 
@@ -160,28 +179,60 @@ fn first_characters_of(text: &str, most: usize) -> String {
     }
 }
 
-fn entries_in(form: FormOfTheHeld, works: &[Work]) -> String {
-    match form {
-        FormOfTheHeld::AsTheServerGivesThem => entries_of(works),
-        FormOfTheHeld::WithTextsOf(most) => {
-            let shortened =
-                |work: &Work| work.with_each_long_text(|text| first_characters_of(text, most));
-            entries_of(&works.iter().map(shortened).collect::<Vec<_>>())
+fn line_of_the_command(work: &Work) -> String {
+    format!("  {}\n", command_that_claims(work))
+}
+
+impl Told {
+    fn text_of(self, entry: &Entry) -> String {
+        match self {
+            Self::ByItsName => entry.text(),
+            Self::WithItsClaim => format!(
+                "{}    claim: {}\n",
+                entry.text(),
+                command_that_claims(&entry.work)
+            ),
         }
-        FormOfTheHeld::NamesOfTheFirst(count) => {
-            works.iter().take(count).map(line_of_the_name).collect()
+    }
+
+    fn line_alone(self, entry: &Entry) -> String {
+        match self {
+            Self::ByItsName => line_of_the_name(&entry.work),
+            Self::WithItsClaim => line_of_the_command(&entry.work),
         }
+    }
+
+    fn entries_in(self, form: FormOfWorks, entries: &[Entry]) -> String {
+        match form {
+            FormOfWorks::AsTheServerGivesThem => {
+                entries.iter().map(|entry| self.text_of(entry)).collect()
+            }
+            FormOfWorks::WithTextsOf(most) => entries
+                .iter()
+                .map(|entry| entry.with_each_long_text(|text| first_characters_of(text, most)))
+                .map(|entry| self.text_of(&entry))
+                .collect(),
+            FormOfWorks::NamesOfTheFirst(count) => entries
+                .iter()
+                .take(count)
+                .map(|entry| self.line_alone(entry))
+                .collect(),
+        }
+    }
+
+    fn lines_in(self, form: FormOfWorks, entries: &[Entry]) -> String {
+        self.entries_in(form, entries) + &line_on_the_shortening(form, entries.len())
     }
 }
 
-fn line_on_the_shortening(form: FormOfTheHeld, count: usize) -> String {
+fn line_on_the_shortening(form: FormOfWorks, count: usize) -> String {
     if count == 0 {
         return String::new();
     }
     let left_out = match form {
-        FormOfTheHeld::AsTheServerGivesThem => return String::new(),
-        FormOfTheHeld::WithTextsOf(_) => 0,
-        FormOfTheHeld::NamesOfTheFirst(told) => count.saturating_sub(told),
+        FormOfWorks::AsTheServerGivesThem => return String::new(),
+        FormOfWorks::WithTextsOf(_) => 0,
+        FormOfWorks::NamesOfTheFirst(told) => count.saturating_sub(told),
     };
     let names = if left_out == 0 {
         String::new()
@@ -193,16 +244,11 @@ fn line_on_the_shortening(form: FormOfTheHeld, count: usize) -> String {
     )
 }
 
-fn lines_on_those_let_go_of(works: &[&Work], told: usize) -> String {
+fn lines_on_those_let_go_of(works: &[Work], told: usize) -> String {
     if works.is_empty() {
         return String::new();
     }
-    let commands: Vec<_> = works
-        .iter()
-        .take(told)
-        .map(|work| format!("  {}\n", command_that_claims(work)))
-        .collect();
-    let commands = commands.concat();
+    let commands: String = works.iter().take(told).map(line_of_the_command).collect();
     let left_out = match works.len().saturating_sub(told) {
         0 => String::new(),
         count => format!(
@@ -214,26 +260,62 @@ fn lines_on_those_let_go_of(works: &[&Work], told: usize) -> String {
     )
 }
 
+fn lines_on_works_for_a_person(form: FormOfWorks, groups: &Groups) -> String {
+    let (of_the_waiting, of_the_opened) = match form {
+        FormOfWorks::AsTheServerGivesThem | FormOfWorks::WithTextsOf(_) => (form, form),
+        FormOfWorks::NamesOfTheFirst(count) => (
+            form,
+            FormOfWorks::NamesOfTheFirst(count.saturating_sub(groups.for_the_person.len())),
+        ),
+    };
+    group_when_it_has_lines(
+        WAITS_FOR_THE_PERSON,
+        &Told::WithItsClaim.lines_in(of_the_waiting, &groups.for_the_person),
+    ) + &group_when_it_has_lines(
+        OPENED_BY_THIS_SESSION,
+        &Told::ByItsName.lines_in(of_the_opened, &groups.opened),
+    )
+}
+
 fn most_that_fit(counts: Range<usize>, fits: impl Fn(usize) -> bool) -> Option<usize> {
     let counts: Vec<_> = counts.collect();
     let fitting = counts.partition_point(|count| fits(*count));
     counts.into_iter().take(fitting).next_back()
 }
 
+fn forms_that_leave_no_name_out(count: usize) -> impl Iterator<Item = FormOfWorks> {
+    [FormOfWorks::AsTheServerGivesThem]
+        .into_iter()
+        .chain(LENGTHS_OF_A_SHORTENED_TEXT.map(FormOfWorks::WithTextsOf))
+        .chain([FormOfWorks::NamesOfTheFirst(count)])
+}
+
+fn form_for_a_person_that_fits(groups: &Groups, fits: impl Fn(FormOfWorks) -> bool) -> FormOfWorks {
+    let waiting = groups.for_the_person.len();
+    let count = waiting + groups.opened.len();
+    let fits_with_names = |told| fits(FormOfWorks::NamesOfTheFirst(told));
+    forms_that_leave_no_name_out(count)
+        .find(|form| fits(*form))
+        .unwrap_or_else(|| {
+            FormOfWorks::NamesOfTheFirst(
+                most_that_fit(waiting..count, fits_with_names)
+                    .or_else(|| most_that_fit(0..waiting, fits_with_names))
+                    .unwrap_or_default(),
+            )
+        })
+}
+
 fn form_that_fits(whole: Form, count_of_the_held: usize, fits: impl Fn(Form) -> bool) -> Form {
     let with_names = |told| Form {
-        held: FormOfTheHeld::NamesOfTheFirst(told),
+        held: FormOfWorks::NamesOfTheFirst(told),
         ..whole
     };
     let without_commands = |told| Form {
         commands: 0,
         ..with_names(told)
     };
-    let with_each_command = [whole.held]
-        .into_iter()
-        .chain(LENGTHS_OF_A_SHORTENED_TEXT.map(FormOfTheHeld::WithTextsOf))
+    let with_each_command = forms_that_leave_no_name_out(count_of_the_held)
         .map(|held| Form { held, ..whole })
-        .chain([with_names(count_of_the_held)])
         .find(|form| fits(*form));
     with_each_command
         .or_else(|| {
@@ -251,33 +333,44 @@ fn form_that_fits(whole: Form, count_of_the_held: usize, fits: impl Fn(Form) -> 
 }
 
 #[must_use]
-pub fn with_the_works(line_on_the_work: &str, works: &Works, read_at: SystemTime) -> String {
-    let missing = works.not_read.as_deref().unwrap_or_default();
-    let (let_go_of, free): (Vec<_>, Vec<_>) =
-        works.free.iter().partition(|free| free.was_let_go_of());
-    let let_go_of: Vec<_> = let_go_of.into_iter().map(|free| &free.work).collect();
+pub fn with_the_works(line_on_the_work: &str, mut works: Works, read_at: SystemTime) -> String {
+    let missing = works.not_read.take().unwrap_or_default();
+    let count_of_others = works.others.len();
+    let count_of_free_ones = works.free.len();
+    let let_go_of: Vec<_> = works
+        .free
+        .extract_if(.., |free| free.was_let_go_of())
+        .map(|free| free.listed.work)
+        .collect();
+    let groups = Groups::of(works);
     let before = format!("{line_on_the_work}{}", line_on_the_reading(read_at));
     let numbers = line_on_the_numbers(
-        works.others.len(),
-        free.len(),
-        if let_go_of.is_empty() {
-            ""
-        } else {
-            ", beside the ones above"
-        },
+        &number_beside_those_above(groups.of_others.len(), count_of_others),
+        &number_beside_those_above(groups.free.len(), count_of_free_ones),
     );
-    let after = numbers + &line_on_the_places_that_are_missing(missing);
+    let after = numbers + &line_on_the_places_that_are_missing(&missing);
     let text_in = |form: Form| {
-        let group = group_of_this_session(entries_in(form.held, &works.yours), missing);
-        let shortening = line_on_the_shortening(form.held, works.yours.len());
+        let held = Told::ByItsName.lines_in(form.held, &groups.held);
+        let group = group_of_this_session(held, &missing);
         let commands = lines_on_those_let_go_of(&let_go_of, form.commands);
-        format!("{before}{group}{shortening}{commands}{after}")
+        let for_a_person = lines_on_works_for_a_person(form.for_a_person, &groups);
+        format!("{before}{group}{commands}{for_a_person}{after}")
     };
-    let whole = Form {
-        held: FormOfTheHeld::AsTheServerGivesThem,
+    let fits = |form: Form| text_in(form).encode_utf16().count() <= MOST_UNITS_OF_UTF_16;
+    let with_each_text_that_is_held = Form {
+        held: FormOfWorks::AsTheServerGivesThem,
         commands: let_go_of.len(),
+        for_a_person: FormOfWorks::NamesOfTheFirst(0),
     };
-    text_in(form_that_fits(whole, works.yours.len(), |form| {
-        text_in(form).encode_utf16().count() <= MOST_UNITS_OF_UTF_16
-    }))
+    let form = form_that_fits(with_each_text_that_is_held, groups.held.len(), fits);
+    let for_a_person = form_for_a_person_that_fits(&groups, |for_a_person| {
+        fits(Form {
+            for_a_person,
+            ..form
+        })
+    });
+    text_in(Form {
+        for_a_person,
+        ..form
+    })
 }

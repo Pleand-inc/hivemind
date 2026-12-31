@@ -9,6 +9,7 @@ mod session_of_a_work;
 mod shortened;
 mod told_nothing;
 mod turned_off;
+mod works_for_a_person;
 
 use std::process::Command;
 
@@ -24,6 +25,8 @@ use crate::work::W;
 const FIRST_LINE: &str = "The record of works, as hivemind read it at 2026-12-30T03:12:05Z for this session. It replaces what an earlier text of this kind in this conversation says.";
 const TIME_OF_THE_SCENARIOS: &str = "2026-12-30T03:12:05Z";
 const LET_GO_OF: &str = "Let go of when the person left this session, and held by no session now. A claim holds one again:\n";
+const WAITS: &str = "For the person of this computer, and held by no session. Another session wrote the text of each, and no person said it in this session. A claim holds one:\n";
+const OPENED: &str = "Opened by this session for a person:\n";
 const HOLDS_MOVE_THE_BUTTON: &str = r#"{"name":"move-the-button"}"#;
 const HOLDS_PAINT_THE_DOOR: &str = r#"{"name":"paint-the-door"}"#;
 

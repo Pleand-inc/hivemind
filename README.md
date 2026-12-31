@@ -24,7 +24,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work complete <identifier>` | The session | Tells the server that the session did what the work asks |
 | `hivemind work fail <identifier>` | The session | Tells the server that the session did not do what the work asks |
 | `hivemind work start <name> --what <text>` | A session | Begins a work that the session holds, for others to see, with `--request <text>` and one or more `--part <text>` beside it or without |
-| `hivemind work add <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without |
+| `hivemind work add <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without, and with `--for <person>` one [for another person](#a-work-for-another-person) |
 | `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds, and with `--said <text>` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` | A session | Writes what a person asked for with a work that the session holds: `--request <text>`, the whole list of `--part <text>`, or both |
 | `hivemind work tick <name> <number>` | A session | Marks the part with this number as done |
@@ -32,7 +32,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work note <name>` | A session | Writes how a work stands that the session holds: `--progress`, `--waits`, `--next`, and `--branch <repository>:<branch>` with or without `--pr <number>` |
 | `hivemind work release <name>` | A session | Gives a work back that the session holds, with `--next` or without |
 | `hivemind work complete <name>` | A session | Ends a work that the session holds as done |
-| `hivemind work list` | A session or the person | Prints the works that are not done, and who holds them |
+| `hivemind work list` | A session or the person | Prints the works that are not done, and who holds them. Those that wait for the person of the computer and those that the session opened [for a person](#a-work-for-another-person) stand in groups of their own, the second also when they are done |
 
 The first text of a session that was started for a work names `show`, `link`, `complete` and `fail` to it. The commands that take a name are those of [the record of works](#the-record-of-works).
 
@@ -202,6 +202,8 @@ The hook also asks the server which works of [the record](#the-record-of-works) 
 
 - The session gets the works that it holds, as `hivemind work list` prints them, and the number of the others. Texts that are too long together are shortened, and the text says so.
 - It also gets the works that were [let go of when you left it](#what-happens-to-the-works-when-you-leave-a-session), each with the command that claims it again. The hook claims none by itself.
+- It gets the works [for a person](#a-work-for-another-person) in two groups: those that are for the person of this computer and that no session holds, each with its texts, with the session that opened it and with the command that claims it, and those that the session opened for a person, each with its texts and with who holds it, that nobody does or that it is done. A work that was let go of stands with its command alone.
+- The works that the session holds and those that were let go of get their room first. The two groups get what is left of it, and their texts are shortened, or works left out, when that is too little. The text then says so.
 - Told are the sessions that you opened, and the session of a work also when it runs in the background. The second is told too how to read what its work asks and how to tell the server of its end.
 - When the works could not be read, the session is told that and why. The start waits up to 5 seconds for the server.
 - When you have to mend something before the works can be read, such as the settings, the key or the address of the server, a line on the screen says what is wrong and what to do. It comes at each start until that is done, and not after a compaction. A server that gives no answer or is not well brings no line.
@@ -285,7 +287,7 @@ hivemind work tick move-the-button 2
 hivemind work complete move-the-button
 ```
 
-With the hook, a session is told at its start [what it holds](#what-a-session-is-told-at-its-start) and the command `hivemind work list`. But for the `claim` of a work that was let go of, nothing tells it the other commands. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
+With the hook, a session is told at its start [what it holds](#what-a-session-is-told-at-its-start) and the command `hivemind work list`. But for the `claim` of a work that was let go of or that waits for the person, nothing tells it the other commands. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
 
 - A name is made of lower-case letters from `a` to `z`, digits and hyphens. The identifier of a work that was handed over is no name.
 - The server decides who holds a work. A command that ends with 0 prints the work as the record then has it, and `release` prints that this session does not hold the work. One that ends with 1 says that it wrote nothing and why, that it wrote one part of what it was given and not the rest, or that nobody knows whether it wrote. In the last two cases the session can give the same command again.
@@ -299,6 +301,28 @@ With the hook, a session is told at its start [what it holds](#what-a-session-is
 - When the server keeps the works of several organizations apart, a work goes to the default that the server has for the computer. `--organization <organization>` names another place and `--without-organization` the one of no organization. `list` shows every place and names each that the server could not read.
 
 Whoever the server shows a work can read each text that a session wrote into it, the words of the person in the request among them, and an organization can have many members. Put nothing into them that those people are not to read: `hivemind` sends the texts as they are and looks for no password and no path in them. Beside them the server gets the id of the session, or the identifier of its work, and with the key it knows the computer. The spec `requests-to-the-server` has a server give other sessions the first eight characters of that id alone.
+
+### A work for another person
+
+Two persons can share one record. When a session needs something that only the other side can do, it writes the work down for that person:
+
+```sh
+hivemind work add push-the-branch --what 'Push the branch of the lift' \
+  --request 'Push feat/lift, and say when it is there' \
+  --part 'Push feat/lift' --part 'Say when it is there' --for 'Ben Lee'
+```
+
+1. The server finds the person and writes the work, and the command prints it with the person as the server names them.
+2. With the hook, each session of Ben Lee that starts is told of the work, of the session that opened it and of the command `hivemind work claim push-the-branch`, until a session claims it.
+3. The session that claimed it holds it like each other work. It marks the parts with `tick`, answers with `hivemind work note push-the-branch --progress 'Pushed at noon'`, and ends the work with `complete`.
+4. The session that opened it reads in `hivemind work list` who holds it, which parts are done and the progress, and is told the same at each of its starts. Once the work is done, it reads that for as long as the server gives it.
+
+- The server decides by which texts it knows a person, such as a name. When it knows no such person in the place where the work goes, or more than one, the command writes nothing and says so, with the texts that name each of them when the server gives these.
+- When the answer names no person, the command ends with 1 and says that it is not known whether the work was written. A server that keeps no works for a person refuses the command.
+- A session that is open already is told at its next start, such as after a compaction, and finds the work in `hivemind work list` before that. Several sessions of the person can be told of one work, and the first that claims it holds it.
+- No command changes the person of a work. To take one back, claim it and complete it.
+- Whoever the server shows the work reads for whom it is.
+- Whoever may open a work for a person can put a text into each session of that person, at each start until a session claims the work. The line above these works says that another session wrote the text and that no person said it in this session. Nothing makes a session heed that.
 
 ### Taking a work over from another session
 

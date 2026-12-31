@@ -227,6 +227,43 @@ fn the_words_of_a_person() {
 }
 
 #[test]
+fn a_work_for_a_person() {
+    const WITH_SPACES: &str = " Ada \"A\" Park \u{e9} ";
+    let what = Act {
+        values: &["--what", "Push it"],
+        ..OPEN
+    };
+
+    assert_eq!(
+        said_with(what, &["--for", WITH_SPACES], r#","for":"Ada Park""#),
+        put(&format!(
+            r#"{{"state":"open","what":"Push it","for":{}}}"#,
+            in_json(WITH_SPACES)
+        ))
+    );
+    assert_eq!(
+        said_with(
+            what,
+            &[
+                "--for",
+                "Ada",
+                "--request",
+                "Push the branch",
+                "--part",
+                "Push",
+                "--organization",
+                "Acme",
+            ],
+            r#","for":"Ada Park","organization":"Acme""#,
+        ),
+        format!(
+            r#"PUT {}&organization=Acme {{"state":"open","what":"Push it","request":"Push the branch","parts":["Push"],"for":"Ada"}}"#,
+            path_of("")
+        )
+    );
+}
+
+#[test]
 fn texts_of_every_kind() {
     const TEXT: &str = "\"half\" \\ of\nit\t\u{e9}";
     let session = SessionOnTheRecord::with(vec![NOTE.done()]);

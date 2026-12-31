@@ -40,6 +40,10 @@ pub const OPEN: Act = Act {
     session: None,
     request: "",
 };
+pub const OPEN_FOR_A_PERSON: Act = Act {
+    values: &["--what", "x", "--for", "Ada"],
+    ..OPEN
+};
 pub const CLAIM: Act = Act {
     word: "claim",
     values: &[],

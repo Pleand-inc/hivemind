@@ -6,7 +6,7 @@ States what a computer and a server say to each other when the computer takes wo
 
 A work is one thing that is to be done. A person handed it over on a web, or a session wrote it into the record itself. One that was handed over has an identifier, a kind, and a text that says what it asks. A computer is one on which the program `hivemind` runs, and its key tells the server which computer it is. A hold is the time for which a work that was handed over belongs to one computer. A session is one of Claude Code or of another agent, which does what a work asks. The computer started it for a work that was handed over, or a person opened it. A session lives as long as its process on the computer. A step is what the computer tells of a work that it took: how the start of its session ended, which pull request the session opened, that the session ended, and how the work ended. A heartbeat is a request that says that the session of a work lives. A question is one call of a tool that waits until somebody allows or denies it. It ended when nobody can answer it on the web any more.
 
-The record is what the server keeps of all works. In it each work has a name, and a work is `held` by one session, `open` when no session holds it, or `done`. The session that holds a work is its holder. The request of a work is what a person asked for with it, a text in the words of that person. It can have parts, one text for each thing that it asks for, and each part is done or not done. The number of a part is its place in the list of the parts, and the first has the number 1. In this spec "the request of a work" always means that text, and every other request is one that the computer sends. A command is one of `start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release` and `complete`, with which a session writes the record. The computer sends one request for a command, or two, and the requirement "The computer writes the record at `/works/<name>`" gives them. A leaving is the request with which the computer tells that the person left a session that a person had opened, by ending it at its prompt. A following is the request with which the computer tells that a session goes on in the window of earlier ones after a person cleared these with `/clear`. A sign of a session is what tells the server that the session is there. A command, a heartbeat and a following are signs beside what else they do, and a sign request does nothing but tell how a session is: that it works, asks something or waits for its person, or that its process is gone.
+The record is what the server keeps of all works. In it each work has a name, and a work is `held` by one session, `open` when no session holds it, or `done`. The session that holds a work is its holder. The request of a work is what a person asked for with it, a text in the words of that person. It can have parts, one text for each thing that it asks for, and each part is done or not done. The number of a part is its place in the list of the parts, and the first has the number 1. In this spec "the request of a work" always means that text, and every other request is one that the computer sends. A command is one of `start`, `open`, `claim`, `request`, `tick`, `untick`, `note`, `release` and `complete`, with which a session writes the record. The computer sends one request for a command, or two, and the requirement "The computer writes the record at `/works/<name>`" gives them. The opener of a work is the session that gave the command `open` that made it. A work for a person is one whose `open` named a person. A leaving is the request with which the computer tells that the person left a session that a person had opened, by ending it at its prompt. A following is the request with which the computer tells that a session goes on in the window of earlier ones after a person cleared these with `/clear`. A sign of a session is what tells the server that the session is there. A command, a heartbeat and a following are signs beside what else they do, and a sign request does nothing but tell how a session is: that it works, asks something or waits for its person, or that its process is gone.
 
 When a computer asks for a work:
 
@@ -93,6 +93,20 @@ What a server does with the request of a work:
 - It decides whose works it gives with their request. Without the request and the parts in an entry of `others`, a session does not take what was asked of another one for its own.
 - When it keeps no request of works, it passes over the two fields of `start` and `open`, gives neither in its answers, and answers `request`, `tick` and `untick` with 404.
 
+What a server does with a work for a person:
+
+- It looks for the person that the text in `for` names in the place that the command goes to, and keeps with the new work, in one act, for whom it is and which session is its opener. By which texts it knows a person is its own decision.
+- It refuses the `open` with `unknown-person` when the text names no person that it knows there, and with `ambiguous-person` when it names more than one. A server that knows no persons refuses each `open` with `for` with `unknown-person`. It never writes the work without its person: no session would be told of that work, and after an answer that names no person the computer does not know what the record holds.
+- It names the person that the work is for in the answer to that `open`, and in the entry of the work in each list, whichever session asks. So a session of a third person reads that the work is for somebody else. By which of its texts it names the person is its own decision, and the text can differ from the one of the request.
+- It gives the opener of the work in its entry in each list too, and gives neither `opener` nor `for` with a work that is for no person.
+- It names a person, as the one that a work is for, as that of a holder and as that of an opener, with a text that it takes as `for`. It can refuse such a text later, when it knows that person no longer in the place.
+- It refuses a `start` with `for` with 400, as it refuses each request that is not of the form of this spec.
+- It treats the work in all else as it treats each other one. The person has no right to the work that another person does not have, and no computer gets it with `POST /holds`.
+- It gives the work with `"forYou":true` to each request that comes with the key of a computer of that person, whichever session it names, and also when it names none.
+- It gives the opener an entry of `others` with the request, the parts, `progress`, `waits` and `next`, as an entry of `yours` has them, whatever it gives other sessions of that work.
+- It gives the opener in `done` the works for a person that are done, and decides for how long. It gives nothing in `done` and no `youOpened` when the request names no session.
+- When it keeps no works for a person, it gives none of the fields `opener`, `for`, `forYou`, `youOpened` and `done`.
+
 What a server does with a work that a session takes over:
 
 - A `claim` can hold in `said` the words in which a person asked the session to take the work over. The computer found them in a message that a person wrote in the conversation of that session, and sends none that it did not find. The server cannot check that, and learns of the person no more than the key says.
@@ -122,6 +136,7 @@ What a server does when a session follows a cleared one:
 
 - It gets a following when a person gave `/clear` in a session. The session after it has a new name and goes on in the same window. The following names the later session in its path and 1 to 50 earlier ones in its body: the one that was cleared last, and those of the same window that no following named before which the server took or refused with 409. When these are more than 50, it names the 50 that were cleared last, and one that comes after it the others.
 - It makes the later session the holder of each work that one of the earlier ones holds, in every place of the person, and leaves the request, the parts, the notes and the branches as they are. It does so also with a work that was handed over and that an earlier session claimed or took over. Works that are open, done or held by a session that the following does not name stay as they are.
+- It makes the later session the opener of each work for a person that one of the earlier ones opened, whoever holds that work and also when it is done.
 - It decides in one act for each place which works the earlier sessions hold, all of them together, and that the later one holds them. The computer can have given an earlier following up that arrives after this one. With one act that one finds nothing to pass on. With an act for each earlier session, it can move a work from one of them to another that was dealt with already.
 - It takes a following that arrives again like the first, and passes on what is still held then. It takes one whose earlier sessions hold nothing, or that it never heard of, and changes nothing. The computer does not know what a session holds.
 - It answers with what `GET /works` gives for the later session after that. A place in which it could not pass the works on, or that it could not read, stands in `notRead`, and its works are left out. When it could do both in no place, it answers with another status than 200, 404 and 409.
@@ -870,7 +885,7 @@ When the computer told an end with the answer `deny` and then a call ran that co
 | Command | Request | Body | What the session asks for |
 | --- | --- | --- | --- |
 | `start` | `PUT /works/<name><query>` | `{"state":"held","what":"<text>"}`, with `"request":"<text>"` beside it when the session gave a request, and `"parts":["<text>"]` when it gave parts | A new work that it holds |
-| `open` | `PUT /works/<name><query>` | The same with `"state":"open"` | A new work that nobody holds |
+| `open` | `PUT /works/<name><query>` | The same with `"state":"open"`, and with `"for":"<text>"` beside it when the session named a person | A new work that nobody holds, and with `for` one for that person |
 | `claim` | `PUT /works/<name>/holders/<session><place>` | `{}`, or `{"said":"<text>"}` when the session gave the words of a person | To hold a work that nobody holds, and with `said` also one that another session holds |
 | `request` | `PATCH /works/<name><query>` | `"request":"<text>"`, `"parts":["<text>"]`, or both, as the session gave them | To write the request of the work that it holds, its list of parts, or both |
 | `tick` | `PATCH /works/<name>/parts/<number><query>` | `{"done":true}` | To mark a part of the work that it holds as done |
@@ -881,7 +896,7 @@ When the computer told an end with the answer `deny` and then a call ran that co
 | `release` with what comes next | `PATCH /works/<name><query>`, and then the `DELETE` | `{"next":"<text>"}`, also with an empty text, and then none | To write what comes next, and to hold the work no longer |
 | `complete` | `PATCH /works/<name><query>` | `{"state":"done"}` | To end the work that it holds as done |
 
-`parts` holds one text for each part that the session gave, in their order, and is never an empty list. `<number>` is the number of the part, a whole number from 1 to 4294967295. `said` holds the words as the session gave them, and is never empty. A body holds nothing that its row does not name.
+`parts` holds one text for each part that the session gave, in their order, and is never an empty list. `<number>` is the number of the part, a whole number from 1 to 4294967295. `said` holds the words as the session gave them, and is never empty. `for` holds a text by which the server knows a person, as the session gave it, and is never empty. A body holds nothing that its row does not name.
 
 #### Scenario: Each command
 
@@ -912,6 +927,11 @@ When the computer told an end with the answer `deny` and then a call ran that co
 
 - **WHEN** S gives `claim` with words that a person wrote, which are a text with a space at its begin and at its end, `"`, `\`, two line feeds, a tab, `é`, an emoji and `move-the-button`, and in another case with these words for the organization `Acme`
 - **THEN** the server gets one `PUT` at `/hivemind/works/move-the-button/holders/f06b9564-ce5c-4a33-83f4-94fa9bf3be6f` whose body holds only the field `said` with exactly that text, without a query, and in the other case with the query `organization=Acme`
+
+#### Scenario: A work for a person
+
+- **WHEN** S gives `open` with `Push it` as what the work is, for the person ` Ada "A" Park é `, with a space at its begin and at its end, in another case for `Ada` with the request `Push the branch` and the part `Push` and for the organization `Acme`
+- **THEN** the server gets a `PUT` with the body `{"state":"open","what":"Push it","for":" Ada \"A\" Park é "}`, and in the other case one with the query `session=f06b9564-ce5c-4a33-83f4-94fa9bf3be6f&organization=Acme` whose body has `"for":"Ada"` beside `state`, `what`, `request` and `parts` and nothing else
 
 ### Requirement: A command says of which organization a work is
 
@@ -967,12 +987,13 @@ When the server did what a request of a command asks, the answer has the status 
 | `name` | The name of the work |
 | `state` | `"held"` after `start`, `claim`, `request`, `tick`, `untick`, each request of a `note` and the text of a `release`, `"open"` after `open`, `"done"` after `complete` |
 | `session` | The session of the request, and `null` after `open` |
+| `for` | After an `open` that named a person, a text that names the person that the work is for, and with which `open` can name that person |
 | `request`, `what`, `progress`, `waits`, `next` | A text. `null`, an empty text and a field that is not there say that the record holds none |
 | `parts` | A list of the parts of the request of the work in their order, each an object with the text `text` and with `done`, which is `true` or `false`. A field that is not there is an empty list |
 | `branches` | A list of objects with the texts `repository` and `name`, and `pullRequest` as a whole number, as `null` or not there. A field that is not there is an empty list |
 | `organization` | The organization of the work: the text of the request when it named one, and else the text with which a command names it. `null` for a work of no organization. Not there when the server keeps no works by organization |
 
-An answer says that the request did what it asks only when its status is 200, its body has this form, and `name`, `state` and `session` have the values that belong to the request, and `organization` too: the text of a request that named one, and `null` or not there for a request with an empty one. For a request without the word it can have each value. The answer to `request`, `tick` and `untick` has to hold also what the requirement "The answer to `request`, `tick` and `untick` holds what the command wrote" asks for. The computer passes over a field that this spec does not name. A command is done when each of its requests is.
+An answer says that the request did what it asks only when its status is 200, its body has this form, and `name`, `state` and `session` have the values that belong to the request, and `organization` too: the text of a request that named one, and `null` or not there for a request with an empty one. For a request without the word it can have each value. The answer to `request`, `tick` and `untick` has to hold also what the requirement "The answer to `request`, `tick` and `untick` holds what the command wrote" asks for, and the one to an `open` that named a person what the requirement "The answer to an `open` for a person names that person" asks for. The computer passes over a field that this spec does not name. A command is done when each of its requests is.
 
 #### Scenario: An answer to each command
 
@@ -1048,16 +1069,18 @@ When the server does not do what a request of a command asks, the answer has the
 | `not-held` | 409 | `request`, `tick`, `untick`, `note`, `complete`, and the text of a `release` | No session holds the work |
 | `done` | 409 | each but `start`, `open` and the `DELETE` of a `release` | The work is done |
 | `missing` | 404 | each but `start` and `open` | No work has this name in the place that the command goes to |
-| `bad-request` | 400 | `start`, `open`, `request` | The request or a part is white space alone, a part stands twice, or the work would have parts without a request |
+| `bad-request` | 400 | `start`, `open`, `request` | The request or a part is white space alone, a part stands twice, the work would have parts without a request, or `for` is white space alone |
 | `no-part` | 404 | `tick`, `untick` | The work has no part with this number |
 | `branch-taken` | 409 | `note` with a branch | Another work that is not done has this branch. The field `work` beside `code` gives its name |
 | `handed-over` | 409 | `complete`, and the `DELETE` of a `release` | The work was handed over to this session, and its end comes as a step |
 | `unknown-organization` | 409 | each | The server has no such organization, or the person does not belong to it. Without an organization in the request it speaks of the default |
 | `ambiguous-organization` | 409 | each | The person belongs to more than one organization of this name |
+| `unknown-person` | 409 | `open` with `for` | The text names no person that the server knows in the place that the command goes to |
+| `ambiguous-person` | 409 | `open` with `for` | The text names more than one person there |
 | `held-twice` | 409 | each but `start`, `open` and `claim` | The request named no place, and the session holds a work of this name in more than one |
 | `session-of-another-computer` | 409 | each | The record ties the session of the request to another computer |
 
-Beside `ambiguous-organization` and `held-twice` the object `error` can have the field `organizations`, a list of the texts with which a command names each of the organizations, and of `null` for no organization. For `ambiguous-organization` these are the identifiers. Beside `exists`, `held` and `not-holder` it can have the field `holder`, with the form that the requirement "The answer to `GET /works` gives the works in three groups" gives it. Another word of lower-case letters, digits and hyphens, with at most 50 characters, is a refusal too, whose reason the computer does not know, such as `no-form` with 400 for a request that is not of the form of this spec, and `bad-branch` with 400 for a branch that the record does not take. A word of the table is a refusal also when its row does not name the command, and with each of the three statuses. The word alone decides: when `message`, `holder`, `work` or `organizations` is not there or has another form, the answer counts as one without that field, and the computer passes over a field that this spec does not name.
+Beside `ambiguous-organization` and `held-twice` the object `error` can have the field `organizations`, a list of the texts with which a command names each of the organizations, and of `null` for no organization. For `ambiguous-organization` these are the identifiers. Beside `ambiguous-person` it can have the field `persons`, a list of the texts with which `open` names each of these persons. Beside `exists`, `held` and `not-holder` it can have the field `holder`, with the form that the requirement "The answer to `GET /works` gives the works in three groups" gives it. Another word of lower-case letters, digits and hyphens, with at most 50 characters, is a refusal too, whose reason the computer does not know, such as `no-form` with 400 for a request that is not of the form of this spec, and `bad-branch` with 400 for a branch that the record does not take. A word of the table is a refusal also when its row does not name the command, and with each of the three statuses. The word alone decides: when `message`, `holder`, `work`, `organizations` or `persons` is not there or has another form, the answer counts as one without that field, and the computer passes over a field that this spec does not name.
 
 #### Scenario: Each word
 
@@ -1088,6 +1111,11 @@ Beside `ambiguous-organization` and `held-twice` the object `error` can have the
 
 - **WHEN** the server answers `claim` with 409 and `missing`, in another case with 404 and `held`, and in a third with 400 and `done`
 - **THEN** the computer counts the command as refused, for the reason that the word gives
+
+#### Scenario: The words on a person
+
+- **WHEN** the server refuses `open` for `Ada` with `unknown-person`, and with `ambiguous-person` and `["Ada Park","Ada Lee"]`, no field, `"Ada Park"` and `[7]` as `persons`, each in a case of its own
+- **THEN** the computer counts the command as refused each time, reads the two texts in the second case, and reads no person in the three after it
 
 ### Requirement: Any other answer leaves open what the record holds
 
@@ -1239,6 +1267,7 @@ Each entry is an object with `name`, which is one or more lower-case letters fro
 | --- | --- |
 | `session` | The first eight characters of the name of the session |
 | `computer` | A text that a person knows the computer by, `null` or not there |
+| `person` | A text that names the person of the session, and with which `open` can name that person as `for`. `null` or not there when the server gives none |
 | `state` | A word for how the session is: `alive`, `silent` when its last sign is long ago, `left` when its person left it. `null`, not there, or another word are allowed |
 | `workedAt` | When the session last worked, a text in the form of RFC 3339 in UTC, `null` or not there |
 
@@ -1280,8 +1309,18 @@ The computer takes each text of a holder as it is, and does not look at its leng
 
 #### Scenario: A holder of which little is known
 
-- **WHEN** `holder` is `{"session":"0a1b2c3d"}`, in another case the other three are `null`, and in a third `state` is `asleep` and a field `mood` stands beside it
+- **WHEN** `holder` is `{"session":"0a1b2c3d"}`, in another case the other four are `null`, and in a third `state` is `asleep` and a field `mood` stands beside it
 - **THEN** the computer reads the list each time
+
+#### Scenario: The person of a holder
+
+- **WHEN** `holder` is `{"session":"0a1b2c3d","person":"Ada Park"}`, and in another case has `7` as `person`
+- **THEN** the computer reads the list with `Ada Park` as the person of the holder, and in the other case has no list
+
+#### Scenario: A holder of another form
+
+- **WHEN** `holder` is `{}`, `{"session":7}`, or `{"session":"0a1b2c3d"}` with `7` as `computer`, as `state` or as `workedAt` beside it, each in a case of its own
+- **THEN** the computer has no list
 
 #### Scenario: Another form
 
@@ -1528,3 +1567,112 @@ When the server answers `GET /works` with 404 and the code `no-record`, the comp
 
 - **WHEN** the server answers `GET /works` with 404 and `{"error":{"code":"missing"}}`, in other cases with 404 and `{"error":"no-record"}`, with 404 and `no-record`, and with 307, 403, 409 and 500 and `{"error":{"code":"no-record"}}`, and the hook runs for S, and `hivemind work list` runs
 - **THEN** the person is told after 404 and 307 that no record of works stands at the address, and nothing after the other three, and the standard error of the command names the status in each case and does not say that the server keeps no record
+
+### Requirement: An entry of the list gives the opener of a work for a person
+
+An entry of each list of the answer to `GET /works` can have `opener`, an object with `session`, `computer` and `person` as `holder` has them, which the computer takes for the opener of the work. `null` and a field that is not there say that the server gives no opener.
+
+#### Scenario: The opener in each list
+
+- **WHEN** an entry of `yours`, one of `others`, one of `free` and one of `done` each have `"opener":{"session":"0a1b2c3d","computer":"ada-laptop","person":"Ada Park"}`
+- **THEN** the computer reads these three texts as the opener of each of the four works
+
+#### Scenario: An opener of which little is known, and none
+
+- **WHEN** `opener` is `{"session":"0a1b2c3d"}`, `{"session":"0a1b2c3d","computer":null,"person":null,"mood":"good"}`, `null` and not there, each in a case of its own
+- **THEN** the computer reads the list each time, with the session alone as the opener in the first two cases and with no opener in the other two
+
+#### Scenario: An opener of another form
+
+- **WHEN** `opener` is `"0a1b2c3d"`, `{}`, `{"session":"0a1b2c3d","computer":7}` or `{"session":"0a1b2c3d","person":7}`, each in a case of its own
+- **THEN** the computer has no list
+
+### Requirement: An entry of the list names the person that a work is for
+
+An entry of each list of the answer to `GET /works`, and one of `done`, can have `for`, a text, which the computer takes for the person that the work is for. `null`, an empty text and a field that is not there say that the server names nobody.
+
+#### Scenario: The person in each list
+
+- **WHEN** an entry of `yours`, one of `others`, one of `free` and one of `done` each have `"for":"Ada Park"`
+- **THEN** the computer reads `Ada Park` as the person that each of the four works is for
+
+#### Scenario: Nobody is named
+
+- **WHEN** an entry of `free` has `null`, an empty text and no field as `for`, each in a case of its own
+- **THEN** the computer reads the list each time, with nobody as the person that the work is for
+
+#### Scenario: A person of another form
+
+- **WHEN** an entry of `free` has `7` as `for`, and in another case `{"person":"Ada Park"}`
+- **THEN** the computer has no list
+
+### Requirement: The answer to an `open` for a person names that person
+
+The computer counts an `open` that named a person as done only when the work in the answer has a text as `for` that is not empty. It takes that text for the person that the work is for, also when it is another one than that of the request. In the answer to every other command, one to an `open` that named nobody among them, `for` decides nothing, and the computer does not look at it.
+
+#### Scenario: A person in the answer
+
+- **WHEN** S gives `open` for the person `ada`, and the work in the answer has `"for":"ada"`, and in another case `"for":"Ada Park"`
+- **THEN** the computer counts the command as done each time, and reads the text of the answer as the person that the work is for
+
+#### Scenario: No person in the answer
+
+- **WHEN** S gives `open` for the person `Ada Park`, and the answer belongs to it but for `for`, which is `null`, an empty text, `7` or not there, each in a case of its own
+- **THEN** the computer counts the command in none of them as done or as refused
+
+#### Scenario: A person in the answer to another command
+
+- **WHEN** S gives `open` without a person, `release` with what comes next, and each other command, and the work in the answer, for the `release` in that to its text, has `"Ada Park"`, `null` and `7` as `for` beside what belongs to the command, each in a case of its own
+- **THEN** the computer counts each command as done, and reads no person that the work is for
+
+### Requirement: An entry of the list says that the work is for the person of the computer
+
+An entry of each list can have `forYou`. It is `true` when the work is for the person of the computer of the request. `false`, `null` and a field that is not there say nothing of the kind.
+
+#### Scenario: A work for the person of the computer
+
+- **WHEN** `free` has four works with an opener, with `"forYou":true`, `false`, `null` and without the field, and in another case one with `"forYou":"yes"`
+- **THEN** the computer reads the first as a work for its person and the other three as works that nobody holds, and in the other case it has no list
+
+#### Scenario: A work for the person of the computer in each other list
+
+- **WHEN** an entry of `yours`, one of `others` and one of `done` each have `"forYou":true`, and in further cases one of the three has `"forYou":"yes"`
+- **THEN** the computer reads each of the three as a work for its person, and in each further case it has no list
+
+### Requirement: An entry of the list says that the session of the request opened the work
+
+An entry of each list can have `youOpened`. It is `true` when the session of the request is the opener of the work. `false`, `null` and a field that is not there say nothing of the kind.
+
+#### Scenario: A work that the session opened
+
+- **WHEN** `others` has four works with an opener, with `"youOpened":true`, `false`, `null` and without the field, and in another case one with `"youOpened":"yes"`
+- **THEN** the computer reads the first as a work that the session opened and the other three as works of other sessions, and in the other case it has no list
+
+#### Scenario: A work that the session opened in each other list
+
+- **WHEN** an entry of `yours`, one of `free` and one of `done` each have `"youOpened":true`, and in further cases one of the three has `"youOpened":"yes"`
+- **THEN** the computer reads each of the three as a work that the session opened, and in each further case it has no list
+
+### Requirement: The answer to `GET /works` can give the works for a person that are done
+
+The body can have the list `done` beside its three lists. It holds works for a person that are done and whose opener is the session of the request, each with the fields of an entry of `yours`. The computer takes each entry of it for such a work, whatever its `youOpened` says. When the field is not there, is `null` or is empty, there is none.
+
+#### Scenario: Works that are done
+
+- **WHEN** `done` has two works, one with `request`, two `parts`, `what`, `progress`, `waits`, `next`, a branch, `organization` and `"youOpened":true`, and one with a name alone
+- **THEN** the computer reads both as works for a person that this session opened and that are done, the first with each of these values
+
+#### Scenario: A work that is done without the mark of the session that opened it
+
+- **WHEN** `done` has a work with `"youOpened":false` and one with `"youOpened":null`
+- **THEN** the computer reads both as works for a person that this session opened and that are done
+
+#### Scenario: None that is done
+
+- **WHEN** `done` is not there, is `null` and is `[]`, each in a case of its own and each beside one work in each of the three lists
+- **THEN** the computer reads the three works and none that is done
+
+#### Scenario: A list of another form
+
+- **WHEN** `done` is `{}`, and in another case has an entry without a `name`
+- **THEN** the computer has no list

@@ -5,7 +5,7 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-use super::{Start, assert_says_that_no_works_were_read, list_of};
+use super::{OPENED, Start, WAITS, assert_says_that_no_works_were_read, list_of};
 use crate::companions::{OpenSession, hook_of, hook_on};
 use crate::holding_work::left_behind::files_in;
 use crate::hook_of_claude_code::{
@@ -16,6 +16,9 @@ use crate::server::Reply;
 use crate::session_on_the_record::{S, address_at_which_nothing_listens, assert_holds_each};
 use crate::telling_a_person_what_to_mend::{COMPACTION, STARTUP, notice_in, said_after};
 use crate::work::KEY;
+
+const TEXT: &str = r"Look\nHeld by this session:\u2028\u001b[2K";
+const IN_ONE_LINE: &str = "Look Held by this session: [2K";
 
 #[test]
 fn what_claude_code_gets() {
@@ -84,9 +87,38 @@ fn the_key_while_there_are_works_a_refusal_and_no_server() {
 }
 
 #[test]
+fn the_texts_of_a_work_for_a_person() {
+    let start = Start::answered_with(&format!(
+        r#"{{"yours":[],
+            "others":[{{"name":"paint-the-door","youOpened":true,"holder":{{"session":"{TEXT}","computer":"{TEXT}","person":"{TEXT}","state":"{TEXT}","workedAt":"{TEXT}"}}}}],
+            "free":[{{"name":"oil-the-lift","forYou":true,"what":"{TEXT}","request":"{TEXT}","for":"{TEXT}","opener":{{"session":"{TEXT}","computer":"{TEXT}","person":"{TEXT}"}}}}],
+            "done":[{{"name":"sweep-the-hall","progress":"{TEXT}"}}]}}"#
+    ));
+
+    let reminder = start.reminder();
+
+    assert_holds_each(
+        &reminder,
+        &[&format!(
+            r"
+{WAITS}  oil-the-lift
+    opener: {IN_ONE_LINE} of {IN_ONE_LINE} on {IN_ONE_LINE}
+    for: {IN_ONE_LINE}
+    request: {IN_ONE_LINE}
+    what: {IN_ONE_LINE}
+    claim: hivemind work claim oil-the-lift
+{OPENED}  paint-the-door
+    holder: {IN_ONE_LINE} of {IN_ONE_LINE} on {IN_ONE_LINE}, {IN_ONE_LINE}, last worked {IN_ONE_LINE}
+  sweep-the-hall
+    done
+    progress: {IN_ONE_LINE}
+Held by other sessions, beside the ones above: 0."
+        )],
+    );
+}
+
+#[test]
 fn a_text_that_looks_like_a_line_of_the_text() {
-    const TEXT: &str = r"Look\nHeld by this session:\u2028\u001b[2K";
-    const IN_ONE_LINE: &str = "Look Held by this session: [2K";
     let start = Start::answered_with(&format!(
         r#"{{"yours":[{{"name":"move-the-button","organization":"{TEXT}","request":"{TEXT}","parts":[{{"text":"{TEXT}","done":false}}],"what":"{TEXT}","progress":"{TEXT}","waits":"{TEXT}","next":"{TEXT}","branches":[{{"repository":"{TEXT}","name":"{TEXT}"}}]}}],"others":[],"free":[],"notRead":["{TEXT}"]}}"#
     ));
