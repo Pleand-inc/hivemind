@@ -9,12 +9,15 @@ use crate::command_on_the_record::Order;
 use crate::identifier::Identifier;
 use crate::name_of_a_work::NameOfAWork;
 use crate::record_of_works::{Act, Place};
+use crate::update::Version;
 use crate::words_of_a_check;
 use crate::words_on_the_record::{self, order_in};
 
 const IDENTIFIER: &str = "identifier";
 const ADDRESS: &str = "address";
 const NUMBER: &str = "number";
+const VERSION: &str = "version";
+const UPDATE: &str = "update";
 
 pub enum Command {
     CheckRun(check_on_another_computer::Order),
@@ -29,6 +32,7 @@ pub enum Command {
     SessionAccompany(u32),
     SessionList,
     SessionWatch(OsString),
+    Update(Option<Version>),
     WorkComplete(OsString),
     WorkFail(OsString),
     WorkLink { work: OsString, address: OsString },
@@ -64,11 +68,25 @@ fn commands_of_the_checks() -> clap::Command {
         ))
 }
 
+fn command_of_the_update() -> clap::Command {
+    clap::Command::new(UPDATE)
+        .about("Install the newest release of hivemind, or the version that you name, also an older one. The version before stays on this computer")
+        .override_usage("hivemind update [version]")
+        .arg(
+            Arg::new(VERSION)
+                .help("Three numbers with dots between them, such as 0.5.0")
+                .num_args(0..)
+                .allow_hyphen_values(true)
+                .value_parser(ValueParser::os_string()),
+        )
+}
+
 fn commands() -> clap::Command {
     group("hivemind")
         .version(env!("CARGO_PKG_VERSION"))
         .about(env!("CARGO_PKG_DESCRIPTION"))
         .subcommand(commands_of_the_checks())
+        .subcommand(command_of_the_update())
         .subcommand(
             group("hook")
                 .about("The hook by which an open session of Claude Code has this computer take work, is told the works that it holds, and lets go of them when its person leaves it at the prompt")
@@ -298,11 +316,32 @@ fn without_the_words_typed(mut failure: Error, words: &[OsString]) -> Error {
     failure
 }
 
+fn update_to_the_version_in(words: &ArgMatches) -> Result<Command, Error> {
+    let given: Vec<_> = words
+        .get_many::<OsString>(VERSION)
+        .into_iter()
+        .flatten()
+        .map(|word| word.to_str().and_then(Version::of))
+        .collect();
+    match given[..] {
+        [] => Ok(Command::Update(None)),
+        [Some(version)] => Ok(Command::Update(Some(version))),
+        [None] | [_, _, ..] => Err(Error::raw(
+            ErrorKind::ValueValidation,
+            "hivemind update takes one version of three numbers with dots between them, such as 0.5.0, or no word for the newest release",
+        )
+        .format(&mut command_of_the_update())),
+    }
+}
+
 pub fn command_in(words: impl IntoIterator<Item = OsString>) -> Result<Command, Error> {
     let words: Vec<_> = words.into_iter().collect();
     let read = commands()
         .try_get_matches_from(&words)
         .map_err(|failure| without_the_words_typed(failure, &words))?;
+    if let Some((UPDATE, words)) = read.subcommand() {
+        return update_to_the_version_in(words);
+    }
     if names_an_organization_for_a_work_that_was_handed_over(&read) {
         return Err(Error::raw(
             ErrorKind::ArgumentConflict,

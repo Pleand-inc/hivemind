@@ -47,6 +47,7 @@ use hivemind::show;
 use hivemind::take;
 use hivemind::tell;
 use hivemind::terminal_of_a_session::{Terminal, Told};
+use hivemind::update;
 use hivemind::watch::Clock;
 use hivemind::watcher;
 use nix::errno::Errno;
@@ -80,6 +81,7 @@ enum Failure {
     SignalsNotHeld(Errno),
     Take(take::Failure),
     Tell(tell::Failure),
+    Update(update::Failure),
     Watch(watcher::Failure),
     NotPrinted(io::Error),
 }
@@ -151,6 +153,7 @@ impl fmt::Display for Failure {
             Self::SettingsOfClaudeCode(cause) => cause.fmt(formatter),
             Self::Take(cause) => cause.fmt(formatter),
             Self::Tell(cause) => cause.fmt(formatter),
+            Self::Update(cause) => cause.fmt(formatter),
             Self::Watch(cause) => cause.fmt(formatter),
             Self::NotPrinted(cause) => {
                 write!(formatter, "The output could not be written: {cause}")
@@ -650,6 +653,9 @@ fn run(command: &Command) -> Result<(), Failure> {
         Command::SessionWatch(work) => {
             watcher::watch(own()?, work, &clock_of_the_computer()).map_err(Failure::Watch)
         }
+        Command::Update(version) => home()
+            .map_err(Failure::OwnFolderNotKnown)
+            .and_then(|home| update::to(*version, &home).map_err(Failure::Update)),
         Command::WorkComplete(work) => {
             say_what_was_told(tell::that_a_work_is_completed(&own()?, work))
         }
@@ -686,6 +692,7 @@ fn run(command: &Command) -> Result<(), Failure> {
 fn status_after(command: &Command) -> ExitCode {
     match run(command) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Update(update::Failure::ToldByTheScript)) => ExitCode::FAILURE,
         Err(failure) => {
             eprintln!("{failure}");
             if let Failure::CheckEnded(end) = failure {

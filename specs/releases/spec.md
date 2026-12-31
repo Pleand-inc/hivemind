@@ -67,12 +67,12 @@ All runs of the workflow of the release are of one group of concurrency, so that
 
 ### Requirement: A release is made only when each of its programs was built and tried
 
-The workflow of the release publishes nothing when the version is not new, when a program cannot be built, or when what was built fails where it is tried. Each archive is tried by the start of its program on Linux with the processor of the archive. The package is tried by its installation on macOS and by the start of the installed program as a program of arm64 and as one of x86-64.
+The workflow of the release publishes nothing when the version is not new, when a program cannot be built, or when what was built fails where it is tried. Each archive is installed by the `install.sh` of the release into a home folder made for it, on the system that it is for, and the installed program is started there: on Linux with the processor of the archive, and on macOS as a program of arm64 and as one of x86-64.
 
 #### Scenario: Where each program is tried
 
 - **WHEN** the jobs of the workflow of the release are read
-- **THEN** each of the two jobs for Linux starts the program of its archive on its runner, whose processor is that of the archive, the job for macOS installs the package and starts the installed program as one of arm64 and as one of x86-64, and the job that publishes needs these three jobs
+- **THEN** each of the two jobs for Linux installs its archive with `install.sh` on its runner, whose processor is that of the archive, and starts the installed program, the job for macOS installs its archive with `install.sh` and starts the installed program as one of arm64 and as one of x86-64, and the job that publishes needs these three jobs
 
 #### Scenario: What the publishing waits for
 
@@ -105,14 +105,14 @@ A release holds these nine files, and no file for Windows. In a name, `<version>
 
 | What it is for | With the version | Without it |
 | --- | --- | --- |
-| macOS, on Apple silicon and Intel | `hivemind-<version>-macos.pkg` | `hivemind-macos.pkg` |
+| macOS, on Apple silicon and Intel | `hivemind-<version>-macos.tar.gz` | `hivemind-macos.tar.gz` |
 | Linux on x86-64 | `hivemind-<version>-linux-amd64.tar.gz` | `hivemind-linux-amd64.tar.gz` |
 | Linux on arm64 | `hivemind-<version>-linux-arm64.tar.gz` | `hivemind-linux-arm64.tar.gz` |
-| The installation on Linux | | `install.sh` |
+| The installation on macOS and Linux | | `install.sh` |
 | The notices of the libraries, for each system | | `THIRD-PARTY-NOTICES.txt` |
 | The checksums | | `SHA256SUMS` |
 
-The two files of a line hold the same bytes. An archive holds two files: the program `hivemind` for the processor that the name of the archive tells, which can be executed, and `THIRD-PARTY-NOTICES.txt` with the bytes of the one of the release.
+The two files of a line hold the same bytes. An archive holds two files: the program `hivemind` for the system and the processors that the name of the archive tells, which can be executed, and `THIRD-PARTY-NOTICES.txt` with the bytes of the one of the release.
 
 #### Scenario: The files of a release
 
@@ -121,13 +121,13 @@ The two files of a line hold the same bytes. An archive holds two files: the pro
 
 #### Scenario: The two names of a file
 
-- **WHEN** the package and the archives of a release are downloaded under both names
+- **WHEN** the archives of a release are downloaded under both names
 - **THEN** the two files of each line have the same bytes
 
 #### Scenario: What an archive holds
 
-- **WHEN** each of the two archives is unpacked
-- **THEN** it gives two files, `hivemind`, which can be executed and is a program for Linux on x86-64 where the name of the archive holds `amd64` and on arm64 where it holds `arm64`, and `THIRD-PARTY-NOTICES.txt`, which has the bytes of the one of the release
+- **WHEN** each of the three archives is unpacked
+- **THEN** it gives two files, `hivemind`, which can be executed and is a program for macOS where the name of the archive holds `macos`, for Linux on x86-64 where it holds `amd64` and for Linux on arm64 where it holds `arm64`, and `THIRD-PARTY-NOTICES.txt`, which has the bytes of the one of the release
 
 ### Requirement: The notices name each library in the program with its licence
 
@@ -182,7 +182,7 @@ Each program is built with `cargo build --release --locked` by the release of Ru
 
 #### Scenario: The version of each program
 
-- **WHEN** the package of a release is installed on macOS and `hivemind --version` runs there as a program of arm64 and as one of x86-64, and the program of each archive runs on Linux with its processor
+- **WHEN** the program of the archive for macOS runs there with `--version` as a program of arm64 and as one of x86-64, and the program of each archive for Linux runs on Linux with its processor
 - **THEN** each of the four runs ends with 0 and prints the line `hivemind <version>` with the version of the release
 
 ### Requirement: `SHA256SUMS` tells the checksum of each other file
@@ -205,13 +205,13 @@ Each program is built with `cargo build --release --locked` by the release of Ru
 
 #### Scenario: A newer release came out
 
-- **WHEN** a release `0.1.0` and then a release `0.2.0` came out, and `hivemind-macos.pkg`, `hivemind-linux-amd64.tar.gz`, `hivemind-linux-arm64.tar.gz`, `install.sh`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS` are downloaded from `releases/latest/download`
-- **THEN** each has the bytes of the file of that name of the release `0.2.0`, and the program of each archive prints `hivemind 0.2.0`
+- **WHEN** a release `0.5.0` and then a release `0.6.0` came out, and `hivemind-macos.tar.gz`, `hivemind-linux-amd64.tar.gz`, `hivemind-linux-arm64.tar.gz`, `install.sh`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS` are downloaded from `releases/latest/download`
+- **THEN** each has the bytes of the file of that name of the release `0.6.0`, and the program of each archive prints `hivemind 0.6.0`
 
 #### Scenario: The files of an earlier release
 
-- **WHEN** the same two releases came out, and the same six names and `hivemind-0.1.0-macos.pkg`, `hivemind-0.1.0-linux-amd64.tar.gz` and `hivemind-0.1.0-linux-arm64.tar.gz` are downloaded from `releases/download/v0.1.0`
-- **THEN** each has the bytes of the file of that name of the release `0.1.0`, and the program of each archive prints `hivemind 0.1.0`
+- **WHEN** the same two releases came out, and the same six names and `hivemind-0.5.0-macos.tar.gz`, `hivemind-0.5.0-linux-amd64.tar.gz` and `hivemind-0.5.0-linux-arm64.tar.gz` are downloaded from `releases/download/v0.5.0`
+- **THEN** each has the bytes of the file of that name of the release `0.5.0`, and the program of each archive prints `hivemind 0.5.0`
 
 ### Requirement: A release needs no secret of the repository
 
@@ -221,3 +221,21 @@ The workflow of the release reads no secret but the token that GitHub gives each
 
 - **WHEN** the workflow of the release and the files of `release/` are read
 - **THEN** none of them names a secret of the repository or of an environment, and none calls `notarytool` or names an identity for a signature
+
+### Requirement: The program for macOS is one file for both processors
+
+The program in the archive for macOS runs on Apple silicon and on Intel without a translation.
+
+#### Scenario: Both processors
+
+- **WHEN** `lipo -archs` runs for the program of the archive for macOS
+- **THEN** it prints `x86_64` and `arm64`
+
+### Requirement: The program for macOS is built for macOS 11.0
+
+Both halves of the program are built for macOS 11.0 as the oldest one, which is the oldest that the release of Rust in `RUST_RELEASE` of the workflow of pull requests builds for on Apple silicon.
+
+#### Scenario: The oldest macOS of each half
+
+- **WHEN** `vtool -show-build` runs for each of the two halves of the program of a release
+- **THEN** both name `11.0` as `minos`

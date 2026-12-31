@@ -38,5 +38,6 @@ mod telling_a_terminal_the_work;
 mod telling_whether_a_session_works;
 mod terminal;
 mod timed_rounds;
+mod updating_the_program;
 mod watching_a_session;
 mod work;
