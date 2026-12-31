@@ -70,7 +70,7 @@ if ($^O eq "darwin") {
 "#;
 
 fn perl(script: &str, arguments: &[&str]) -> Vec<String> {
-    ["perl", "-e", script]
+    ["/usr/bin/perl", "-e", script]
         .iter()
         .chain(arguments)
         .map(|word| (*word).to_owned())
