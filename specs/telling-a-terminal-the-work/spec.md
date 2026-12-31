@@ -10,7 +10,7 @@ The commands of `hivemind work` that take a name, and what they print, are those
 
 A terminal is told a work when the program gets the texts of that work, and told that there is no work when it gets two empty texts.
 
-In the scenarios the settings are complete, a key is set, the server is one that the test starts, S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened at a terminal, whose id is `CLAUDE_CODE_SESSION_ID` and which no record names, and `HANJI_HOLDER` is the path of P, a program of the test that writes down its arguments, its standard input, its environment and its folder and then ends with 0, unless a scenario says otherwise. The server does what a command asks and answers with the work as the command leaves it, unless a scenario says otherwise. Where a scenario compares two outputs of the hook, the time at which it read the works is left out of both.
+In the scenarios the settings are complete, a key is set, the server is one that the test starts, S is the session `f06b9564-ce5c-4a33-83f4-94fa9bf3be6f`, which a person opened at a terminal, whose id is `CLAUDE_CODE_SESSION_ID` and which no record names, and `HANJI_HOLDER` is the path of P, a program of the test that writes down its arguments, its standard input, its environment and its folder and then ends with 0, unless a scenario says otherwise. The server does what each request of a command asks and answers with the work as the request leaves it, and the `DELETE` of a `release` with 204, unless a scenario says otherwise. Where a scenario compares two outputs of the hook, the time at which it read the works is left out of both.
 
 ## Requirements
 
@@ -42,14 +42,24 @@ After a `release` or a `complete` that did what it asks, `hivemind` tells the te
 - **WHEN** S holds `move-the-button` alone and runs `hivemind work release move-the-button`, and in another case `hivemind work complete move-the-button`
 - **THEN** P ran once and got two empty texts, and the server got one request
 
+#### Scenario: A work that is given back with what comes next
+
+- **WHEN** S holds `move-the-button` alone and runs `hivemind work release move-the-button --next "Look at the phone"`
+- **THEN** P ran once and got two empty texts, and the server got the two requests of the command alone
+
 #### Scenario: One of several works
 
 - **WHEN** S holds `oil-the-lift` and `move-the-button`, runs `hivemind work complete move-the-button`, in another case `hivemind work release move-the-button`, and then `hivemind work note oil-the-lift --waits "oil"`
 - **THEN** in each case the terminal is told that there is no work after the first and `oil-the-lift` after the second, and the server got these two requests alone
 
+#### Scenario: A work that the session did not hold
+
+- **WHEN** S holds `oil-the-lift`, another session holds `move-the-button`, and S runs `hivemind work release move-the-button`
+- **THEN** P ran once and got two empty texts
+
 ### Requirement: Every other command tells the terminal nothing
 
-A command that the requirements above do not name runs no program of the terminal, and neither does one that they name when the server refused it, when its answer leaves open what was written, and when nothing was sent.
+A command that the requirements above do not name runs no program of the terminal, and neither does one that they name when the server refused it, when its answer leaves open what was written, and when nothing was sent. For a command of two requests that holds for each of the two.
 
 #### Scenario: Commands that change no work of the session
 
@@ -64,6 +74,11 @@ A command that the requirements above do not name runs no program of the termina
 #### Scenario: Commands that did not do what they ask
 
 - **WHEN** each of the eight commands that tell runs, in one case refused with `missing`, in others answered with 500, not answered, and given while no key is set and with an option that it does not take
+- **THEN** P did not run
+
+#### Scenario: A command of which one request did not do what it asks
+
+- **WHEN** S runs `hivemind work note move-the-button --branch engine:feat/move --progress "Half of it"`, in another case `hivemind work release move-the-button --next "Look at the phone"`, and the server refuses the first request or answers it with 500, or does what the first asks and refuses the second or answers it with 500, each in a case of its own
 - **THEN** P did not run
 
 ### Requirement: At a start the terminal is told what the session holds
