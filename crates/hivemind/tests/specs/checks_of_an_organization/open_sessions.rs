@@ -2,6 +2,7 @@
 
 use std::fs::File;
 use std::path::Path;
+use std::thread;
 use std::time::{Duration, SystemTime};
 
 use hivemind::accompanied_session::AccompaniedSession;
@@ -20,6 +21,7 @@ use crate::server_of_checks::{Answer, Said, ServerOfChecks};
 const TIME_FOR_A_FIRST_ROUND: Duration = Duration::from_secs(10);
 const SHORTEST_TIME_BETWEEN_TWO_ROUNDS: Duration = Duration::from_secs(30);
 const LONG_AFTER_EACH_PAUSE: Duration = Duration::from_hours(24);
+const SESSIONS_AT_THE_SAME_MOMENT: usize = 8;
 
 struct Companion {
     rounds: Rounds,
@@ -100,6 +102,24 @@ fn two_sessions_are_open() {
 
     let between = asks[1].at.duration_since(asks[0].at);
     assert!(between >= SHORTEST_TIME_BETWEEN_TWO_ROUNDS, "{between:?}");
+}
+
+#[test]
+fn several_sessions_look_at_the_same_moment() {
+    let server = ServerOfChecks::with(&[]);
+    let computer = ComputerWithChecks::new();
+    computer.takes_checks_of(&server);
+    let companion = Companion::on(&computer);
+    let later = SystemTime::now() + LONG_AFTER_EACH_PAUSE;
+
+    thread::scope(|scope| {
+        for _ in 0..SESSIONS_AT_THE_SAME_MOMENT {
+            scope.spawn(|| have_a_check_taken(&companion.rounds, later));
+        }
+    });
+
+    assert!(server.next().asks_for_a_check());
+    assert_eq!(server.heard_within(Duration::from_secs(2)).len(), 0);
 }
 
 #[test]
