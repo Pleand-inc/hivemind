@@ -17,7 +17,6 @@ mark="$own/installing"
 try="$own/new"
 folder_of_the_new_link="$folder_of_the_place/.hivemind-installing"
 archive=
-before=
 marked=
 brought=
 made=
@@ -72,6 +71,7 @@ look_at_the_place() {
 }
 
 look_which_version_is_in_use() {
+  before=
   if ! [ -L "$place" ]; then return; fi
   named=$(readlink "$place")
   case $named in
@@ -250,6 +250,7 @@ install_hivemind() {
   trap 'exit 130' INT
   trap 'exit 143' TERM
   open_the_try
+  look_which_version_is_in_use
   if ! is_whole; then bring_the_version; fi
   put_in_use
   echo "hivemind $version is installed as $place"

@@ -51,6 +51,32 @@ fn a_newer_version_after_a_way_back() {
 }
 
 #[test]
+fn a_version_that_came_into_use_while_the_script_began() {
+    let origin = Origin::of_each(["0.5.0", "0.6.0", "0.7.0"]);
+    let computer = Computer::new();
+    origin.installs("0.5.0", &computer);
+    origin.installs("0.6.0", &computer);
+    origin.write_the_program(
+        "ln",
+        &format!(
+            "if [ ! -e \"$here/began\" ]; then
+  : > \"$here/began\"
+  rm '{place}'
+  /bin/ln -s '{earlier}' '{place}'
+fi
+exec /bin/ln \"$@\"",
+            place = computer.place().display(),
+            earlier = computer.program_of("0.5.0").display()
+        ),
+    );
+
+    let said = origin.installs("0.7.0", &computer).said();
+
+    assert_eq!(computer.versions(), ["0.5.0", "0.7.0"]);
+    assert!(said.contains("hivemind update 0.5.0"), "{said}");
+}
+
+#[test]
 fn a_file_at_the_place() {
     let computer = Computer::new();
     for version in ["0.5.0", "0.6.0"] {

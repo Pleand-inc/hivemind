@@ -1,13 +1,9 @@
 #![cfg(test)]
 
-mod last_step;
 mod old_place_of_the_notices;
-mod oldest_macos;
 mod on_the_computer;
 mod one_at_a_time;
 mod outliving;
-#[cfg(target_os = "macos")]
-mod package;
 mod place;
 mod program_of_the_package;
 mod readme;
@@ -15,6 +11,8 @@ mod refusals;
 mod replacing;
 mod script;
 mod shell;
+#[cfg(target_os = "macos")]
+mod signature;
 mod versions;
 
 use std::collections::BTreeMap;

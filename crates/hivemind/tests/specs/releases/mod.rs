@@ -1,7 +1,11 @@
 #![cfg(test)]
 
+#[cfg(target_os = "macos")]
+pub mod archive_for_macos;
 mod files;
 mod notices;
+mod oldest_macos;
+mod trying;
 mod version;
 mod workflows;
 
@@ -13,6 +17,10 @@ use crate::repository::{bash, workflow};
 const PUBLISHING: &str = "publish";
 const LOOK_AT_THE_VERSION: &str = "Fail when the version is not new";
 const WRITING_THE_INSTALL_SCRIPT: &str = "Write the install script of this version";
+const INSTALLING_THE_ARCHIVE: &str = "Install the archive into a home folder made for it";
+const STARTING_ON_LINUX: &str = "Start the installed program";
+const PLACE_OF_THE_INSTALLED_PROGRAM: &str = "${{ steps.installed.outputs.place }}";
+const NOTICES: &str = "THIRD-PARTY-NOTICES.txt";
 
 fn step_of_the_release(job: &str, step: &str, folder: &Path) -> Command {
     let release = workflow("release.yml");

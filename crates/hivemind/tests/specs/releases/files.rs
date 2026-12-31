@@ -16,16 +16,16 @@ const FILES_OF_THE_JOBS_BEFORE: [&str; 4] = [
     "THIRD-PARTY-NOTICES.txt",
     "hivemind-linux-amd64.tar.gz",
     "hivemind-linux-arm64.tar.gz",
-    "hivemind-macos.pkg",
+    "hivemind-macos.tar.gz",
 ];
 const FILES_WITH_A_CHECKSUM: [&str; 8] = [
     "THIRD-PARTY-NOTICES.txt",
     "hivemind-0.1.0-linux-amd64.tar.gz",
     "hivemind-0.1.0-linux-arm64.tar.gz",
-    "hivemind-0.1.0-macos.pkg",
+    "hivemind-0.1.0-macos.tar.gz",
     "hivemind-linux-amd64.tar.gz",
     "hivemind-linux-arm64.tar.gz",
-    "hivemind-macos.pkg",
+    "hivemind-macos.tar.gz",
     "install.sh",
 ];
 
@@ -63,7 +63,7 @@ impl Published {
                 .success()
         );
         for step in [
-            "Give the package and the archives their second names",
+            "Give the archives their second names",
             "Write the checksums",
             "Publish the release with its files",
         ] {
@@ -127,16 +127,16 @@ fn the_files_of_a_release() {
 fn the_two_names_of_a_file() {
     let published = Published::new();
 
-    for kind in ["macos.pkg", "linux-amd64.tar.gz", "linux-arm64.tar.gz"] {
+    for system in ["macos", "linux-amd64", "linux-arm64"] {
         let bytes = [
-            format!("hivemind-{kind}"),
-            format!("hivemind-{VERSION}-{kind}"),
+            format!("hivemind-{system}.tar.gz"),
+            format!("hivemind-{VERSION}-{system}.tar.gz"),
         ]
         .map(|name| fs::read_to_string(published.file(&name)).unwrap());
 
         assert_eq!(
             bytes,
-            [(); 2].map(|()| format!("the bytes of hivemind-{kind}"))
+            [(); 2].map(|()| format!("the bytes of hivemind-{system}.tar.gz"))
         );
     }
 }
@@ -184,26 +184,31 @@ fn what_an_archive_holds() {
 
     let folder = TempDir::new().unwrap();
     let folder = folder.path();
-    for below in ["target/release", "notices"] {
+    for below in ["target/release", "notices", "unpacked"] {
         fs::create_dir_all(folder.join(below)).unwrap();
     }
     let built = folder.join("target/release/hivemind");
     write_a_program(&built, "#!/bin/sh\necho 'hivemind 0.1.0'\n");
     let notices = "the notices of 0.1.0";
     fs::write(folder.join("notices/THIRD-PARTY-NOTICES.txt"), notices).unwrap();
-    let does = |step: &str, version: &str| {
-        step_of_the_release("linux-amd64", step, folder)
-            .env("ARCHIVE", "hivemind-linux-amd64.tar.gz")
-            .env("VERSION", version)
-            .output()
-            .unwrap()
-    };
 
-    let packed = does("Pack the program with the notices", VERSION);
-    let tried = does("Start the program of the archive", VERSION);
+    let packed = step_of_the_release("linux-amd64", "Pack the program with the notices", folder)
+        .env("ARCHIVE", "hivemind-linux-amd64.tar.gz")
+        .output()
+        .unwrap();
 
     assert!(packed.status.success(), "{}", text_of(&packed));
-    assert!(tried.status.success(), "{}", text_of(&tried));
+    let unpacking = Command::new("tar")
+        .args([
+            "-xzf",
+            "files/hivemind-linux-amd64.tar.gz",
+            "-C",
+            "unpacked",
+        ])
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(unpacking.status.success(), "{}", text_of(&unpacking));
     let unpacked = folder.join("unpacked");
     assert_eq!(fs::read_dir(&unpacked).unwrap().count(), 2);
     assert_eq!(mode_of(&unpacked.join("hivemind")), 0o755);
@@ -215,7 +220,4 @@ fn what_an_archive_holds() {
         fs::read_to_string(unpacked.join("THIRD-PARTY-NOTICES.txt")).unwrap(),
         notices
     );
-    fs::remove_dir_all(unpacked).unwrap();
-    let of_another_version = does("Start the program of the archive", "0.2.0");
-    assert!(!of_another_version.status.success());
 }

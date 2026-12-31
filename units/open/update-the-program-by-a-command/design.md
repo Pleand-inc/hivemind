@@ -99,7 +99,7 @@ Rejected: the checksum of the archive for a version on the computer. The archive
 
 ### The version before stays, and no other
 
-Which one was in use before is what the link named when the script began. The script deletes after the rename of the link. It deletes nothing when the version in use did not change.
+Which one was in use before is what the link named after the script made its mark, because until then another installation can change the link. The script deletes after the rename of the link. It deletes nothing when the version in use did not change.
 
 Reason: the way back leads to the version that a person knows to work. By the order of use and not by the number, it is the right one also after a way back.
 

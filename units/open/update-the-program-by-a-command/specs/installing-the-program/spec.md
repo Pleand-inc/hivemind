@@ -268,6 +268,11 @@ After an installation that changed the version in use, `~/.local/share/hivemind/
 - **WHEN** `0.5.0` and `0.6.0` are installed, `0.5.0` is put in use again, and `0.7.0` is installed
 - **THEN** the folders of `0.5.0` and `0.7.0` are there, and that of `0.6.0` is not
 
+#### Scenario: A version that came into use while the script began
+
+- **WHEN** `0.5.0` and `0.6.0` are installed, `0.6.0` is in use when the `install.sh` of `0.7.0` starts, and another installation puts `0.5.0` in use before that script marks that it runs
+- **THEN** the folders of `0.5.0` and `0.7.0` are there, that of `0.6.0` is not, and the output holds `hivemind update 0.5.0`
+
 #### Scenario: A file at the place
 
 - **WHEN** the folders of `0.5.0` and `0.6.0` are there, the program of `0.4.0` is a file at the place, and `0.7.0` is installed
