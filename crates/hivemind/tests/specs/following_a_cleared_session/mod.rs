@@ -153,8 +153,15 @@ impl Window {
         self.server.arrivals_since_the_last_look()
     }
 
-    fn folder_of_the_notes(&self) -> PathBuf {
+    pub fn folder_of_the_notes(&self) -> PathBuf {
         self.computer.folder().join("cleared")
+    }
+
+    pub fn bytes_of_the_notes(&self) -> Vec<Vec<u8>> {
+        self.notes()
+            .iter()
+            .map(|name| fs::read(self.folder_of_the_notes().join(name)).unwrap())
+            .collect()
     }
 
     fn notes(&self) -> Vec<String> {
@@ -167,7 +174,7 @@ impl Window {
         names
     }
 
-    fn has_a_note_of(&self, session: &str) -> bool {
+    pub fn has_a_note_of(&self, session: &str) -> bool {
         self.notes().iter().any(|name| name.ends_with(session))
     }
 

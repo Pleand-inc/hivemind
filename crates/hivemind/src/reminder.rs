@@ -74,7 +74,8 @@ pub fn line_without_a_note() -> String {
     "This session follows another one after `/clear`. hivemind has no note of that one, and its works were not passed on. A note is kept when `hivemind hook add` has put the hook at the end of a session too, and none is kept of a session that hivemind started for a work. When the person asks here for a work by its name, `hivemind work claim` with `--said` takes it over.\n".to_owned()
 }
 
-fn names_in_a_sentence(earlier: &[&Identifier]) -> String {
+#[must_use]
+pub fn names_in_a_sentence(earlier: &[&Identifier]) -> String {
     let names: Vec<_> = earlier
         .iter()
         .map(|session| session.text().chars().take(8).collect::<String>())

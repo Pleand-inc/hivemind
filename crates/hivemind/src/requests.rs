@@ -106,6 +106,17 @@ impl fmt::Display for Failure {
     }
 }
 
+impl Failure {
+    #[must_use]
+    pub fn after_the_wait_of_a_hook(self) -> Self {
+        if matches!(self, Self::NoAnswerWithin(_)) {
+            Self::NoAnswerWithin(LONGEST_WAIT_OF_A_HOOK)
+        } else {
+            self
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Work {
     pub id: Identifier,
@@ -526,13 +537,18 @@ impl Server {
     pub fn tell_the_leaving_of(
         &mut self,
         session: &Identifier,
+        time_left: Duration,
     ) -> Result<ReceptionOfALeaving, Failure> {
+        if time_left.is_zero() {
+            return Err(Failure::NoAnswerWithin(LONGEST_WAIT_OF_A_HOOK));
+        }
         let request = Request {
             method: Method::Patch(r#"{"state":"left"}"#.to_owned()),
             path: format!("/sessions/{}", session.text()),
         };
         let status = self
-            .whole_answer_to(request, LONGEST_WAIT_OF_A_HOOK)?
+            .whole_answer_to(request, time_left)
+            .map_err(Failure::after_the_wait_of_a_hook)?
             .status;
         if status.is_success() {
             Ok(ReceptionOfALeaving::Taken)

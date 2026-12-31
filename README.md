@@ -225,6 +225,7 @@ When you end a session at its prompt, such as with `/exit`, the hook tells the s
 
 - `/background` is such an end too. The session goes on under a new id and holds none of these works until it claims them.
 - The works stay held when the terminal is closed or the process is stopped, and the session holds them still when it is resumed. After `/clear` they [pass on to the session that follows](#what-happens-to-the-works-after-clear).
+- When works did not pass on after a `/clear` in that window, the hook tells the server that you left the earlier session too, and its works are let go of as well.
 - Told are the sessions that you opened. The session of a work is left out, because its watcher tells of its end.
 - The server gets the id of each session that you leave, and not why it ended. A server that knows no leavings and answers 404 changes nothing, and the works stay held. When yours answers the address with another status, such as 403, give `hivemind hook add` again only after it knows leavings: until then each end shows the line of a leaving that was not taken.
 - The end waits up to 5 seconds for the server. When the server did not take it, Claude Code shows a line that says so, and nothing is sent later.
