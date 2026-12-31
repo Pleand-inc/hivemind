@@ -297,7 +297,8 @@ impl SilentRemote {
 
     pub fn hears_until_the_other_side_is_gone(&self, then: impl FnOnce()) {
         let (mut stream, _) = self.0.accept().unwrap();
+        stream.read_exact(&mut [0; 1]).unwrap();
         then();
-        assert_ne!(stream.read_to_end(&mut Vec::new()).unwrap(), 0);
+        stream.read_to_end(&mut Vec::new()).unwrap();
     }
 }
