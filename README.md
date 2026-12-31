@@ -13,6 +13,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
 | `hivemind check take` | The person or `hivemind` itself | Takes one check that a member of an organization sent, and [runs it in a closed place](#the-checks-of-your-organization) |
 | `hivemind check run --organization <text> -- <command>` | The person or a script | Has another computer of the organization [run the command on the code of this checkout](#sending-a-check), and ends as it did |
+| `hivemind branch show <owner>/<repository> <branch>` | The person or a script | Prints the newest commit that the server knows of the branch, and ends with 1 and an empty output when it knows none or does not answer |
 | `hivemind session list` | The person | Prints the sessions that live |
 | `hivemind update` | The person | Installs the newest release, or the version that is named after it, as [Installing another version](#installing-another-version) says |
 | `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened, and tells a session at each start which works it holds. Tells the server when a person leaves a session at its prompt |

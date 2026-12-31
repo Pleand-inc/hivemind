@@ -29,6 +29,7 @@ mod session_at_a_question;
 mod session_on_the_record;
 mod sessions_of_a_work;
 mod settings_of_a_computer;
+mod showing_the_newest_commit_of_a_branch;
 mod signs_of_a_session;
 mod steps_of_a_session;
 mod taking_work;

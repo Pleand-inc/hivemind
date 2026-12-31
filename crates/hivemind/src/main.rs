@@ -28,6 +28,7 @@ use hivemind::leaving;
 use hivemind::living_sessions;
 use hivemind::load::Load;
 use hivemind::moment::{Moment, millisecond_of};
+use hivemind::newest_commit;
 use hivemind::notice_for_a_person::{self, Cause};
 use hivemind::one_line::in_one_line;
 use hivemind::open_files;
@@ -74,6 +75,7 @@ enum Failure {
     Leaving(leaving::Failure),
     LeavingNotSent(Box<Self>),
     List(living_sessions::Failure),
+    NewestCommit(newest_commit::Failure),
     NotDetached(Errno),
     Show(record::Failure),
     OpenFiles(open_files::Failure),
@@ -148,6 +150,7 @@ impl fmt::Display for Failure {
                 formatter.write_str(&leaving::line_when_nothing_was_sent(cause))
             }
             Self::List(cause) => cause.fmt(formatter),
+            Self::NewestCommit(cause) => cause.fmt(formatter),
             Self::Show(cause) => cause.fmt(formatter),
             Self::OpenFiles(cause) => cause.fmt(formatter),
             Self::SettingsOfClaudeCode(cause) => cause.fmt(formatter),
@@ -618,6 +621,11 @@ fn question_of_the_session(
 fn run(command: &Command) -> Result<(), Failure> {
     let own = || own_folder().map_err(Failure::OwnFolderNotKnown);
     match command {
+        Command::BranchShow { repository, branch } => {
+            let commit = newest_commit::of_the_branch(branch, repository, &own()?)
+                .map_err(Failure::NewestCommit)?;
+            print(&format!("{commit}\n")).map_err(Failure::NotPrinted)
+        }
         Command::CheckRun(order) => run_a_check_on_another_computer(order, &own()?),
         Command::CheckTake => take_one_check(&own()?),
         Command::HookAdd => add_the_hook(),

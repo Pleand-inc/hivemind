@@ -49,6 +49,7 @@ pub mod load;
 pub mod message_of_a_person;
 pub mod moment;
 pub mod name_of_a_work;
+pub mod newest_commit;
 pub mod notice_for_a_person;
 pub mod one_line;
 pub mod open_files;
