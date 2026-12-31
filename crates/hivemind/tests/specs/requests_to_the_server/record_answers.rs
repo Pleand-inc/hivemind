@@ -2,9 +2,9 @@
 
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NAME, NOTE, OPEN, RELEASE, REQUEST, S, START,
-    SessionOnTheRecord, TICK, UNTICK, answer_with_the_work, assert_done, counted_after,
-    counted_with, session_in_json,
+    Act, CLAIM, COMPLETE, Counted, EACH_BUT_RELEASE, NAME, NOTE, OPEN, RELEASE_WITH_NEXT, REQUEST,
+    S, START, SessionOnTheRecord, TICK, UNTICK, answer_with_the_work, assert_done, counted_after,
+    counted_with, refusal, session_in_json,
 };
 
 const ANOTHER_SESSION: &str = "0a1b2c3d-ce5c-4a33-83f4-94fa9bf3be6f";
@@ -41,7 +41,7 @@ fn claimed_with_bytes(count: usize) -> Reply {
 
 #[test]
 fn an_answer_to_each_command() {
-    for act in EACH_THAT_WRITES {
+    for act in EACH_BUT_RELEASE {
         assert_eq!(counted_after(act.done(), act), Counted::Done);
     }
 }
@@ -81,7 +81,7 @@ fn another_work_another_state_or_another_session() {
 
 #[test]
 fn a_session_that_nobody_asked_for() {
-    assert_neither(answer_in_which(RELEASE, "open", Some(S)), RELEASE);
+    assert_neither(answer_in_which(OPEN, "open", Some(S)), OPEN);
 }
 
 #[test]
@@ -93,8 +93,8 @@ fn the_state_of_another_command() {
         (TICK, "open", None),
         (UNTICK, "open", None),
         (COMPLETE, "open", None),
+        (RELEASE_WITH_NEXT, "open", None),
         (OPEN, "held", Some(S)),
-        (RELEASE, "held", Some(S)),
         (COMPLETE, "held", Some(S)),
     ] {
         assert_neither(answer_in_which(act, state, session), act);
@@ -103,7 +103,7 @@ fn the_state_of_another_command() {
 
 #[test]
 fn one_wrong_value_at_each_command() {
-    for act in EACH_THAT_WRITES {
+    for act in EACH_BUT_RELEASE.into_iter().chain([RELEASE_WITH_NEXT]) {
         assert_neither(act.done_for("move-the-door", S), act);
         assert_neither(answer_in_which(act, act.state, Some(ANOTHER_SESSION)), act);
         if act.word != COMPLETE.word {
@@ -171,7 +171,7 @@ fn the_organization_of_the_request() {
         (&["--without-organization"], &[NONE, ""]),
         (&[], &[ACME, NONE, ""]),
     ] {
-        for (act, answered) in EACH_THAT_WRITES
+        for (act, answered) in EACH_BUT_RELEASE
             .iter()
             .flat_map(|act| answered.iter().map(move |answered| (act, answered)))
         {
@@ -209,7 +209,9 @@ fn another_status() {
     for status in [201, 204, 302, 400, 401, 404, 500] {
         assert_neither(Reply::of(status, &done), START);
     }
-    assert_neither(Reply::of(200, r#"{"refused":"exists"}"#), START);
+    for status in [200, 401, 403, 413, 500, 503] {
+        assert_neither(Reply::of(status, &refusal("exists", "")), START);
+    }
 }
 
 #[test]
@@ -218,27 +220,35 @@ fn a_body_of_another_form() {
     let work_without_a_name = format!(r#""state":"held","session":{of_s}"#);
     let work_without_a_state = format!(r#""name":"{NAME}","session":{of_s}"#);
     let work_without_a_session = format!(r#""name":"{NAME}","state":"held""#);
-    let word_of_51_letters = format!(r#"{{"refused":"{}"}}"#, "a".repeat(51));
-    for (status, body) in [
-        (200, ""),
-        (200, "held"),
-        (200, r#"{"works":[]}"#),
-        (200, &answer_with_the_work(&work_without_a_name)),
-        (200, &answer_with_the_work(&work_without_a_state)),
-        (200, &answer_with_the_work(&work_without_a_session)),
-        (200, &CLAIM.answer_with(r#","progress":7"#)),
-        (
-            200,
-            &CLAIM.answer_with(r#","branches":[{"repository":"engine"}]"#),
-        ),
-        (409, ""),
-        (409, r#"{"reason":"held"}"#),
-        (409, r#"{"refused":""}"#),
-        (409, r#"{"refused":"Held"}"#),
-        (409, r#"{"refused":"held now"}"#),
-        (409, &word_of_51_letters),
+    for body in [
+        "",
+        "held",
+        r#"{"works":[]}"#,
+        &answer_with_the_work(&work_without_a_name),
+        &answer_with_the_work(&work_without_a_state),
+        &answer_with_the_work(&work_without_a_session),
+        &CLAIM.answer_with(r#","what":7"#),
+        &CLAIM.answer_with(r#","progress":7"#),
+        &CLAIM.answer_with(r#","waits":7"#),
+        &CLAIM.answer_with(r#","next":7"#),
+        &CLAIM.answer_with(r#","branches":[{"repository":"engine"}]"#),
     ] {
-        assert_neither(Reply::of(status, body), CLAIM);
+        assert_neither(Reply::of(200, body), CLAIM);
+    }
+    for status in [400, 404, 409] {
+        for body in [
+            "",
+            "<html>",
+            r#"{"refused":"held"}"#,
+            r#"{"error":"held"}"#,
+            r#"{"error":{"message":"Another session holds the work."}}"#,
+            &refusal("", ""),
+            &refusal("Held", ""),
+            &refusal("held now", ""),
+            &refusal(&"a".repeat(51), ""),
+        ] {
+            assert_neither(Reply::of(status, body), CLAIM);
+        }
     }
 }
 

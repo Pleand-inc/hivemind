@@ -45,7 +45,7 @@ fn a_companion_while_a_note_is_there() {
     let said = said_in(&arrivals);
     assert!(said.contains(&ASKED_FOR_A_WORK), "{said:?}");
     assert!(
-        !said.iter().any(|said| said.contains("/follow")),
+        !said.iter().any(|said| said.contains("\"earlier\"")),
         "{said:?}"
     );
     assert!(window.has_a_note_of(S));

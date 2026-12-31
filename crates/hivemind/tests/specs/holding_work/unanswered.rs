@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, EACH_THAT_WRITES, NAME, ON_A_REQUEST, OPEN, RELEASE, SessionOnTheRecord,
-    assert_done, assert_holds_each, line_of_a_failure, line_of_a_refusal, refused_with,
+    Act, CLAIM, EACH_THAT_WRITES, NAME, NOT_HELD, NOTE_WITH_A_BRANCH, ON_A_REQUEST, OPEN, RELEASE,
+    RELEASE_WITH_NEXT, SessionOnTheRecord, WROTE_WHAT_COMES_NEXT, assert_done, assert_holds_each,
+    line_of_a_failure, line_of_a_refusal, refused_with,
 };
 
 const NOT_TO_COUNT_ON: [&str; 5] = [
@@ -92,16 +93,51 @@ fn the_command_is_run_again() {
 
 #[test]
 fn a_command_that_finds_what_it_wrote_before() {
-    let finds = |act: Act, word: &str, says: &str| {
-        let session = SessionOnTheRecord::with(vec![Reply::closed(), refused_with(word, "")]);
-
+    let run_twice = |act: Act, again: Reply| {
+        let session = SessionOnTheRecord::with(vec![Reply::closed(), again]);
         let first = line_of_a_failure(&session.runs(act.words()));
-        let second = line_of_a_refusal(&session.runs(act.words()));
-
         assert_holds_each(&first, &NOT_TO_COUNT_ON);
-        assert_holds_each(&second, &[says]);
+        session.runs(act.words())
     };
 
-    finds(OPEN, "exists", "A work of this name is there");
-    finds(RELEASE, "not-held", "No session holds the work");
+    let opened = line_of_a_refusal(&run_twice(OPEN, refused_with("exists", "")));
+    let released = run_twice(RELEASE, RELEASE.done());
+
+    assert_holds_each(&opened, &["A work of this name is there"]);
+    assert_done(&released);
+    assert_eq!(released.output, NOT_HELD);
+}
+
+#[test]
+fn a_release_with_what_comes_next_that_finds_what_it_wrote_before() {
+    let session = SessionOnTheRecord::with(vec![
+        RELEASE_WITH_NEXT.done(),
+        Reply::closed(),
+        refused_with("not-held", ""),
+    ]);
+
+    let first = line_of_a_failure(&session.runs(RELEASE_WITH_NEXT.words()));
+    let second = line_of_a_refusal(&session.runs(RELEASE_WITH_NEXT.words()));
+
+    assert_holds_each(
+        &first,
+        &[
+            WROTE_WHAT_COMES_NEXT,
+            "It is not known whether this session still holds the work",
+        ],
+    );
+    assert_holds_each(&second, &["No session holds the work"]);
+}
+
+#[test]
+fn the_first_of_two_requests_without_a_clear_answer() {
+    for act in [NOTE_WITH_A_BRANCH, RELEASE_WITH_NEXT] {
+        let session = SessionOnTheRecord::with(vec![Reply::of(500, "")]);
+
+        let line = line_of_a_failure(&session.runs(act.words()));
+
+        assert_holds_each(&line, &NOT_TO_COUNT_ON);
+        assert!(!line.contains("This command wrote"), "{line}");
+        assert_eq!(session.said().len(), 1);
+    }
 }

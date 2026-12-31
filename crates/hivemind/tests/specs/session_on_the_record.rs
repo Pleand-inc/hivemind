@@ -16,7 +16,11 @@ pub const PRINTED: &str = "7c5dcf5d";
 pub const NAME: &str = "move-the-button";
 pub const EMPTY_LIST: &str = r#"{"yours":[],"others":[],"free":[]}"#;
 pub const VARIABLE_OF_THE_SESSION: &str = "CLAUDE_CODE_SESSION_ID";
-const NOT_KNOWN: &str = "It is not known whether the record was written";
+pub const WROTE_THE_BRANCH: &str = "This command wrote the branch for the work move-the-button";
+pub const WROTE_WHAT_COMES_NEXT: &str =
+    "This command wrote what comes next for the work move-the-button";
+pub const NOT_HELD: &str = "This session does not hold the work move-the-button.\n";
+const NOT_KNOWN: &str = "It is not known whether";
 const WROTE_NOTHING: &str = "This command wrote nothing";
 
 const LEFT_IS_NOT_DONE_AND_RIGHT_IS: &str =
@@ -75,12 +79,22 @@ pub const NOTE: Act = Act {
     session: Some(S),
     request: "",
 };
+pub const NOTE_WITH_A_BRANCH: Act = Act {
+    values: &["--branch", "engine:feat/move", "--progress", "Half of it"],
+    ..NOTE
+};
 pub const RELEASE: Act = Act {
     word: "release",
     values: &[],
     state: "open",
     session: None,
     request: "",
+};
+pub const RELEASE_WITH_NEXT: Act = Act {
+    values: &["--next", "Look at the phone"],
+    state: "held",
+    session: Some(S),
+    ..RELEASE
 };
 pub const COMPLETE: Act = Act {
     word: "complete",
@@ -90,6 +104,7 @@ pub const COMPLETE: Act = Act {
     request: "",
 };
 pub const ON_A_REQUEST: [Act; 3] = [REQUEST, TICK, UNTICK];
+pub const EACH_BUT_RELEASE: [Act; 8] = [START, OPEN, CLAIM, REQUEST, TICK, UNTICK, NOTE, COMPLETE];
 pub const EACH_THAT_WRITES: [Act; 9] = [
     START, OPEN, CLAIM, REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE,
 ];
@@ -114,6 +129,8 @@ pub enum Counted {
     Done,
     Refused,
     Neither,
+    RestRefused,
+    RestNeither,
 }
 
 pub fn session_in_json(session: Option<&str>) -> String {
@@ -124,8 +141,58 @@ pub fn answer_with_the_work(work: &str) -> String {
     format!(r#"{{"work":{{{work}}}}}"#)
 }
 
+pub fn refusal(word: &str, beside: &str) -> String {
+    format!(r#"{{"error":{{"code":"{word}","message":"Ask at the desk."{beside}}}}}"#)
+}
+
 pub fn refused_with(word: &str, beside: &str) -> Reply {
-    Reply::of(409, &format!(r#"{{"refused":"{word}"{beside}}}"#))
+    let status = match word {
+        "bad-request" | "bad-branch" | "no-form" => 400,
+        "missing" | "no-part" => 404,
+        _ => 409,
+    };
+    Reply::of(status, &refusal(word, beside))
+}
+
+pub fn path_of(thing: &str) -> String {
+    format!("/works/{NAME}{thing}?session={S}")
+}
+
+pub fn path_of_the_holder(session: &str) -> String {
+    format!("/works/{NAME}/holders/{session}")
+}
+
+pub fn put(body: &str) -> String {
+    format!("PUT {} {body}", path_of(""))
+}
+
+pub fn patched(body: &str) -> String {
+    format!("PATCH {} {body}", path_of(""))
+}
+
+pub fn added_the_branch(body: &str) -> String {
+    format!("POST {} {body}", path_of("/branches"))
+}
+
+pub fn claimed(body: &str) -> String {
+    format!("PUT {} {body}", path_of_the_holder(S))
+}
+
+pub fn given_back() -> String {
+    format!("DELETE {} ", path_of_the_holder(S))
+}
+
+pub fn both_done_with(act: Act, beside: &str) -> Vec<Reply> {
+    let last = if act.word == RELEASE.word {
+        RELEASE
+    } else {
+        act
+    };
+    vec![act.done_with(beside), last.done_with(beside)]
+}
+
+pub fn both_done(act: Act) -> Vec<Reply> {
+    both_done_with(act, "")
 }
 
 impl Act {
@@ -164,8 +231,16 @@ impl Act {
         answer_with_the_work(&self.work_with(beside))
     }
 
+    fn answered_with(self, answer: &str) -> Reply {
+        if self.word == RELEASE.word && self.values.is_empty() {
+            Reply::taken()
+        } else {
+            Reply::of(200, answer)
+        }
+    }
+
     pub fn done_with(self, beside: &str) -> Reply {
-        Reply::of(200, &self.answer_with(beside))
+        self.answered_with(&self.answer_with(beside))
     }
 
     pub fn done(self) -> Reply {
@@ -173,10 +248,7 @@ impl Act {
     }
 
     pub fn done_for(self, name: &str, session: &str) -> Reply {
-        Reply::of(
-            200,
-            &self.answer_with("").replace(NAME, name).replace(S, session),
-        )
+        self.answered_with(&self.answer_with("").replace(NAME, name).replace(S, session))
     }
 }
 
@@ -312,10 +384,17 @@ pub fn counted(ran: &Ran) -> Counted {
         return Counted::Done;
     }
     let line = line_of_a_failure(ran);
-    match (line.contains(WROTE_NOTHING), line.contains(NOT_KNOWN)) {
-        (true, false) => Counted::Refused,
-        (false, true) => Counted::Neither,
-        (true, true) | (false, false) => panic!("{line}"),
+    let wrote_a_part = line.contains(WROTE_THE_BRANCH) || line.contains(WROTE_WHAT_COMES_NEXT);
+    match (
+        line.contains(WROTE_NOTHING),
+        wrote_a_part,
+        line.contains(NOT_KNOWN),
+    ) {
+        (true, false, false) => Counted::Refused,
+        (false, false, true) => Counted::Neither,
+        (false, true, false) => Counted::RestRefused,
+        (false, true, true) => Counted::RestNeither,
+        (true, true, _) | (true, false, true) | (false, false, false) => panic!("{line}"),
     }
 }
 
@@ -329,10 +408,6 @@ pub fn counted_with(reply: Reply, words: &[String]) -> Counted {
     let seen = session.seen();
     assert_eq!(seen.connections, 1, "{}", ran.errors());
     counted(&ran)
-}
-
-pub fn body_with(values: &str) -> String {
-    format!(r#"{{"session":"{S}",{values}}}"#)
 }
 
 pub fn listed(answer: &str) -> Ran {

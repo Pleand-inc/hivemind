@@ -8,7 +8,8 @@ use crate::server::{Reply, TestServer};
 use crate::session_on_the_record::{
     CLAIM, COMMANDS, EACH_THAT_WRITES, EMPTY_LIST, PRINTED, S, SESSION_OF_W, SessionOnTheRecord,
     VARIABLE_OF_THE_SESSION, assert_done, assert_holds_each, command_in_no_session,
-    command_in_the_session, done_each, line_of_a_failure, words_of_each_command,
+    command_in_the_session, done_each, line_of_a_failure, path_of_the_holder,
+    words_of_each_command,
 };
 use crate::work::{ANOTHER_WORK, W};
 
@@ -20,8 +21,8 @@ fn session_of_the_claim(record: &SessionOnTheRecord, session: &str) {
     assert_done(&record.runs_in(session, CLAIM.words()));
 }
 
-fn body_of_a_claim(session: &str) -> String {
-    format!(r#"{{"session":"{session}"}}"#)
+fn claim_of(session: &str) -> String {
+    format!("PUT {} {{}}", path_of_the_holder(session))
 }
 
 #[test]
@@ -115,7 +116,7 @@ fn the_whole_id_in_the_record() {
 
     session_of_the_claim(&session, SESSION_OF_W);
 
-    assert_eq!(session.bodies(), [body_of_a_claim(W)]);
+    assert_eq!(session.said(), [claim_of(W)]);
 }
 
 #[test]
@@ -127,7 +128,7 @@ fn the_work_of_the_session_ended() {
 
     session_of_the_claim(&session, SESSION_OF_W);
 
-    assert_eq!(session.bodies()[1], body_of_a_claim(W));
+    assert_eq!(session.said()[1], claim_of(W));
 }
 
 #[test]
@@ -144,7 +145,7 @@ fn another_session() {
     line_of_a_failure(&session.runs_in(NO_ID, CLAIM.words()));
     session_of_the_claim(&session, NEIGHBOR);
 
-    assert_eq!(session.bodies(), [S, NEIGHBOR].map(body_of_a_claim));
+    assert_eq!(session.said(), [S, NEIGHBOR].map(claim_of));
 }
 
 #[test]
@@ -156,7 +157,7 @@ fn a_record_that_is_broken() {
 
         session_of_the_claim(&session, id);
 
-        assert_eq!(session.bodies(), [body_of_a_claim(named)]);
+        assert_eq!(session.said(), [claim_of(named)]);
     }
 }
 

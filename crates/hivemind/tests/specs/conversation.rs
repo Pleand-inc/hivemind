@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::computer::Computer;
 use crate::session_on_the_record::{
-    CLAIM, NAME, S, SessionOnTheRecord, assert_done, assert_holds_each, body_with,
-    line_of_a_failure,
+    CLAIM, S, SessionOnTheRecord, assert_done, assert_holds_each, claimed, line_of_a_failure,
 };
 
 pub const WORDS: &str = "take over move-the-button";
@@ -60,8 +59,7 @@ pub fn claim_for(words: &str) -> Vec<String> {
 }
 
 pub fn claim_that_was_sent_with(words: &str) -> String {
-    let said = body_with(&format!(r#""said":{}"#, in_json(words)));
-    format!("POST /works/{NAME}/claim {said}")
+    claimed(&format!(r#"{{"said":{}}}"#, in_json(words)))
 }
 
 pub fn assert_sends(session: SessionOnTheRecord, words: &str) {

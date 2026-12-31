@@ -18,7 +18,7 @@ use crate::following_a_cleared_session::{
     reminder_of, sessions_named_in, sessions_of_a_window,
 };
 use crate::runs::Ran;
-use crate::server::{Reply, TestServer};
+use crate::server::{Reply, TestServer, Then, answer};
 use crate::session::Session;
 use crate::session_on_the_record::{NAME, S, assert_holds_each};
 use crate::telling_a_session_its_works::assert_says_that_no_works_were_read;
@@ -62,11 +62,14 @@ fn one_session_was_cleared() {
     };
     assert_eq!(
         request.line,
-        format!("POST /hivemind/sessions/{R}/follow HTTP/1.1")
+        format!("PATCH /hivemind/sessions/{R} HTTP/1.1")
     );
     assert_eq!(request.body, format!(r#"{{"earlier":["{S}"]}}"#));
     assert_eq!(request.header("authorization"), Some("Bearer k-3f9a"));
-    assert_eq!(request.header("content-type"), Some("application/json"));
+    assert_eq!(
+        request.header("content-type"),
+        Some("application/merge-patch+json")
+    );
     let headers: Vec<_> = request
         .headers
         .iter()
@@ -255,6 +258,24 @@ fn an_answer_to_a_following_that_does_not_come() {
 }
 
 #[test]
+fn what_a_following_leaves_of_the_5_seconds() {
+    let failed_after_3_seconds = Reply {
+        at_once: Vec::new(),
+        then: Then::After(Duration::from_secs(3), answer(500, "")),
+    };
+    let window = Window::answered_with(vec![failed_after_3_seconds]);
+    window.server.answers_each_list_with(Reply::silence());
+
+    let ran = window.follows();
+
+    assert_given_up_after_5_seconds(&ran);
+    assert_eq!(
+        window.server.arrivals_since_the_last_look(),
+        [followed(R, &[S]), asked_for_the_works_of(R)]
+    );
+}
+
+#[test]
 fn a_following_on_the_way_to_the_server() {
     let second = TestServer::with(Vec::new());
     let behind_a_proxy = Window::answered_with(vec![passed_on()]);
@@ -266,7 +287,7 @@ fn a_following_on_the_way_to_the_server() {
         [followed(R, &[S])]
     );
 
-    let elsewhere = format!("{}/sessions/{R}/follow", second.address());
+    let elsewhere = format!("{}/sessions/{R}", second.address());
     assert_that_no_list_came(redirect(307, &elsewhere), NOT_KNOWN);
     assert_eq!(second.seen().connections, 0);
 
@@ -287,7 +308,7 @@ fn a_following_at_two_addresses_of_the_server() {
 
         assert_eq!(
             window.server.next_arrival(),
-            format!(r#"POST {before}/sessions/{R}/follow {{"earlier":["{S}"]}}"#)
+            format!(r#"PATCH {before}/sessions/{R} {{"earlier":["{S}"]}}"#)
         );
     }
 }

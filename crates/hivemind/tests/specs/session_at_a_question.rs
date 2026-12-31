@@ -59,12 +59,12 @@ pub fn event_of_a_call(name: &str, asked: &str) -> String {
 }
 
 pub fn question_in(said: &str) -> String {
-    let (_, after) = said.split_once(r#""question":""#).unwrap();
-    after.split_once('"').unwrap().0.to_owned()
+    let (_, after) = said.split_once("/questions/").unwrap();
+    after.split_once(' ').unwrap().0.to_owned()
 }
 
-pub fn body_with_the_identifier_alone(question: &str) -> String {
-    format!(r#"POST /works/{W}/questions {{"question":"{question}"}}"#)
+pub fn told_without_what_it_asks(question: &str) -> String {
+    format!("PUT /works/{W}/questions/{question} {{}}")
 }
 
 pub fn answered_after(pause: Duration, decision: &str) -> Reply {

@@ -54,7 +54,7 @@ pub struct Window {
 }
 
 pub fn followed(later: &str, earlier: &[&str]) -> String {
-    format!(r#"POST /sessions/{later}/follow {{"earlier":{earlier:?}}}"#).replace(", ", ",")
+    format!(r#"PATCH /sessions/{later} {{"earlier":{earlier:?}}}"#).replace(", ", ",")
 }
 
 pub fn asked_for_the_works_of(session: &str) -> String {
@@ -180,7 +180,7 @@ impl Window {
 
 pub fn sessions_named_in(arrivals: &[String]) -> Vec<String> {
     let mut followings = arrivals.iter().filter_map(|said| {
-        let (_, earlier) = said.split_once("/follow {\"earlier\":")?;
+        let (_, earlier) = said.split_once(" {\"earlier\":")?;
         Some(serde_json::from_str::<Vec<String>>(earlier.strip_suffix('}')?).unwrap())
     });
     let named = followings.next().unwrap_or_default();

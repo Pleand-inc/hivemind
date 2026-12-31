@@ -156,7 +156,7 @@ fn leavings_that_arrive_when(nothing_listens: bool, replies: Vec<Reply>) -> usiz
     assert!(said_in(&while_the_companion_goes_on).contains(&ASKED_FOR_A_WORK));
     drop(accompanied);
     let said = session.said();
-    said.iter().filter(|said| said.contains("/leave")).count()
+    said.iter().filter(|said| said.contains("\"left\"")).count()
 }
 
 #[test]

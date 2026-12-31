@@ -9,7 +9,7 @@ use crate::conversation::{
     keep, session_that_was_told, typed,
 };
 use crate::session_on_the_record::{
-    CLAIM, NAME, S, SessionOnTheRecord, assert_done, assert_holds_each, line_of_a_failure,
+    CLAIM, NAME, SessionOnTheRecord, assert_done, assert_holds_each, claimed, line_of_a_failure,
 };
 
 const BESIDE_THE_WORDS: &str = "from the other one";
@@ -66,10 +66,7 @@ fn words_that_nobody_wrote() {
         assert_done(&session.runs(CLAIM.words()));
         finds_nothing();
 
-        assert_eq!(
-            session.said(),
-            [format!(r#"POST /works/{NAME}/claim {{"session":"{S}"}}"#)]
-        );
+        assert_eq!(session.said(), [claimed("{}")]);
     }
 }
 
@@ -84,10 +81,7 @@ fn asserts_that_a_claim_without_words_goes_on(spoil: impl Fn(&Computer)) {
 
     assert_done(&session.runs(CLAIM.words()));
 
-    assert_eq!(
-        session.said(),
-        [format!(r#"POST /works/{NAME}/claim {{"session":"{S}"}}"#)]
-    );
+    assert_eq!(session.said(), [claimed("{}")]);
 }
 
 #[test]

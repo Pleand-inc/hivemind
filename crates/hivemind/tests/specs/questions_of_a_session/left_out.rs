@@ -7,8 +7,7 @@ use crate::processes::LONGEST_WAIT;
 use crate::server::{Replies, Reply, heartbeat_of};
 use crate::session_at_a_question::{
     ALLOWS, LONGER_THAN_SOME_REQUESTS, SessionAtAQuestion, answered_after, assert_ended_with,
-    assert_that_it_waits_and_printed_nothing, body_with_the_identifier_alone, event_with,
-    question_in,
+    assert_that_it_waits_and_printed_nothing, event_with, question_in, told_without_what_it_asks,
 };
 use crate::work::W;
 
@@ -41,10 +40,7 @@ fn the_answers_are_off() {
         let hook = waiting.asks();
         let telling = waiting.next_telling();
 
-        assert_eq!(
-            telling,
-            body_with_the_identifier_alone(&question_in(&telling))
-        );
+        assert_eq!(telling, told_without_what_it_asks(&question_in(&telling)));
         let mut after_it = waiting.requests_within(Duration::from_secs(15));
         after_it.retain(|said| *said != heartbeat_of(W));
         assert_eq!(after_it, [""; 0]);
@@ -97,10 +93,7 @@ fn the_answers_are_turned_off_before_the_server_took_a_question() {
     waiting.turns_the_answers_off();
 
     let question = question_in(&with_what_it_asks);
-    assert_eq!(
-        waiting.next_telling(),
-        body_with_the_identifier_alone(&question)
-    );
+    assert_eq!(waiting.next_telling(), told_without_what_it_asks(&question));
     waiting.turns_the_answers_on();
     let after_it_was_taken = waiting.requests_within(LONGER_THAN_SOME_REQUESTS);
     assert_eq!(after_it_was_taken, [""; 0]);
@@ -136,7 +129,7 @@ fn a_choice_and_a_plan() {
         let telling = waiting.next_telling();
         assert_eq!(
             telling,
-            body_with_the_identifier_alone(&question_in(&telling)),
+            told_without_what_it_asks(&question_in(&telling)),
             "{tool}"
         );
         let after_it = waiting.requests_within(LONGER_THAN_SOME_REQUESTS);

@@ -3,7 +3,7 @@
 use crate::companions::OpenSession;
 use crate::session_on_the_record::S;
 use crate::signs_of_a_session::{
-    ASKING, IDLE, ListedSession, NO_STATE, R, WORKING, listed, listed_with, sign_of,
+    ASKING, IDLE, ListedSession, R, UNKNOWN, WORKING, listed, listed_with, sign_of,
 };
 
 #[test]
@@ -12,9 +12,9 @@ fn each_word() {
         (r#","status":"busy""#, WORKING),
         (r#","status":"waiting""#, ASKING),
         (r#","status":"idle""#, IDLE),
-        (r#","status":"resting""#, NO_STATE),
-        (r#","status":7"#, NO_STATE),
-        ("", NO_STATE),
+        (r#","status":"resting""#, UNKNOWN),
+        (r#","status":7"#, UNKNOWN),
+        ("", UNKNOWN),
     ] {
         let mut signs = ListedSession::new().timed();
         let entry = listed_with(status, S, &signs.window.open.process);

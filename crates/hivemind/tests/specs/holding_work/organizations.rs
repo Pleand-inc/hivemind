@@ -6,7 +6,7 @@ use hivemind::record::State;
 
 use crate::runs::ran_with;
 use crate::session_on_the_record::{
-    EACH_THAT_WRITES, NOTE, S, START, SessionOnTheRecord, assert_done,
+    EACH_THAT_WRITES, NOTE, START, SessionOnTheRecord, assert_done, patched, put,
 };
 use crate::work::W;
 
@@ -16,17 +16,17 @@ fn each_command_with_each_option() {
         (
             vec!["--organization", "Lifts & Sons"],
             r#","organization":"Lifts & Sons""#,
-            r#""organization":"Lifts & Sons"}"#,
+            "organization=Lifts%20%26%20Sons",
         ),
         (
             vec!["--organization", "org-1"],
             r#","organization":"org-1""#,
-            r#""organization":"org-1"}"#,
+            "organization=org-1",
         ),
         (
             vec!["--without-organization"],
             r#","organization":null"#,
-            r#""organization":null}"#,
+            "organization=",
         ),
         (vec![], "", ""),
     ] {
@@ -36,12 +36,12 @@ fn each_command_with_each_option() {
             assert_done(&session.runs(act.words_with(&options)));
         }
 
-        let bodies = session.bodies();
+        let said = session.said();
 
-        assert_eq!(bodies.len(), EACH_THAT_WRITES.len());
-        for body in bodies {
-            assert_eq!(body.contains("organization"), !named.is_empty(), "{body}");
-            assert!(body.ends_with(named), "{body}");
+        assert_eq!(said.len(), EACH_THAT_WRITES.len());
+        for said in said {
+            assert_eq!(said.contains("organization"), !named.is_empty(), "{said}");
+            assert!(said.contains(&format!("{named} ")), "{said}");
         }
     }
 }
@@ -62,9 +62,9 @@ fn a_folder_a_file_and_a_variable_that_name_an_organization() {
     ));
 
     assert_eq!(
-        session.bodies(),
-        [format!(
-            r#"{{"session":"{S}","what":"Move the button to the left"}}"#
+        session.said(),
+        [put(
+            r#"{"state":"held","what":"Move the button to the left"}"#
         )]
     );
 }
@@ -79,10 +79,7 @@ fn a_command_after_one_that_named_an_organization() {
     assert_done(&session.runs(START.words_with(&["--organization", "Acme"])));
     assert_done(&session.runs(NOTE.words()));
 
-    assert_eq!(
-        session.bodies()[1],
-        format!(r#"{{"session":"{S}","progress":"Half of it"}}"#)
-    );
+    assert_eq!(session.said()[1], patched(r#"{"progress":"Half of it"}"#));
 }
 
 #[test]

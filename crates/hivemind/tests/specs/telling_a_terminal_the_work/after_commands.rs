@@ -3,7 +3,8 @@
 use super::{MOVE_IT, OIL_IT, OIL_THE_LIFT, Tab, assert_done, told_move_it};
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, NOTE, RELEASE, REQUEST, S, START, TICK, UNTICK,
+    Act, CLAIM, COMPLETE, NAME, NOTE, RELEASE, RELEASE_WITH_NEXT, REQUEST, S, START, TICK, UNTICK,
+    both_done_with, given_back, patched, path_of, path_of_the_holder,
 };
 use crate::terminal::{told, told_no_work};
 
@@ -65,7 +66,15 @@ fn each_of_the_six_commands() {
     ];
     let tab = Tab::answered_with(acts.map(|(act, texts)| act.done_with(texts)).to_vec());
 
-    for (count, (act, _)) in (1..).zip(acts) {
+    let sent = [
+        format!("PUT {} ", path_of("")),
+        format!("PUT {} ", path_of_the_holder(S)),
+        format!("PATCH {} ", path_of("")),
+        format!("PATCH {} ", path_of("/parts/1")),
+        format!("PATCH {} ", path_of("/parts/1")),
+        format!("PATCH {} ", path_of("")),
+    ];
+    for (count, ((act, _), sent)) in (1..).zip(acts.into_iter().zip(sent)) {
         assert_done(&mut tab.act(act));
 
         let told = tab.terminal.told();
@@ -73,8 +82,7 @@ fn each_of_the_six_commands() {
         assert_eq!(told.last(), Some(&told_move_it()), "{}", act.word);
         let requests = tab.requests();
         assert_eq!(requests.len(), 1, "{requests:?}");
-        let path = format!("POST /works/move-the-button/{} ", act.word);
-        assert!(requests[0].starts_with(&path), "{requests:?}");
+        assert!(requests[0].starts_with(&sent), "{requests:?}");
     }
 }
 
@@ -120,8 +128,24 @@ fn a_command_that_gives_the_only_work_back_or_ends_it() {
 }
 
 #[test]
+fn a_work_that_is_given_back_with_what_comes_next() {
+    let tab = Tab::answered_with(both_done_with(RELEASE_WITH_NEXT, MOVE_IT));
+
+    assert_done(&mut tab.act(RELEASE_WITH_NEXT));
+
+    assert_eq!(tab.terminal.told(), [told_no_work()]);
+    assert_eq!(
+        tab.requests(),
+        [patched(r#"{"next":"Look at the phone"}"#), given_back()]
+    );
+}
+
+#[test]
 fn a_command_that_gives_one_of_several_works_back_or_ends_it() {
-    for act in [COMPLETE, RELEASE] {
+    for (act, sent) in [
+        (COMPLETE, patched(r#"{"state":"done"}"#)),
+        (RELEASE, given_back()),
+    ] {
         let tab = Tab::answered_with(vec![act.done_with(MOVE_IT), done_on_the_lift()]);
 
         assert_done(&mut tab.act(act));
@@ -134,11 +158,8 @@ fn a_command_that_gives_one_of_several_works_back_or_ends_it() {
         assert_eq!(
             tab.requests(),
             [
-                format!(
-                    r#"POST /works/move-the-button/{} {{"session":"{S}"}}"#,
-                    act.word
-                ),
-                format!(r#"POST /works/oil-the-lift/note {{"session":"{S}","waits":"oil"}}"#),
+                sent,
+                patched(r#"{"waits":"oil"}"#).replace(NAME, OIL_THE_LIFT)
             ]
         );
     }

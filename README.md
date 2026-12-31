@@ -184,6 +184,7 @@ The companion looks every 10 seconds at how its session is, with `claude agents 
 | `working` | A turn goes on, or something runs in the background that Claude started |
 | `asking` | Something on the screen waits for you, such as a question for a permission or an open menu |
 | `idle` | The session waits for your next prompt |
+| `unknown` | The session lives, and `hivemind` does not know what it does |
 | `gone` | The process of the session ended, also when it was killed or the terminal was closed. After `/clear` it is told of the session before |
 
 - A change is told within about 15 seconds, and without one the server hears every 5 minutes that the session lives. When a computer sleeps or has no network, the server hears nothing, and `hivemind` does not call that an end.
@@ -283,7 +284,7 @@ hivemind work complete move-the-button
 With the hook, a session is told at its start [what it holds](#what-a-session-is-told-at-its-start) and the command `hivemind work list`. But for the `claim` of a work that was let go of, nothing tells it the other commands. Name them where your sessions read their instructions, such as a `CLAUDE.md`.
 
 - A name is made of lower-case letters from `a` to `z`, digits and hyphens. The identifier of a work that was handed over is no name.
-- The server decides who holds a work. A command that ends with 0 prints the work as the record then has it. One that ends with 1 says that it wrote nothing and why, or that nobody knows whether it wrote. In the second case the session gives the same command again.
+- The server decides who holds a work. A command that ends with 0 prints the work as the record then has it, and `release` prints that this session does not hold the work. One that ends with 1 says that it wrote nothing and why, that it wrote one part of what it was given and not the rest, or that nobody knows whether it wrote. In the last two cases the session can give the same command again.
 - `hivemind` keeps nothing of these commands on the computer and sends none of them later.
 - The request is what the person asked for, in the words of the person, and a part is one thing of it that is done or not done. The list shows both, so that the next session sees what was asked and what of it is left.
 - `request` writes the request or the parts in place of those that the work has, such as when the person asks for one thing more. A part that is given again keeps its mark only with the same text. The list can show a long text shortened, and `claim` of a work that the session holds prints the texts whole.

@@ -10,8 +10,9 @@ use crate::processes::output_before_the_longest_wait;
 use crate::runs::{ran_with, shell_on};
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    CLAIM, COMPLETE, EMPTY_LIST, NAME, NOTE, OPEN, RELEASE, REQUEST, S, START, SessionOnTheRecord,
-    TICK, UNTICK, VARIABLE_OF_THE_SESSION, assert_done, body_with, done_each,
+    Act, CLAIM, COMPLETE, EMPTY_LIST, NAME, NOTE, OPEN, RELEASE, RELEASE_WITH_NEXT, REQUEST, S,
+    START, SessionOnTheRecord, TICK, UNTICK, VARIABLE_OF_THE_SESSION, added_the_branch,
+    assert_done, claimed, done_each, given_back, patched, path_of, path_of_the_holder, put,
     words_of_each_command,
 };
 
@@ -25,6 +26,7 @@ fn with_a_closed_input(computer: &Computer, words: &str) -> Command {
 fn a_work_from_its_begin_to_its_end() {
     let session = SessionOnTheRecord::with(vec![
         START.done(),
+        NOTE.done(),
         NOTE.done(),
         Reply::of(200, EMPTY_LIST),
         COMPLETE.done(),
@@ -44,14 +46,13 @@ fn a_work_from_its_begin_to_its_end() {
     assert_eq!(
         session.said(),
         [
-            format!(
-                r#"POST /works/{NAME}/start {{"session":"{S}","what":"Move the button to the left"}}"#
-            ),
-            format!(
-                r#"POST /works/{NAME}/note {{"session":"{S}","progress":"The button moved","waits":"a review","next":"Look at the phone","branch":{{"repository":"engine","name":"feat/move:it","pullRequest":12}}}}"#
+            put(r#"{"state":"held","what":"Move the button to the left"}"#),
+            added_the_branch(r#"{"repository":"engine","name":"feat/move:it","pullRequest":12}"#),
+            patched(
+                r#"{"progress":"The button moved","waits":"a review","next":"Look at the phone"}"#
             ),
             format!("GET /works?session={S} "),
-            format!(r#"POST /works/{NAME}/complete {{"session":"{S}"}}"#),
+            patched(r#"{"state":"done"}"#),
         ]
     );
 }
@@ -60,7 +61,7 @@ fn a_work_from_its_begin_to_its_end() {
 fn a_work_that_another_session_is_to_do() {
     const LIFT: &str = "oil-the-lift";
     let session = SessionOnTheRecord::with(
-        [OPEN, CLAIM, RELEASE, CLAIM, RELEASE]
+        [OPEN, CLAIM, RELEASE_WITH_NEXT, RELEASE, CLAIM, RELEASE]
             .map(|act| act.done_for(LIFT, S))
             .to_vec(),
     );
@@ -77,23 +78,25 @@ fn a_work_that_another_session_is_to_do() {
     assert_eq!(
         session.said(),
         [
-            format!(r#"POST /works/{LIFT}/open {{"session":"{S}","what":"Oil the lift"}}"#),
-            format!(r#"POST /works/{LIFT}/claim {{"session":"{S}"}}"#),
-            format!(r#"POST /works/{LIFT}/release {{"session":"{S}","next":"Buy oil"}}"#),
-            format!(r#"POST /works/{LIFT}/claim {{"session":"{S}"}}"#),
-            format!(r#"POST /works/{LIFT}/release {{"session":"{S}"}}"#),
+            put(r#"{"state":"open","what":"Oil the lift"}"#),
+            claimed("{}"),
+            patched(r#"{"next":"Buy oil"}"#),
+            given_back(),
+            claimed("{}"),
+            given_back(),
         ]
+        .map(|said| said.replace(NAME, LIFT))
     );
 }
 
 #[test]
 fn a_work_that_is_taken_over() {
-    for (options, answered, sent) in [
+    for (options, answered, query) in [
         ("", "", ""),
         (
             " --organization Acme",
             r#","organization":"Acme""#,
-            r#","organization":"Acme""#,
+            "?organization=Acme",
         ),
     ] {
         let session = SessionOnTheRecord::with(vec![CLAIM.done_with(answered)]);
@@ -113,8 +116,8 @@ fn a_work_that_is_taken_over() {
         assert_eq!(
             session.said(),
             [format!(
-                "POST /works/{NAME}/claim {}",
-                body_with(&format!(r#""said":"take over move-the-button"{sent}"#))
+                r#"PUT {}{query} {{"said":"take over move-the-button"}}"#,
+                path_of_the_holder(S)
             )]
         );
     }
@@ -167,20 +170,17 @@ fn a_work_with_its_request() {
     assert_eq!(
         session.said(),
         [
-            (
-                "start",
-                r#""what":"Move the button","request":"Move it, and look at the phone","parts":["Move it","Look at the phone"]"#
+            put(
+                r#"{"state":"held","what":"Move the button","request":"Move it, and look at the phone","parts":["Move it","Look at the phone"]}"#
             ),
-            ("tick", r#""part":2"#),
-            ("untick", r#""part":2"#),
-            (
-                "request",
-                r#""request":"Move it, look at the phone, tell Ada","parts":["Tell Ada","Move it"]"#
+            format!(r#"PATCH {} {{"done":true}}"#, path_of("/parts/2")),
+            format!(r#"PATCH {} {{"done":false}}"#, path_of("/parts/2")),
+            patched(
+                r#"{"request":"Move it, look at the phone, tell Ada","parts":["Tell Ada","Move it"]}"#
             ),
-            ("request", r#""request":"Move it""#),
-            ("request", r#""parts":["Move it"]"#),
+            patched(r#"{"request":"Move it"}"#),
+            patched(r#"{"parts":["Move it"]}"#),
         ]
-        .map(|(word, values)| format!("POST /works/{NAME}/{word} {}", body_with(values)))
     );
 }
 
@@ -218,14 +218,14 @@ fn a_request_for_another_session() {
         [
             (
                 "oil-the-lift",
-                r#""what":"Oil the lift","request":"It squeaks, oil it""#
+                r#"{"state":"open","what":"Oil the lift","request":"It squeaks, oil it"}"#
             ),
             (
                 "air-the-attic",
-                r#""what":"Air it","request":"Air the attic","parts":["Open the window"]"#
+                r#"{"state":"open","what":"Air it","request":"Air the attic","parts":["Open the window"]}"#
             ),
         ]
-        .map(|(name, values)| format!("POST /works/{name}/open {}", body_with(values)))
+        .map(|(name, body)| put(body).replace(NAME, name))
     );
 }
 
@@ -250,8 +250,11 @@ fn nobody_at_the_terminal() {
 
 #[test]
 fn one_value_an_empty_one_and_one_that_begins_with_a_hyphen() {
-    let session =
-        SessionOnTheRecord::with(vec![NOTE.done(), NOTE.done(), NOTE.done(), RELEASE.done()]);
+    let session = SessionOnTheRecord::with(
+        [NOTE, NOTE, NOTE, RELEASE_WITH_NEXT, RELEASE]
+            .map(Act::done)
+            .to_vec(),
+    );
     for words in [
         ["note", NAME, "--waits", ""],
         ["note", NAME, "--next", "- look at the phone"],
@@ -262,14 +265,14 @@ fn one_value_an_empty_one_and_one_that_begins_with_a_hyphen() {
     }
 
     assert_eq!(
-        session.bodies(),
+        session.said(),
         [
-            r#""waits":"""#,
-            r#""next":"- look at the phone""#,
-            r#""branch":{"repository":"engine","name":"feat/move"}"#,
-            r#""next":"""#,
+            patched(r#"{"waits":""}"#),
+            patched(r#"{"next":"- look at the phone"}"#),
+            added_the_branch(r#"{"repository":"engine","name":"feat/move"}"#),
+            patched(r#"{"next":""}"#),
+            given_back(),
         ]
-        .map(body_with)
     );
 }
 
@@ -278,6 +281,8 @@ fn values_that_look_like_options() {
     let session = SessionOnTheRecord::with(vec![
         START.done_with(r#","organization":"-Acme""#),
         NOTE.done(),
+        NOTE.done(),
+        RELEASE_WITH_NEXT.done(),
         RELEASE.done(),
         REQUEST.done_with_the_request(
             r#","request":"--part","parts":[{"text":"- the button","done":false},{"text":"--request","done":false}]"#,
@@ -320,14 +325,15 @@ fn values_that_look_like_options() {
     }
 
     assert_eq!(
-        session.bodies(),
+        session.said(),
         [
-            r#""what":"- the button","organization":"-Acme""#,
-            r#""progress":"","waits":"--next","branch":{"repository":"-engine","name":"-feat"}"#,
-            r#""next":"--what""#,
-            r#""request":"--part","parts":["- the button","--request"]"#,
-            r#""progress":"--waits""#,
+            put(r#"{"state":"held","what":"- the button"}"#).replace(" {", "&organization=-Acme {"),
+            added_the_branch(r#"{"repository":"-engine","name":"-feat"}"#),
+            patched(r#"{"progress":"","waits":"--next"}"#),
+            patched(r#"{"next":"--what"}"#),
+            given_back(),
+            patched(r#"{"request":"--part","parts":["- the button","--request"]}"#),
+            patched(r#"{"progress":"--waits"}"#),
         ]
-        .map(body_with)
     );
 }

@@ -137,15 +137,8 @@ pub fn asked_for_the_answer_to(question: &str) -> String {
     format!("GET /works/{W}/questions/{question} ")
 }
 
-fn path_of_the_end_of(question: &str) -> String {
-    format!("/works/{W}/questions/{question}/end")
-}
-
 pub fn told_the_end_of_the_question(question: &str, answer: &str) -> String {
-    format!(
-        r#"POST {} {{"answer":{answer}}}"#,
-        path_of_the_end_of(question)
-    )
+    format!(r#"PATCH /works/{W}/questions/{question} {{"state":"ended","answer":{answer}}}"#)
 }
 
 fn read_until_the_client_closes(stream: &mut impl Read) {
@@ -368,7 +361,9 @@ impl Desk {
         self.ends_that_it_got.extend(self.ends.try_iter());
         self.ends_that_it_got
             .iter_mut()
-            .filter(|ends| arrival.said.contains(&path_of_the_end_of(&ends.question)))
+            .filter(|ends| {
+                arrival.tells_the_end_of_a_question() && arrival.said.contains(&ends.question)
+            })
             .find_map(|ends| ends.replies.next())
     }
 
@@ -502,7 +497,9 @@ impl Arrival {
     }
 
     pub fn is_a_sign(&self) -> bool {
-        self.said.starts_with("POST /sessions/") && self.said.contains("/sign {")
+        self.said.starts_with("PATCH /sessions/")
+            && self.said.contains(r#" {"state":"#)
+            && !self.said.contains(r#""left""#)
     }
 
     pub fn asks_for_the_works(&self) -> bool {
@@ -514,11 +511,11 @@ impl Arrival {
     }
 
     pub fn tells_a_question(&self) -> bool {
-        self.said.starts_with("POST /works/") && self.said.contains("/questions {")
+        self.said.starts_with("PUT /works/") && self.said.contains("/questions/")
     }
 
     pub fn tells_the_end_of_a_question(&self) -> bool {
-        self.said.contains("/questions/") && self.said.contains("/end {")
+        self.said.starts_with("PATCH ") && self.said.contains("/questions/")
     }
 }
 

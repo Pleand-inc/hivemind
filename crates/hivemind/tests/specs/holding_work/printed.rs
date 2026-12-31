@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use crate::session_on_the_record::{
-    CLAIM, COMPLETE, EACH_THAT_WRITES, NAME, NOTE, OPEN, RELEASE, REQUEST, START,
+    CLAIM, COMPLETE, EACH_BUT_RELEASE, NAME, NOTE, NOTE_WITH_A_BRANCH, OPEN, REQUEST, START,
     SessionOnTheRecord, TICK, UNTICK, assert_done,
 };
 
@@ -24,7 +24,7 @@ fn what_a_command_prints() {
 #[test]
 fn the_line_of_each_command() {
     const WORK: &str = r#","what":"Move the button to the left","branches":[{"repository":"engine","name":"feat/move"}]"#;
-    let session = SessionOnTheRecord::with(EACH_THAT_WRITES.map(|act| act.done_with(WORK)).into());
+    let session = SessionOnTheRecord::with(EACH_BUT_RELEASE.map(|act| act.done_with(WORK)).into());
     for (act, line) in [
         (START, "Held by this session:"),
         (OPEN, "Held by no session:"),
@@ -33,7 +33,6 @@ fn the_line_of_each_command() {
         (TICK, "Held by this session:"),
         (UNTICK, "Held by this session:"),
         (NOTE, "Held by this session:"),
-        (RELEASE, "Held by no session:"),
         (COMPLETE, "Completed:"),
     ] {
         let ran = session.runs(act.words());
@@ -56,6 +55,23 @@ fn the_line_of_each_command() {
             ]
         );
     }
+}
+
+#[test]
+fn a_note_that_is_two_requests() {
+    const BRANCH: &str = r#","branches":[{"repository":"engine","name":"feat/move"}]"#;
+    let session = SessionOnTheRecord::with(vec![
+        NOTE.done_with(BRANCH),
+        NOTE.done_with(&format!(r#","progress":"Half of it"{BRANCH}"#)),
+    ]);
+
+    let ran = session.runs(NOTE_WITH_A_BRANCH.words());
+
+    assert_done(&ran);
+    assert_eq!(
+        ran.output,
+        "Held by this session:\n  move-the-button\n    progress: Half of it\n    branch: engine:feat/move\n"
+    );
 }
 
 #[test]

@@ -12,7 +12,8 @@ use crate::printed_work::{
     told_of,
 };
 use crate::record_of_works::{
-    self, Act, Answer, Command, Given, Holder, Place, Refusal, Work, works_told_to,
+    self, Act, Answer, Command, FirstPart, Given, Holder, Outcome, Place, Refusal, Work,
+    works_told_to,
 };
 use crate::requests::{self, LONGEST_WAIT, Server};
 use crate::session_of_a_command::{self, session_that_runs_it};
@@ -44,6 +45,8 @@ pub enum Failure {
     NothingSent(Unsent),
     Refused(Box<Command>, Refusal),
     NotKnown(Box<Command>, record_of_works::Failure),
+    RestRefused(Box<Command>, FirstPart, Refusal),
+    RestNotKnown(Box<Command>, FirstPart, record_of_works::Failure),
     WorksNotRead(requests::Failure),
     PlacesNotRead(Vec<Place>),
 }
@@ -187,6 +190,43 @@ fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
     }
 }
 
+fn what_was_written(command: &Command, part: FirstPart) -> String {
+    let part = match part {
+        FirstPart::TheBranch => "the branch",
+        FirstPart::WhatComesNext => "what comes next",
+    };
+    format!(
+        "This command wrote {part} for the work {}",
+        command.name.text()
+    )
+}
+
+const fn what_was_not_done_after(part: FirstPart) -> &'static str {
+    match part {
+        FirstPart::TheBranch => "not the rest of the note",
+        FirstPart::WhatComesNext => "did not give the work back",
+    }
+}
+
+const fn what_is_not_known_after(part: FirstPart) -> &'static str {
+    match part {
+        FirstPart::TheBranch => {
+            "whether the rest of the note was written, and this session is not to count on it"
+        }
+        FirstPart::WhatComesNext => {
+            "whether this session still holds the work, and it is not to count on it"
+        }
+    }
+}
+
+fn how_it_goes_on(command: &Command) -> String {
+    format!(
+        "hivemind keeps nothing of `hivemind work {} {}` for later. The command can be run again with the same words, and `hivemind work list` shows who holds the work.",
+        command.act.word(),
+        command.name.text()
+    )
+}
+
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -199,10 +239,24 @@ impl fmt::Display for Failure {
             ),
             Self::NotKnown(command, cause) => write!(
                 formatter,
-                "{} It is not known whether the record was written, and this session is not to count on it. hivemind keeps nothing of `hivemind work {} {}` for later. The command can be run again with the same words, and `hivemind work list` shows who holds the work.",
+                "{} It is not known whether the record was written, and this session is not to count on it. {}",
                 in_one_line(&cause.to_string()),
-                command.act.word(),
-                command.name.text()
+                how_it_goes_on(command)
+            ),
+            Self::RestRefused(command, part, refusal) => write!(
+                formatter,
+                "{}, and {}. {} The command can be run again with the same words.",
+                what_was_written(command, *part),
+                what_was_not_done_after(*part),
+                why_it_was_refused(command, refusal)
+            ),
+            Self::RestNotKnown(command, part, cause) => write!(
+                formatter,
+                "{} {} before that. It is not known {}. {}",
+                in_one_line(&cause.to_string()),
+                what_was_written(command, *part),
+                what_is_not_known_after(*part),
+                how_it_goes_on(command)
             ),
             Self::WorksNotRead(cause) => write!(
                 formatter,
@@ -279,6 +333,18 @@ fn line_under_the_entry(command: &Command, work: &Work) -> String {
     }
 }
 
+fn line_on_a_work_that_the_session_does_not_hold(command: &Command) -> String {
+    let place = match &command.given.place {
+        Place::NotSaid => String::new(),
+        Place::WithoutAnOrganization => " without an organization".to_owned(),
+        Place::Of(organization) => format!(" of the organization {}", in_one_line(organization)),
+    };
+    format!(
+        "This session does not hold the work {}{place}.\n",
+        command.name.text()
+    )
+}
+
 const fn unsent_for_the_session(cause: session_of_a_command::Failure) -> Failure {
     Failure::NothingSent(Unsent::Session(cause))
 }
@@ -346,8 +412,12 @@ pub fn give(
 ) -> Result<Written, Failure> {
     let mut server = server_of(own)?;
     find_the_words_of(&command, folder_of_claude_code).map_err(Failure::NothingSent)?;
-    match command.send_to(&mut server) {
-        Ok(Answer::Done(work)) => Ok(Written {
+    let Outcome {
+        written_before,
+        answer,
+    } = command.send_to(&mut server);
+    match (answer, written_before) {
+        (Ok(Answer::Done(work)), _) => Ok(Written {
             text: format!(
                 "{}\n{}{}",
                 how_a_work_is_after(command.act),
@@ -357,7 +427,15 @@ pub fn give(
             told_to_the_terminal: told_after(command.act, &work)
                 .and_then(|told| told.unless_a_work_has(&command.session)),
         }),
-        Ok(Answer::Refused(refusal)) => Err(Failure::Refused(Box::new(command), refusal)),
-        Err(cause) => Err(Failure::NotKnown(Box::new(command), cause)),
+        (Ok(Answer::NotHeldByTheSession), _) => Ok(Written {
+            text: line_on_a_work_that_the_session_does_not_hold(&command),
+            told_to_the_terminal: Told::of_no_work().unless_a_work_has(&command.session),
+        }),
+        (Ok(Answer::Refused(refusal)), None) => Err(Failure::Refused(Box::new(command), refusal)),
+        (Ok(Answer::Refused(refusal)), Some(part)) => {
+            Err(Failure::RestRefused(Box::new(command), part, refusal))
+        }
+        (Err(cause), None) => Err(Failure::NotKnown(Box::new(command), cause)),
+        (Err(cause), Some(part)) => Err(Failure::RestNotKnown(Box::new(command), part, cause)),
     }
 }

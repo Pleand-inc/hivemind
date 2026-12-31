@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::field::Field;
 use crate::identifier::Identifier;
 use crate::name_of_a_work::{NameInTheRecord, NameOfAWork, is_written_as_a_name};
-use crate::requests::{self, Server, WholeAnswer};
+use crate::requests::{
+    self, LONGEST_WAIT, LONGEST_WAIT_OF_A_HOOK, Method, Request, Server, WholeAnswer,
+};
 use crate::session_of_a_command::Session;
 
 const MOST_CHARACTERS_OF_A_REASON: usize = 50;
@@ -47,7 +49,7 @@ pub enum Act {
     Complete,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum Place {
     WithoutAnOrganization,
@@ -75,7 +77,7 @@ pub struct Given {
     pub request: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<String>,
-    #[serde(rename = "part", skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub number_of_a_part: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<String>,
@@ -83,13 +85,13 @@ pub struct Given {
     pub waits: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub branch: Option<NotedBranch>,
-    #[serde(rename = "organization", skip_serializing_if = "Place::is_not_said")]
+    #[serde(skip)]
     pub place: Place,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Command {
     pub act: Act,
     pub name: NameOfAWork,
@@ -99,7 +101,10 @@ pub struct Command {
 
 #[derive(Serialize)]
 struct Body {
-    session: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    done: Option<bool>,
     #[serde(flatten)]
     given: Given,
 }
@@ -212,7 +217,20 @@ pub enum Refusal {
 #[derive(Debug)]
 pub enum Answer {
     Done(Work),
+    NotHeldByTheSession,
     Refused(Refusal),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum FirstPart {
+    TheBranch,
+    WhatComesNext,
+}
+
+#[derive(Debug)]
+pub struct Outcome {
+    pub written_before: Option<FirstPart>,
+    pub answer: Result<Answer, Failure>,
 }
 
 #[derive(Deserialize)]
@@ -235,8 +253,8 @@ struct AnswerWithAWork {
 
 #[derive(Deserialize)]
 #[serde(expecting = "an object")]
-struct AnswerWithARefusal {
-    refused: String,
+struct Reason {
+    code: String,
     #[serde(default)]
     holder: Field<Holder>,
     #[serde(default)]
@@ -247,9 +265,35 @@ struct AnswerWithARefusal {
     _others: IgnoredAny,
 }
 
+#[derive(Deserialize)]
+#[serde(expecting = "an object")]
+struct AnswerWithARefusal {
+    error: Reason,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+fn percent_encoded(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
 impl Place {
-    const fn is_not_said(&self) -> bool {
-        matches!(self, Self::NotSaid)
+    fn in_a_query(&self) -> Option<String> {
+        match self {
+            Self::NotSaid => None,
+            Self::WithoutAnOrganization => Some("organization=".to_owned()),
+            Self::Of(organization) => {
+                Some(format!("organization={}", percent_encoded(organization)))
+            }
+        }
     }
 
     fn is_answered_with(&self, answered: &Self) -> bool {
@@ -329,26 +373,31 @@ impl Act {
         }
     }
 
-    const fn state_after_it(self) -> &'static str {
+    const fn state_that_it_asks_for(self) -> Option<&'static str> {
         match self {
-            Self::Start | Self::Claim | Self::Request | Self::Tick | Self::Untick | Self::Note => {
-                "held"
-            }
-            Self::Open | Self::Release => "open",
-            Self::Complete => "done",
-        }
-    }
-
-    const fn leaves_the_session_on_the_work(self) -> bool {
-        match self {
-            Self::Start
-            | Self::Claim
+            Self::Start => Some("held"),
+            Self::Open => Some("open"),
+            Self::Complete => Some("done"),
+            Self::Claim
             | Self::Request
             | Self::Tick
             | Self::Untick
             | Self::Note
-            | Self::Complete => true,
-            Self::Open | Self::Release => false,
+            | Self::Release => None,
+        }
+    }
+
+    const fn mark_that_it_writes(self) -> Option<bool> {
+        match self {
+            Self::Tick => Some(true),
+            Self::Untick => Some(false),
+            Self::Start
+            | Self::Open
+            | Self::Claim
+            | Self::Request
+            | Self::Note
+            | Self::Release
+            | Self::Complete => None,
         }
     }
 }
@@ -357,9 +406,9 @@ fn is_a_word_of_a_refusal(word: &str) -> bool {
     word.len() <= MOST_CHARACTERS_OF_A_REASON && is_written_as_a_name(word)
 }
 
-impl AnswerWithARefusal {
+impl Reason {
     fn refusal(self) -> Option<Refusal> {
-        match self.refused.as_str() {
+        match self.code.as_str() {
             "exists" => Some(Refusal::Exists(self.holder.read())),
             "held" => Some(Refusal::HeldByAnotherSession(self.holder.read())),
             "no-words" | "name-not-said" => Some(Refusal::NameNotSaid),
@@ -388,29 +437,76 @@ impl AnswerWithARefusal {
 
 impl Command {
     fn has_written_into(&self, work: &Work) -> bool {
-        match self.act {
-            Act::Request => self.given.has_its_request_in(work),
-            Act::Tick => work.has_a_part_that_is(true, self.given.number_of_a_part),
-            Act::Untick => work.has_a_part_that_is(false, self.given.number_of_a_part),
-            Act::Start | Act::Open | Act::Claim | Act::Note | Act::Release | Act::Complete => true,
-        }
+        let has_the_mark = self
+            .act
+            .mark_that_it_writes()
+            .is_none_or(|done| work.has_a_part_that_is(done, self.given.number_of_a_part));
+        has_the_mark && (self.act != Act::Request || self.given.has_its_request_in(work))
     }
 
     fn is_done_in(&self, answered: &WorkAfterACommand) -> bool {
-        let session = self
-            .act
-            .leaves_the_session_on_the_work()
-            .then(|| self.session.at_the_server().text());
+        let session = (self.act != Act::Open).then(|| self.session.at_the_server().text());
         answered.work.name.text() == self.name.text()
-            && answered.state == self.act.state_after_it()
+            && answered.state == self.act.state_that_it_asks_for().unwrap_or("held")
             && answered.session.as_deref() == session
             && self.given.place.is_answered_with(&answered.work.place)
             && self.has_written_into(&answered.work)
     }
 
+    fn path(&self) -> String {
+        let session = self.session.at_the_server().text();
+        let asks = Some(format!("session={session}"));
+        let (below_the_work, asks) = match self.act {
+            Act::Claim | Act::Release => (format!("/holders/{session}"), None),
+            Act::Note if self.given.branch.is_some() => ("/branches".to_owned(), asks),
+            Act::Tick
+            | Act::Untick
+            | Act::Start
+            | Act::Open
+            | Act::Request
+            | Act::Note
+            | Act::Complete => (
+                self.given
+                    .number_of_a_part
+                    .map_or_else(String::new, |number| format!("/parts/{number}")),
+                asks,
+            ),
+        };
+        let words: Vec<_> = [asks, self.given.place.in_a_query()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let query = if words.is_empty() {
+            String::new()
+        } else {
+            format!("?{}", words.join("&"))
+        };
+        format!("/works/{}{below_the_work}{query}", self.name.text())
+    }
+
+    fn method(&self) -> Result<Method, serde_json::Error> {
+        let body = || {
+            serde_json::to_string(&Body {
+                state: self.act.state_that_it_asks_for().map(str::to_owned),
+                done: self.act.mark_that_it_writes(),
+                given: self.given.clone(),
+            })
+        };
+        match (self.act, &self.given.branch) {
+            (Act::Release, _) => Ok(Method::Delete),
+            (Act::Note, Some(branch)) => serde_json::to_string(branch).map(Method::Post),
+            (Act::Start | Act::Open | Act::Claim, _) => body().map(Method::Put),
+            (Act::Request | Act::Tick | Act::Untick | Act::Note | Act::Complete, _) => {
+                body().map(Method::Patch)
+            }
+        }
+    }
+
     fn read(&self, answer: &WholeAnswer) -> Result<Answer, Failure> {
+        let another_status = Failure::Request(requests::Failure::AnotherStatus(answer.status));
         match answer.status {
-            StatusCode::OK => {
+            StatusCode::NO_CONTENT if self.act == Act::Release => Ok(Answer::NotHeldByTheSession),
+            StatusCode::OK if self.act != Act::Release => {
                 let answered: AnswerWithAWork = answer.read().map_err(Failure::Request)?;
                 if self.is_done_in(&answered.work) {
                     Ok(Answer::Done(answered.work.work))
@@ -418,29 +514,82 @@ impl Command {
                     Err(Failure::OfAnotherCommand)
                 }
             }
-            StatusCode::CONFLICT => answer
+            StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND | StatusCode::CONFLICT => answer
                 .read::<AnswerWithARefusal>()
-                .map_err(Failure::Request)?
-                .refusal()
+                .ok()
+                .and_then(|answer| answer.error.refusal())
                 .map(Answer::Refused)
-                .ok_or(Failure::Request(requests::Failure::AnotherStatus(
-                    answer.status,
-                ))),
-            status => Err(Failure::Request(requests::Failure::AnotherStatus(status))),
+                .ok_or(another_status),
+            _ => Err(another_status),
         }
     }
 
-    pub fn send_to(&self, server: &mut Server) -> Result<Answer, Failure> {
-        let body = Body {
-            session: self.session.at_the_server().text().to_owned(),
-            given: self.given.clone(),
+    fn send_in_one_request_to(&self, server: &mut Server) -> Result<Answer, Failure> {
+        let request = Request {
+            method: self.method().map_err(Failure::NotPutIntoJson)?,
+            path: self.path(),
         };
-        let body = serde_json::to_string(&body).map_err(Failure::NotPutIntoJson)?;
-        let path = format!("/works/{}/{}", self.name.text(), self.act.word());
         let answer = server
-            .whole_answer_to(&path, &body)
+            .whole_answer_to(request, LONGEST_WAIT)
             .map_err(Failure::Request)?;
         self.read(&answer)
+    }
+
+    fn in_two(&self) -> Option<(FirstPart, [Self; 2])> {
+        let Given {
+            progress,
+            waits,
+            next,
+            branch,
+            ..
+        } = &self.given;
+        let has_a_text = [progress, waits, next].into_iter().any(Option::is_some);
+        let with_the_texts = || Self {
+            act: Act::Note,
+            given: Given {
+                branch: None,
+                ..self.given.clone()
+            },
+            ..self.clone()
+        };
+        match self.act {
+            Act::Note if has_a_text && branch.is_some() => {
+                Some((FirstPart::TheBranch, [self.clone(), with_the_texts()]))
+            }
+            Act::Release if next.is_some() => {
+                Some((FirstPart::WhatComesNext, [with_the_texts(), self.clone()]))
+            }
+            Act::Start
+            | Act::Open
+            | Act::Claim
+            | Act::Request
+            | Act::Tick
+            | Act::Untick
+            | Act::Note
+            | Act::Release
+            | Act::Complete => None,
+        }
+    }
+
+    pub fn send_to(&self, server: &mut Server) -> Outcome {
+        let Some((part, [first, rest])) = self.in_two() else {
+            return Outcome {
+                written_before: None,
+                answer: self.send_in_one_request_to(server),
+            };
+        };
+        let answer = first.send_in_one_request_to(server);
+        if matches!(answer, Ok(Answer::Done(_))) {
+            Outcome {
+                written_before: Some(part),
+                answer: rest.send_in_one_request_to(server),
+            }
+        } else {
+            Outcome {
+                written_before: None,
+                answer,
+            }
+        }
     }
 }
 
@@ -464,8 +613,11 @@ pub fn works_told_after_a_following(
             .collect(),
     };
     let body = serde_json::to_string(&following).map_err(requests::Failure::NotPutIntoJson)?;
-    let path = format!("/sessions/{}/follow", later.text());
-    works_in(&server.whole_answer_to_a_hook(&path, &body)?)
+    let request = Request {
+        method: Method::Patch(body),
+        path: format!("/sessions/{}", later.text()),
+    };
+    works_in(&server.whole_answer_to(request, LONGEST_WAIT_OF_A_HOOK)?)
 }
 
 pub fn works_told_to(
@@ -476,5 +628,9 @@ pub fn works_told_to(
     let query = session.map_or_else(String::new, |session| {
         format!("?session={}", session.text())
     });
-    works_in(&server.whole_answer_at(&format!("/works{query}"), longest)?)
+    let request = Request {
+        method: Method::Get,
+        path: format!("/works{query}"),
+    };
+    works_in(&server.whole_answer_to(request, longest)?)
 }

@@ -53,11 +53,14 @@ fn a_person_leaves() {
     };
     assert_eq!(
         request.line,
-        format!("POST /hivemind/sessions/{S}/leave HTTP/1.1")
+        format!("PATCH /hivemind/sessions/{S} HTTP/1.1")
     );
-    assert_eq!(request.body, "{}");
+    assert_eq!(request.body, r#"{"state":"left"}"#);
     assert_eq!(request.header("authorization"), Some("Bearer k-3f9a"));
-    assert_eq!(request.header("content-type"), Some("application/json"));
+    assert_eq!(
+        request.header("content-type"),
+        Some("application/merge-patch+json")
+    );
     let headers: Vec<_> = request
         .headers
         .iter()
@@ -149,7 +152,7 @@ fn a_leaving_on_the_way_to_the_server() {
     assert_ends_without_a_word(&left_with(hook.env("ALL_PROXY", second.address())));
     assert_eq!(behind_a_proxy.said(), [told_the_leaving_of(S)]);
 
-    let elsewhere = format!("{}/sessions/{S}/leave", second.address());
+    let elsewhere = format!("{}/sessions/{S}", second.address());
     let redirected = LeftSession::answered_with(vec![redirect(307, &elsewhere)]);
     assert_says_that_it_is_not_known(&redirected.is_left(), "307");
     assert_eq!(redirected.said(), [told_the_leaving_of(S)]);
@@ -172,7 +175,7 @@ fn a_leaving_at_two_addresses_of_the_server() {
 
         assert_eq!(
             left.said(),
-            [format!("POST {before}/sessions/{S}/leave {{}}")]
+            [format!(r#"PATCH {before}/sessions/{S} {{"state":"left"}}"#)]
         );
     }
 }

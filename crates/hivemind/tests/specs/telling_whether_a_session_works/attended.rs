@@ -47,7 +47,7 @@ fn which_sessions_give_a_sign() {
     let arrivals = session.server.arrivals_within(LONGER_THAN_A_LOOK);
     let mut signs: Vec<_> = said_in(&arrivals)
         .into_iter()
-        .filter(|said| said.contains("/sign"))
+        .filter(|said| said.starts_with("PATCH /sessions/"))
         .collect();
     signs.sort_unstable();
     assert_eq!(signs, [sign_of(R, IDLE), sign_of(S, IDLE)]);
