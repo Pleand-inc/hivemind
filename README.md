@@ -12,6 +12,7 @@ What is built is these commands. No server comes with them.
 | `hivemind hook remove` | The person | Ends that, for the open sessions too |
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
 | `hivemind check take` | The person or `hivemind` itself | Takes one check that a member of an organization sent, and [runs it in a closed place](#the-checks-of-your-organization) |
+| `hivemind check run --organization <text> -- <command>` | The person or a script | Has another computer of the organization [run the command on the code of this checkout](#sending-a-check), and ends as it did |
 | `hivemind session list` | The person | Prints the sessions that live |
 | `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened, and tells a session at each start which works it holds. Tells the server when a person leaves a session at its prompt |
 | `hivemind question ask <identifier>` | Claude Code | Tells the server that the session of a work waits at a question for a permission, and hands an answer of the web to the session |
@@ -373,6 +374,38 @@ It can use the processors, the memory and the disk for as long as the server say
 On Linux the closed place is made by `bwrap`, from the package `bubblewrap`. Where it is missing, or where the system does not let it make a place, no check runs and the server is told so. Ubuntu 24.04 lets it only after an administrator allowed it.
 
 To stop, take the entry out of `checks`. A check that runs goes on to its end.
+
+### Sending a check
+
+In a checkout whose remote `origin` is the repository:
+
+```sh
+hivemind check run --organization Acme -- make test
+```
+
+Another computer of the organization runs the command on the code of your checkout, at its root and without a shell. Your computer waits, prints the output when the command ended, and ends with its exit status. `--ends-after <seconds>` sets a shorter time than the hour after which the other computer ends the command. Ctrl-C ends the check there too.
+
+The code is what your checkout holds at that moment, without a commit made for it:
+
+- Every file that git does not ignore leaves your computer: what you changed, and new files too. Look for a new file that holds a secret and that no ignore file names. The code goes to the server, stands in the database of the organization until the check is over, and goes to the computer that runs it.
+- Only the commits that the remote lacks are sent, 3,000,000 bytes at most. The submodules that are checked out and the repositories within the checkout go along.
+- A file that git keeps with Git LFS arrives as its pointer.
+
+The output is what the command wrote to its standard output and to its standard error, as one text, and of a longer one the last 1,000,000 bytes. Your computer takes it as the other one tells it.
+
+| Status | What happened |
+| --- | --- |
+| That of the command | The command ended |
+| 124 | Its time was over, or it wrote more than the other computer keeps |
+| 75 | No other computer ran it to its end: none takes checks of this repository, none came within 2 minutes, or one could not run it. The line on the standard error says which |
+| 129, 130 or 143 | A signal ended the wait, such as Ctrl-C |
+| 2 | The words of `hivemind check run` do not fit |
+
+With 75, a script runs the command on this computer:
+
+```sh
+hivemind check run --organization Acme -- make test || { [ $? -eq 75 ] && make test; }
+```
 
 ## Checks
 

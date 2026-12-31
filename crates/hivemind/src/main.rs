@@ -5,16 +5,18 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use hivemind::answer_of_a_hook::AnswerAtAStart;
 use hivemind::asking;
+use hivemind::check_on_another_computer;
 use hivemind::cleared_sessions::{self, Note};
 use hivemind::command_line::{self, Command};
 use hivemind::command_on_the_record;
 use hivemind::companion;
 use hivemind::detached;
 use hivemind::ended_sessions;
+use hivemind::ending_signals::EndingSignals;
 use hivemind::event_of_a_hook::{self, Event};
 use hivemind::following::{Followed, ReadWorks};
 use hivemind::hook::{self, Opened};
@@ -55,6 +57,8 @@ enum Failure {
     Accompany(companion::Failure),
     CallNotCounted(kept_questions::Failure),
     Check(run_of_a_check::Failure),
+    CheckEnded(check_on_another_computer::End),
+    CheckWithoutAnEnd(Box<check_on_another_computer::Failure>),
     CommandOnTheRecord(command_on_the_record::Failure),
     CompanionNotStarted(detached::Failure),
     CompanionsNotCounted(own_folder::Failure),
@@ -73,6 +77,7 @@ enum Failure {
     Show(record::Failure),
     OpenFiles(open_files::Failure),
     SettingsOfClaudeCode(settings_of_claude_code::Failure),
+    SignalsNotHeld(Errno),
     Take(take::Failure),
     Tell(tell::Failure),
     Watch(watcher::Failure),
@@ -105,6 +110,12 @@ impl fmt::Display for Failure {
             Self::Accompany(cause) => cause.fmt(formatter),
             Self::CallNotCounted(cause) => cause.fmt(formatter),
             Self::Check(cause) => cause.fmt(formatter),
+            Self::CheckEnded(end) => end.fmt(formatter),
+            Self::CheckWithoutAnEnd(cause) => cause.fmt(formatter),
+            Self::SignalsNotHeld(cause) => write!(
+                formatter,
+                "The signals that end the command could not be waited for: {cause}"
+            ),
             Self::NotDetached(cause) => write!(
                 formatter,
                 "The run of the check could not leave the terminal: {cause}"
@@ -500,6 +511,30 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
     printed.map_err(Failure::NotPrinted)
 }
 
+fn run_a_check_on_another_computer(
+    order: &check_on_another_computer::Order,
+    own: &OwnFolder,
+) -> Result<(), Failure> {
+    let without_an_end = |cause| Failure::CheckWithoutAnEnd(Box::new(cause));
+    let signals = EndingSignals::held_from_now_on().map_err(Failure::SignalsNotHeld)?;
+    let mut check =
+        check_on_another_computer::made_for(order, own, &signals).map_err(without_an_end)?;
+    let clock = Clock {
+        now: Instant::now,
+        pause: |time| signals.one_within(time),
+    };
+    let end = check
+        .end(&clock, &mut |line| eprintln!("{line}"))
+        .map_err(without_an_end)?;
+    print(&end.output).map_err(Failure::NotPrinted)?;
+    if end.status() == 0 {
+        eprintln!("{end}");
+        Ok(())
+    } else {
+        Err(Failure::CheckEnded(end))
+    }
+}
+
 fn take_one_check(own: &OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
     detached::detach().map_err(Failure::NotDetached)?;
@@ -580,6 +615,7 @@ fn question_of_the_session(
 fn run(command: &Command) -> Result<(), Failure> {
     let own = || own_folder().map_err(Failure::OwnFolderNotKnown);
     match command {
+        Command::CheckRun(order) => run_a_check_on_another_computer(order, &own()?),
         Command::CheckTake => take_one_check(&own()?),
         Command::HookAdd => add_the_hook(),
         Command::HookRemove => remove_the_hook(&own()?),
@@ -652,7 +688,13 @@ fn status_after(command: &Command) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
             eprintln!("{failure}");
-            ExitCode::FAILURE
+            if let Failure::CheckEnded(end) = failure {
+                ExitCode::from(end.status())
+            } else if let Failure::CheckWithoutAnEnd(cause) = failure {
+                ExitCode::from(cause.status())
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }

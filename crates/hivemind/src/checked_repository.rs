@@ -31,7 +31,8 @@ pub struct WrittenRepository {
     reads: Vec<PathBuf>,
 }
 
-fn is_a_name(text: &str) -> bool {
+#[must_use]
+pub fn is_a_name(text: &str) -> bool {
     (1..=LONGEST_NAME).contains(&text.len())
         && text
             .bytes()

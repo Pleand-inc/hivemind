@@ -172,10 +172,14 @@ impl Started {
         self.child.wait().unwrap();
     }
 
-    pub fn ended_by_the_signal_15(self) -> Ran {
+    pub fn ended_by(self, signal: Signal) -> Ran {
         let number = self.process().try_into().unwrap();
-        signal::kill(Pid::from_raw(number), Signal::SIGTERM).unwrap();
+        signal::kill(Pid::from_raw(number), signal).unwrap();
         self.ended()
+    }
+
+    pub fn ended_by_the_signal_15(self) -> Ran {
+        self.ended_by(Signal::SIGTERM)
     }
 
     pub fn ended(mut self) -> Ran {
