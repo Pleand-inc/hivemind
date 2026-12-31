@@ -23,11 +23,20 @@ impl OutputWithoutAName {
         self.0.try_clone().map(Stdio::from)
     }
 
-    pub fn written_until_now(&self) -> io::Result<Vec<u8>> {
-        let length = usize::try_from(self.0.metadata()?.len()).map_err(io::Error::other)?;
-        let mut written = vec![0; length];
-        self.0.read_exact_at(&mut written, 0)?;
+    pub fn length_until_now(&self) -> io::Result<usize> {
+        usize::try_from(self.0.metadata()?.len()).map_err(io::Error::other)
+    }
+
+    pub fn last_written(&self, most: usize) -> io::Result<Vec<u8>> {
+        let length = self.length_until_now()?;
+        let mut written = vec![0; length.min(most)];
+        let start = u64::try_from(length - written.len()).map_err(io::Error::other)?;
+        self.0.read_exact_at(&mut written, start)?;
         Ok(written)
+    }
+
+    pub fn written_until_now(&self) -> io::Result<Vec<u8>> {
+        self.last_written(usize::MAX)
     }
 }
 

@@ -3,8 +3,10 @@
 mod agent;
 mod asking_while_a_session_is_open;
 mod bridges;
+mod checks_of_an_organization;
 mod companions;
 mod computer;
+mod computer_with_checks;
 mod conversation;
 mod following_a_cleared_session;
 mod holding_work;
@@ -19,6 +21,7 @@ mod repository;
 mod requests_to_the_server;
 mod runs;
 mod server;
+mod server_of_checks;
 mod session;
 mod session_at_a_question;
 mod session_on_the_record;

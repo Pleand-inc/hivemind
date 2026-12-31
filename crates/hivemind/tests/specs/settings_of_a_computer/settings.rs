@@ -14,6 +14,7 @@ use crate::computer::{Computer, PROGRAM};
 use crate::quick_watcher::{said_in, seconds};
 use crate::runs::{computer_with, ran_on, ran_with, run_on};
 use crate::server::{Reply, TestServer};
+use crate::server_of_checks::O;
 use crate::session::Session;
 use crate::session_on_the_record::S;
 use crate::signs_of_a_session::{IDLE, ListedSession, sign_of};
@@ -143,6 +144,7 @@ fn a_key_that_does_not_exist() {
         "answers",
         "remind",
         "signs",
+        "checks",
         "agent",
         "sessions",
     ] {
@@ -222,6 +224,44 @@ fn signs_of_another_form() {
 
         assert_eq!(said_in(&arrivals), [""; 0], "{signs}");
         assert!(of_a_person.open.has_its_companion(), "{signs}");
+    }
+}
+
+#[test]
+fn checks_of_another_form() {
+    let entry = |organization: &str, repository: &str, further: &str| {
+        format!(
+            r#"{{"organization":"{organization}","repository":"{repository}","folder":"/engine"{further}}}"#
+        )
+    };
+    let whole = entry(O, "engine", "");
+    let without = |key: &str| {
+        let other = whole.replace(key, "");
+        assert_ne!(other, whole, "{key}");
+        format!("[{other}]")
+    };
+    let each_of_its_own: Vec<_> = (0..101)
+        .map(|number| entry(O, &format!("engine-{number}"), ""))
+        .collect();
+    for checks in [
+        "{}".to_owned(),
+        "null".to_owned(),
+        format!("[{}]", each_of_its_own.join(",")),
+        without(&format!(r#""organization":"{O}","#)),
+        without(r#""repository":"engine","#),
+        without(r#","folder":"/engine""#),
+        format!("[{}]", entry("dd", "engine", "")),
+        format!("[{}]", entry(&O.to_uppercase(), "engine", "")),
+        format!("[{}]", entry(O, "a/b", "")),
+        format!("[{}]", entry(O, "", "")),
+        format!("[{}]", entry(O, &"a".repeat(101), "")),
+        format!("[{}]", whole.replace("/engine", "engine")),
+        format!("[{}]", entry(O, "engine", r#","reads":"/opt""#)),
+        format!("[{}]", entry(O, "engine", r#","reads":["store"]"#)),
+        format!("[{}]", entry(O, "engine", r#","writes":["/opt"]"#)),
+        format!("[{whole},{whole}]"),
+    ] {
+        assert_that_the_key_cannot_have("checks", &checks);
     }
 }
 

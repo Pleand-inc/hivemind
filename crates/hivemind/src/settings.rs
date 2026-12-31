@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 
 use crate::address::Address;
+use crate::checked_repository::{CheckedRepository, WrittenRepository, repositories_in};
 use crate::own_folder::OwnFolder;
 
 #[derive(Clone, Copy, Debug)]
@@ -60,6 +61,10 @@ const STOP: Entry = Entry {
     key: "stop",
     form: "a list of texts with at least one, such as [\"claude\", \"stop\"]",
 };
+const CHECKS: Entry = Entry {
+    key: "checks",
+    form: "a list of at most 100 objects, each with \"organization\", the identifier of an organization, \"repository\", a name of letters, digits, dots, hyphens and underscores, \"folder\", the full path of a checkout of it, and, if you want, \"reads\", a list of full paths. No two are of one repository of one organization",
+};
 
 #[derive(Debug)]
 pub enum Failure {
@@ -85,7 +90,7 @@ impl fmt::Display for Failure {
             ),
             Self::UnknownKey(file, key) => write!(
                 formatter,
-                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"load\", \"answers\", \"remind\", \"signs\", \"agent\", \"sessions\" and \"stop\".",
+                "{} holds the key {key:?}, which hivemind does not know. It knows \"server\", \"folder\", \"take\", \"concurrent\", \"load\", \"answers\", \"remind\", \"signs\", \"agent\", \"sessions\", \"stop\" and \"checks\".",
                 file.display()
             ),
             Self::MissingKey(file, entry) => write!(
@@ -131,6 +136,7 @@ pub struct Settings {
     pub agent: Program,
     pub sessions: Program,
     pub stop: Program,
+    pub checks: Vec<CheckedRepository>,
 }
 
 #[derive(Default, Deserialize)]
@@ -168,6 +174,8 @@ struct Written {
     sessions: Value<Vec<String>>,
     #[serde(default)]
     stop: Value<Vec<String>>,
+    #[serde(default)]
+    checks: Value<Vec<WrittenRepository>>,
     #[serde(flatten)]
     others: BTreeMap<String, Value<()>>,
 }
@@ -270,6 +278,11 @@ fn settings_in(written: Written, file: &Path) -> Result<Settings, Failure> {
             .narrowed(program_in)
             .given(STOP, file)?
             .unwrap_or_else(|| claude_code_with(&["stop"])),
+        checks: written
+            .checks
+            .narrowed(repositories_in)
+            .given(CHECKS, file)?
+            .unwrap_or_default(),
     })
 }
 

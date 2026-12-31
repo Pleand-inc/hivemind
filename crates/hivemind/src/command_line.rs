@@ -15,6 +15,7 @@ const ADDRESS: &str = "address";
 const NUMBER: &str = "number";
 
 pub enum Command {
+    CheckTake,
     HookAdd,
     HookRemove,
     HookRun,
@@ -51,10 +52,19 @@ fn group(name: &'static str) -> clap::Command {
         .arg_required_else_help(true)
 }
 
+fn commands_of_the_checks() -> clap::Command {
+    group("check")
+        .about("The checks that members of your organizations have other computers run")
+        .subcommand(clap::Command::new("take").about(
+            "Take one check of a repository that \"checks\" of the settings names, and run it in a closed place: without the network, and without your files",
+        ))
+}
+
 fn commands() -> clap::Command {
     group("hivemind")
         .version(env!("CARGO_PKG_VERSION"))
         .about(env!("CARGO_PKG_DESCRIPTION"))
+        .subcommand(commands_of_the_checks())
         .subcommand(
             group("hook")
                 .about("The hook by which an open session of Claude Code has this computer take work, is told the works that it holds, and lets go of them when its person leaves it at the prompt")
@@ -181,6 +191,7 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
     let (act, words) = words.subcommand()?;
     let given = |name| words.get_one::<OsString>(name).cloned();
     match (group, act) {
+        ("check", "take") => Some(Command::CheckTake),
         ("hook", "add") => Some(Command::HookAdd),
         ("hook", "remove") => Some(Command::HookRemove),
         ("hook", "run") => Some(Command::HookRun),

@@ -250,7 +250,7 @@ impl Reply {
 }
 
 impl Request {
-    fn from(stream: &mut impl Read) -> Option<Self> {
+    pub fn from(stream: &mut impl Read) -> Option<Self> {
         let mut reader = BufReader::new(stream);
         let mut head = Vec::new();
         loop {
