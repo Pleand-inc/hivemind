@@ -4,6 +4,7 @@ use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, value_parser};
 use crate::command_on_the_record::Order;
 use crate::record_of_works::{Act, Given, NotedBranch, Place};
 
+const EARLIER_WORD_OF_ADD: &str = "open";
 const NAME: &str = "name";
 const WHAT: &str = "what";
 const PROGRESS: &str = "progress";
@@ -182,7 +183,8 @@ pub fn commands_that_take_a_name_alone() -> [Command; 8] {
         command_that_writes_a_new_work(
             Act::Open,
             "Write a work down that another session is to do",
-        ),
+        )
+        .alias(EARLIER_WORD_OF_ADD),
         command_on_a_name(
             Act::Claim,
             "<name> [--said <text>]",

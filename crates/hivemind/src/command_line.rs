@@ -203,7 +203,7 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
         }),
         ("work", "list") => Some(Command::WorkList),
         ("work", "note") => on_the_record(Act::Note, words),
-        ("work", "open") => on_the_record(Act::Open, words),
+        ("work", "add") => on_the_record(Act::Open, words),
         ("work", "release") => on_the_record(Act::Release, words),
         ("work", "request") => on_the_record(Act::Request, words),
         ("work", "show") => given(IDENTIFIER).map(Command::WorkShow),

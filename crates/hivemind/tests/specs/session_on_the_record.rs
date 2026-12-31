@@ -34,7 +34,7 @@ pub const START: Act = Act {
     request: "",
 };
 pub const OPEN: Act = Act {
-    word: "open",
+    word: "add",
     values: &["--what", "Move the button to the left"],
     state: "open",
     session: None,

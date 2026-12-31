@@ -5,6 +5,7 @@ mod commands;
 mod compared_words;
 mod conversations;
 mod conversations_that_are_not_read;
+mod earlier_word_of_add;
 mod entries;
 mod faults;
 pub mod left_behind;
