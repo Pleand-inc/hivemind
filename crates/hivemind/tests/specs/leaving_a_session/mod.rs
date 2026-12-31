@@ -4,6 +4,7 @@ mod failed;
 mod left_behind;
 mod not_told;
 mod other_ends;
+mod stayed_behind;
 mod told;
 
 use std::process::Command;
