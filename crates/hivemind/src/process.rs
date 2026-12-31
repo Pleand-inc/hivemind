@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::path::Path;
 
 use hivemind_rules::is_the_process;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,13 @@ pub struct Process {
     pub number: u32,
     pub began: u64,
     pub boot: Option<String>,
+}
+
+#[must_use]
+pub fn variable_that_names_the_home(home: &Path) -> OsString {
+    let mut variable = OsString::from("HOME=");
+    variable.push(home);
+    variable
 }
 
 impl Process {

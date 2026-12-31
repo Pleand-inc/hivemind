@@ -20,7 +20,7 @@ env:
   TESTS_2: |-
     --package hivemind --test specs -- asking_while_a_session_is_open:: following_a_cleared_session:: hook_of_claude_code:: leaving_a_session:: telling_a_person_what_to_mend:: telling_a_session_its_works:: telling_a_terminal_the_work:: telling_whether_a_session_works:: companions::
   TESTS_3: |-
-    --package hivemind --test specs -- questions_of_a_session:: watching_a_session:: quick_watcher::
+    --package hivemind --test specs -- checks_of_an_organization:: questions_of_a_session:: watching_a_session:: quick_watcher::
 
 defaults:
   run:
@@ -83,6 +83,13 @@ jobs:
           cargo clippy --version
           node --version
           command -v lsof
+      - name: Let the closed place of a check be made
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 3 }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+          sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --version
       - &format
         name: Check the format
         if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}

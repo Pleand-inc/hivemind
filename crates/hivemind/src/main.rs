@@ -36,6 +36,7 @@ use hivemind::record;
 use hivemind::reminder;
 use hivemind::requests::Server;
 use hivemind::round::Rounds;
+use hivemind::run_of_a_check;
 use hivemind::session_of_a_command::{Session, session_of_claude_code, session_that_runs_it};
 use hivemind::settings::{self, Settings};
 use hivemind::settings_of_claude_code::{self, SettingsFile};
@@ -45,12 +46,14 @@ use hivemind::tell;
 use hivemind::terminal_of_a_session::{Terminal, Told};
 use hivemind::watch::Clock;
 use hivemind::watcher;
+use nix::errno::Errno;
 
 enum Failure {
     OwnFolderNotKnown(own_folder::Failure),
     OwnPathNotKnown(own_path::Failure),
     Accompany(companion::Failure),
     CallNotCounted(kept_questions::Failure),
+    Check(run_of_a_check::Failure),
     CommandOnTheRecord(command_on_the_record::Failure),
     CompanionNotStarted(detached::Failure),
     CompanionsNotCounted(own_folder::Failure),
@@ -65,6 +68,7 @@ enum Failure {
     Leaving(leaving::Failure),
     LeavingNotSent(Box<Self>),
     List(living_sessions::Failure),
+    NotDetached(Errno),
     Show(record::Failure),
     OpenFiles(open_files::Failure),
     SettingsOfClaudeCode(settings_of_claude_code::Failure),
@@ -99,6 +103,11 @@ impl fmt::Display for Failure {
             Self::OwnPathNotKnown(cause) => cause.fmt(formatter),
             Self::Accompany(cause) => cause.fmt(formatter),
             Self::CallNotCounted(cause) => cause.fmt(formatter),
+            Self::Check(cause) => cause.fmt(formatter),
+            Self::NotDetached(cause) => write!(
+                formatter,
+                "The run of the check could not leave the terminal: {cause}"
+            ),
             Self::CommandOnTheRecord(cause) => cause.fmt(formatter),
             Self::CompanionNotStarted(cause) => cause.fmt(formatter),
             Self::Event(cause) => cause.fmt(formatter),
@@ -477,6 +486,15 @@ fn take_one_work(own: OwnFolder) -> Result<(), Failure> {
     printed.map_err(Failure::NotPrinted)
 }
 
+fn take_one_check(own: &OwnFolder) -> Result<(), Failure> {
+    open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
+    detached::detach().map_err(Failure::NotDetached)?;
+    let home = home().map_err(Failure::OwnFolderNotKnown)?;
+    let notice = run_of_a_check::run(own, home).map_err(Failure::Check)?;
+    eprintln!("{notice}");
+    Ok(())
+}
+
 fn accompany_the_process_with(number: u32, own: OwnFolder) -> Result<(), Failure> {
     open_files::close_all_but_the_standard_ones().map_err(Failure::OpenFiles)?;
     let hivemind = own_path()?;
@@ -548,6 +566,7 @@ fn question_of_the_session(
 fn run(command: &Command) -> Result<(), Failure> {
     let own = || own_folder().map_err(Failure::OwnFolderNotKnown);
     match command {
+        Command::CheckTake => take_one_check(&own()?),
         Command::HookAdd => add_the_hook(),
         Command::HookRemove => remove_the_hook(&own()?),
         Command::HookRun => match WhatHappened::read_from(io::stdin().lock()) {

@@ -11,6 +11,7 @@ What is built is these commands. No server comes with them.
 | `hivemind hook show` | The person | Prints whether the computer asks for work, what it met last, what became of the last sign of an open session, and whether the sessions of works tell their questions |
 | `hivemind hook remove` | The person | Ends that, for the open sessions too |
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
+| `hivemind check take` | The person or `hivemind` itself | Takes one check that a member of an organization sent, and [runs it in a closed place](#the-checks-of-your-organization) |
 | `hivemind session list` | The person | Prints the sessions that live |
 | `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened, and tells a session at each start which works it holds. Tells the server when a person leaves a session at its prompt |
 | `hivemind question ask <identifier>` | Claude Code | Tells the server that the session of a work waits at a question for a permission, and hands an answer of the web to the session |
@@ -336,6 +337,40 @@ A terminal can show in the row of a tab which work its session is at. The termin
 - A command and a start wait for the program 1 second at most, and end it then. A telling that failed changes nothing of what they print, and nobody is told of it. To see why a row stays empty, run `echo '{}' | "$HANJI_HOLDER" tell` in a command of the session: hanji then prints why it takes no telling, and changes nothing when it does.
 - Without the variable nothing is run. `"remind": false` in the settings ends the telling at a start, and none ends the one after a command.
 - Any terminal can take part by giving the variable to the programs in it, with the path of a program that takes these two texts.
+
+## The checks of your organization
+
+A computer can run checks, such as the tests of a repository, that another member of an organization sent to the server. It does so only for the repositories that you name in `~/.hivemind/settings.json`:
+
+```json
+{
+  "checks": [
+    {
+      "organization": "01890a5d-ac96-774b-bcce-b302099a8057",
+      "repository": "engine",
+      "folder": "/srv/projects/engine",
+      "reads": ["/home/ada/.cargo/registry"]
+    }
+  ]
+}
+```
+
+`folder` is your checkout of the repository. A check gets its commits from there and from what the sender added, and your files, your branch and your index stay as they are. When a commit is missing, `git fetch` runs in the checkout.
+
+While a session of Claude Code is open, its companion asks for a check every 30 seconds, unless the computer is busy or a check is at work. `hivemind check take` asks once. `take` has nothing to do with it, and one check runs at a time.
+
+A check runs in a closed place:
+
+- It writes only into a folder of its own, which is deleted after it.
+- It reads that folder, the system and the installed programs, and none of your other files. `reads` opens further folders for reading, such as the folder in which a package manager keeps what it loaded. Open none that holds a key. With the store of `pnpm`, the command of the check needs `pnpm install --offline --frozen-lockfile --frozen-store`.
+- It has no network. On macOS that holds for `127.0.0.1` too, so a test that starts a server of its own fails there.
+- It does not reach your keychain, your clipboard, your screen or your other programs.
+
+It can use the processors, the memory and the disk for as long as the server says, an hour at most. What it writes to its output goes to the server. On macOS a program of a check that hides from `hivemind` can go on after the check, and it stays in the closed place.
+
+On Linux the closed place is made by `bwrap`, from the package `bubblewrap`. Where it is missing, or where the system does not let it make a place, no check runs and the server is told so. Ubuntu 24.04 lets it only after an administrator allowed it.
+
+To stop, take the entry out of `checks`. A check that runs goes on to its end.
 
 ## Checks
 

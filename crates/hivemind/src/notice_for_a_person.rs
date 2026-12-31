@@ -100,7 +100,7 @@ fn on_the_answer(cause: &requests::Failure, settings: &Path) -> Option<String> {
         | requests::Failure::NotPutIntoJson(_)
         | requests::Failure::NoAnswerWithin(_)
         | requests::Failure::NoAnswer(_)
-        | requests::Failure::TooLarge
+        | requests::Failure::TooLarge(_)
         | requests::Failure::NoJson(_)
         | requests::Failure::AnotherForm(_)
         | requests::Failure::AnotherValue(_) => None,

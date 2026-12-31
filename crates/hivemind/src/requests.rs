@@ -49,7 +49,7 @@ pub enum Failure {
     NoAnswerWithin(Duration),
     NoAnswer(ureq::Error),
     AnotherStatus(StatusCode),
-    TooLarge,
+    TooLarge(u64),
     NoJson(serde_json::Error),
     AnotherForm(serde_json::Error),
     AnotherValue(Field),
@@ -82,9 +82,9 @@ impl fmt::Display for Failure {
                 "The server answered with the status {}.",
                 status.as_u16()
             ),
-            Self::TooLarge => write!(
+            Self::TooLarge(most) => write!(
                 formatter,
-                "The answer of the server is larger than {MOST_BYTES_OF_AN_ANSWER} bytes."
+                "The answer of the server is larger than {most} bytes."
             ),
             Self::NoJson(place) => write!(
                 formatter,
@@ -299,8 +299,8 @@ impl Step {
 }
 
 fn failure_of_an_answer(cause: ureq::Error, longest: Duration) -> Failure {
-    if matches!(cause, ureq::Error::BodyExceedsLimit(_)) {
-        Failure::TooLarge
+    if let ureq::Error::BodyExceedsLimit(most) = cause {
+        Failure::TooLarge(most)
     } else if matches!(cause, ureq::Error::Timeout(_)) {
         Failure::NoAnswerWithin(longest)
     } else {
@@ -332,12 +332,12 @@ fn work_in(given: GivenWork) -> Result<Work, Failure> {
     })
 }
 
+fn first_of_the_body(answer: &mut Response<Body>, most: u64) -> Result<Vec<u8>, ureq::Error> {
+    answer.body_mut().with_config().limit(most).read_to_vec()
+}
+
 fn body_of(mut answer: Response<Body>, longest: Duration) -> Result<Vec<u8>, Failure> {
-    answer
-        .body_mut()
-        .with_config()
-        .limit(MOST_BYTES_OF_AN_ANSWER)
-        .read_to_vec()
+    first_of_the_body(&mut answer, MOST_BYTES_OF_AN_ANSWER)
         .map_err(|cause| failure_of_an_answer(cause, longest))
 }
 
@@ -484,6 +484,20 @@ impl Server {
     ) -> Result<WholeAnswer, Failure> {
         self.answer_to(request, longest)
             .and_then(|answer| WholeAnswer::of(answer, longest))
+    }
+
+    pub fn answer_of_at_most(
+        &mut self,
+        most: u64,
+        request: Request,
+    ) -> Result<WholeAnswer, Failure> {
+        let mut answer = self.answer_to(request, LONGEST_WAIT)?;
+        let body = first_of_the_body(&mut answer, most)
+            .map_err(|cause| failure_of_an_answer(cause, LONGEST_WAIT))?;
+        Ok(WholeAnswer {
+            status: answer.status(),
+            body,
+        })
     }
 
     pub fn next_work(&mut self) -> Result<Option<Work>, Failure> {

@@ -1,3 +1,4 @@
+use std::fmt;
 use std::fs;
 use std::time::SystemTime;
 
@@ -115,4 +116,15 @@ impl LastRound {
 pub enum Failure {
     NotPutIntoJson(serde_json::Error),
     NotKept(own_folder::Failure),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotPutIntoJson(cause) => {
+                write!(formatter, "The round could not be put into JSON: {cause}")
+            }
+            Self::NotKept(cause) => cause.fmt(formatter),
+        }
+    }
 }

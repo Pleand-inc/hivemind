@@ -1,10 +1,12 @@
 use std::ffi::OsString;
+use std::path::Path;
 
 use libproc::bsd_info::BSDInfo;
 use libproc::proc_pid::pidinfo;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
-use crate::process::Process;
+use crate::closed_place::home_in;
+use crate::process::{Process, variable_that_names_the_home};
 
 const MICROSECONDS_OF_A_SECOND: u64 = 1_000_000;
 
@@ -31,6 +33,32 @@ pub fn arguments_of(number: u32) -> Option<Vec<OsString>> {
         .process(process)
         .map(|process| process.cmd().to_vec())
         .filter(|arguments| !arguments.is_empty())
+}
+
+#[must_use]
+pub fn processes_of_the_place(place: &Path) -> Vec<i32> {
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing()
+            .with_environ(UpdateKind::Always)
+            .with_cwd(UpdateKind::Always),
+    );
+    let variable = variable_that_names_the_home(&home_in(place));
+    system
+        .processes()
+        .values()
+        .filter(|process| {
+            process.environ().contains(&variable)
+                || process
+                    .cwd()
+                    .is_some_and(|folder| folder.starts_with(place))
+        })
+        .filter_map(|process| i32::try_from(process.pid().as_u32()).ok())
+        .collect()
 }
 
 #[must_use]
