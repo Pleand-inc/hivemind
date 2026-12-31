@@ -104,6 +104,62 @@ fn one_name_in_three_places() {
 }
 
 #[test]
+fn the_person_of_a_holder_and_an_opener() {
+    for (opener, told) in [
+        (
+            r#"{"session":"9f8e7d6c","computer":"ben-desk","person":"Ben Lee"}"#,
+            "9f8e7d6c of Ben Lee on ben-desk",
+        ),
+        (
+            r#"{"session":"9f8e7d6c","person":"Ben Lee"}"#,
+            "9f8e7d6c of Ben Lee",
+        ),
+        (r#"{"session":"9f8e7d6c"}"#, "9f8e7d6c"),
+    ] {
+        assert_eq!(
+            entry_of_a_work_with(&format!(
+                r#""holder":{{"session":"0a1b2c3d","computer":"ada-laptop","person":"Ada Park","state":"alive"}},"opener":{opener},"request":"r""#
+            )),
+            format!(
+                "  paint-the-door\n    holder: 0a1b2c3d of Ada Park on ada-laptop, alive\n    opener: {told}\n    request: r\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn the_person_that_a_work_is_for() {
+    for (person, line) in [
+        (r#","for":"Ada Park""#, "    for: Ada Park\n"),
+        (r#","for":null"#, ""),
+        (r#","for":"""#, ""),
+        ("", ""),
+    ] {
+        let work = format!(
+            r#""name":"oil-the-lift","opener":{{"session":"9f8e7d6c"}},"request":"r"{person}"#
+        );
+        let entry = |holder: &str| {
+            format!("  oil-the-lift\n{holder}    opener: 9f8e7d6c\n{line}    request: r\n")
+        };
+
+        let ran = listed(&format!(
+            r#"{{"yours":[{{{work}}}],"others":[{{{work},"holder":{{"session":"0a1b2c3d"}}}}],"free":[{{{work}}}]}}"#
+        ));
+
+        assert_done(&ran);
+        assert_eq!(
+            ran.output,
+            format!(
+                "Held by this session:\n{}Held by other sessions:\n{}Held by no session:\n{}",
+                entry(""),
+                entry("    holder: 0a1b2c3d\n"),
+                entry("")
+            )
+        );
+    }
+}
+
+#[test]
 fn values_that_are_missing() {
     for (beside_the_session, told) in [
         (r#""computer":"ada-laptop""#, " on ada-laptop"),

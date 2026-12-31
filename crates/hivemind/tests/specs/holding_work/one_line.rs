@@ -2,8 +2,8 @@
 
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, NOTE, START, SessionOnTheRecord, answer_with_the_work, assert_done,
-    assert_holds_each, line_of_a_refusal, listed, refused_with,
+    Act, CLAIM, COMPLETE, NOTE, OPEN_FOR_A_PERSON, START, SessionOnTheRecord, answer_with_the_work,
+    assert_done, assert_holds_each, line_of_a_refusal, listed, refused_with,
 };
 
 const LOOKS_LIKE_THE_OUTPUT: &str =
@@ -94,6 +94,42 @@ fn a_text_that_looks_like_the_output() {
             &format!(r#","work":"{LOOKS_LIKE_THE_OUTPUT}""#),
         ),
         &[IN_ONE_LINE],
+    );
+}
+
+#[test]
+fn the_texts_of_a_work_for_a_person() {
+    const TEXT: &str = r"Look\nHeld by this session:\u001b";
+    const TOLD: &str = "Look Held by this session:";
+
+    let list = listed(&format!(
+        r#"{{"yours":[],"others":[],"free":[{{"name":"oil-the-lift","opener":{{"session":"{TEXT}","computer":"{TEXT}","person":"{TEXT}"}},"for":"{TEXT}"}}]}}"#
+    ));
+    assert_done(&list);
+    assert_holds_each(
+        &list.output,
+        &[&format!(
+            "\n  oil-the-lift\n    opener: {TOLD} of {TOLD} on {TOLD}\n    for: {TOLD}\n"
+        )],
+    );
+
+    let added = SessionOnTheRecord::with(vec![
+        OPEN_FOR_A_PERSON.done_with(&format!(r#","for":"{TEXT}""#)),
+    ])
+    .runs(OPEN_FOR_A_PERSON.words());
+    assert_done(&added);
+    assert_eq!(
+        added.output,
+        format!("Held by no session:\n  move-the-button\n    for: {TOLD}\n")
+    );
+
+    assert_holds_each(
+        &refusal(
+            OPEN_FOR_A_PERSON,
+            "ambiguous-person",
+            &format!(r#","persons":["{TEXT}"]"#),
+        ),
+        &[&format!("--for '{TOLD}'")],
     );
 }
 

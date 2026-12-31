@@ -62,6 +62,38 @@ Held by no session:
 }
 
 #[test]
+fn two_works_of_other_sessions() {
+    assert_prints(
+        r#"{"yours":[],"others":[{"name":"sweep-the-hall","holder":{"session":"0a1b2c3d"}},{"name":"air-the-attic","holder":{"session":"0a1b2c3d"}}],"free":[]}"#,
+        r"Held by this session:
+  none
+Held by other sessions:
+  sweep-the-hall
+    holder: 0a1b2c3d
+  air-the-attic
+    holder: 0a1b2c3d
+Held by no session:
+  none
+",
+    );
+}
+
+#[test]
+fn a_work_for_a_person_in_each_of_the_three_groups() {
+    assert_prints(
+        r#"{"yours":[{"name":"oil-the-lift","forYou":true,"youOpened":true}],"others":[{"name":"paint-the-door","holder":{"session":"0a1b2c3d"},"forYou":true}],"free":[{"name":"sweep-the-hall","forYou":false,"youOpened":null}]}"#,
+        r"Held by this session:
+  oil-the-lift
+Held by other sessions:
+  paint-the-door
+    holder: 0a1b2c3d
+Held by no session:
+  sweep-the-hall
+",
+    );
+}
+
+#[test]
 fn two_places_are_missing() {
     let ran = listed(
         r#"{"yours":[{"name":"move-the-button"}],"others":[],"free":[],"notRead":["Lifts & Sons",null]}"#,

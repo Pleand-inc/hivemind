@@ -1,20 +1,17 @@
-use std::env;
 use std::fs;
 use std::io;
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
 use crate::check::Check;
 use crate::closed_place::{self, ClosedPlace};
+use crate::git::{branch_of_the_part, git_in, git_without_settings_in, word_for_commits_of};
 use crate::line_of_the_checks::{Reason, ToldCheck};
 use crate::step_of_a_check::{End, Step};
 
 const LONGEST_MAKING: Duration = Duration::from_secs(600);
 const MOST_BYTES_OF_A_PATH: usize = 10_000;
-const BEGINNING_OF_A_VARIABLE_OF_GIT: &[u8] = b"GIT_";
-const LENGTH_OF_A_COMMIT_IN_SHA_1: usize = 40;
 
 #[derive(Debug)]
 pub enum NoCode {
@@ -33,28 +30,6 @@ pub struct CheckAtWork {
     pub checkout: PathBuf,
     pub place: ClosedPlace,
     pub told: ToldCheck,
-}
-
-fn git_in(folder: &Path) -> Command {
-    let mut git = Command::new("git");
-    for (name, _) in env::vars_os() {
-        if name.as_bytes().starts_with(BEGINNING_OF_A_VARIABLE_OF_GIT) {
-            git.env_remove(name);
-        }
-    }
-    git.arg("-C").arg(folder).env("GIT_TERMINAL_PROMPT", "0");
-    git
-}
-
-fn git_without_settings_in(folder: &Path) -> Command {
-    let mut git = git_in(folder);
-    git.env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null");
-    git
-}
-
-fn name_of_the_part(number: usize) -> String {
-    format!("refs/heads/part-{number}")
 }
 
 fn words(words: &[&str]) -> Vec<String> {
@@ -84,16 +59,7 @@ impl CheckAtWork {
     }
 
     fn word_of_the_format(&self) -> &'static str {
-        if self
-            .check
-            .parts
-            .iter()
-            .all(|part| part.commit.len() == LENGTH_OF_A_COMMIT_IN_SHA_1)
-        {
-            "--object-format=sha1"
-        } else {
-            "--object-format=sha256"
-        }
+        word_for_commits_of(self.check.parts.iter().map(|part| part.commit.len()))
     }
 
     fn repositories(&self) -> Vec<PathBuf> {
@@ -161,7 +127,7 @@ impl CheckAtWork {
         for (number, part) in self.check.parts.clone().iter().enumerate() {
             let is_here = self.does(git_without_settings_in(&self.between()).args([
                 "update-ref",
-                &name_of_the_part(number),
+                &branch_of_the_part(number),
                 &part.commit,
             ]))?;
             if !is_here {
@@ -210,7 +176,7 @@ impl CheckAtWork {
             .to_str()
             .ok_or(NoCode::Returned(Reason::NotPrepared))?;
         let folder = format!("./{path}");
-        let name = name_of_the_part(number);
+        let name = branch_of_the_part(number);
         let format = self.word_of_the_format();
         let fetch = ["fetch", "--quiet", "--no-tags", "--depth", "1"];
         Ok([

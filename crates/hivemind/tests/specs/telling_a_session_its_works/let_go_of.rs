@@ -6,7 +6,6 @@ use super::{
     FIRST_LINE, HOLDS_PAINT_THE_DOOR, LET_GO_OF, Start, at_the_time_of_the_scenarios, numbers_of,
 };
 use crate::runs::{copy_of_hivemind_in, ran_with, shell_on, start_with};
-use crate::server::Reply;
 use crate::session_on_the_record::{
     CLAIM, S, SessionOnTheRecord, VARIABLE_OF_THE_SESSION, assert_done, assert_holds_each,
 };
@@ -113,13 +112,8 @@ fn nothing_was_let_go_of() {
     }
 }
 
-#[test]
-fn a_start_after_a_leaving() {
-    let start = Start::of_a_computer_that_takes_no_work();
-    start.session.server.answers_each_list_with(Reply::of(
-        200,
-        &list_with("", r#"{"name":"oil-the-lift","wasYours":true}"#),
-    ));
+fn assert_sends_no_claim_for(free: &str) {
+    let start = Start::answered_with(&list_with("", free));
 
     for source in ["resume", "startup", "compact"] {
         let input = format!(r#"{{"hook_event_name":"SessionStart","source":"{source}"}}"#);
@@ -128,4 +122,14 @@ fn a_start_after_a_leaving() {
 
     let asked = format!("GET /works?session={S} ");
     assert_eq!(start.said(), [(); 3].map(|()| asked.clone()));
+}
+
+#[test]
+fn a_start_after_a_leaving() {
+    assert_sends_no_claim_for(r#"{"name":"oil-the-lift","wasYours":true}"#);
+}
+
+#[test]
+fn a_start_while_a_work_waits_for_the_person() {
+    assert_sends_no_claim_for(r#"{"name":"oil-the-lift","forYou":true}"#);
 }

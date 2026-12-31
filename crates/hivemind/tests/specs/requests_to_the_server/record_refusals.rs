@@ -2,9 +2,9 @@
 
 use crate::server::Reply;
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NOTE, NOTE_WITH_A_BRANCH, OPEN, RELEASE,
-    RELEASE_WITH_NEXT, REQUEST, START, SessionOnTheRecord, TAKING_OVER, TICK, UNTICK,
-    counted_after, line_of_a_refusal, refusal, refused_with,
+    Act, CLAIM, COMPLETE, Counted, EACH_THAT_WRITES, NOTE, NOTE_WITH_A_BRANCH, OPEN,
+    OPEN_FOR_A_PERSON, RELEASE, RELEASE_WITH_NEXT, REQUEST, START, SessionOnTheRecord, TAKING_OVER,
+    TICK, UNTICK, assert_holds_each, counted_after, line_of_a_refusal, refusal, refused_with,
 };
 
 const HOLDER: &str = r#","holder":{"session":"0a1b2c3d"}"#;
@@ -61,6 +61,8 @@ fn each_word() {
             &[r#","organizations":["Acme",null]"#, ""],
         ),
         ("session-of-another-computer", &EACH_THAT_WRITES, &[""]),
+        ("unknown-person", &[OPEN_FOR_A_PERSON], &[""]),
+        ("ambiguous-person", &[OPEN_FOR_A_PERSON], &[""]),
     ] {
         for act in acts {
             for beside in fields {
@@ -150,6 +152,29 @@ fn a_field_of_another_form_beside_the_word() {
 
             assert_eq!(line_after(act, word, &beside), without_the_field);
         }
+    }
+}
+
+#[test]
+fn the_words_on_a_person() {
+    let line_after = |word: &str, beside: &str| {
+        let session = SessionOnTheRecord::with(vec![refused_with(word, beside)]);
+        line_of_a_refusal(&session.runs(OPEN_FOR_A_PERSON.words()))
+    };
+
+    assert_holds_each(
+        &line_after("unknown-person", ""),
+        &["knows no such person", "Ada"],
+    );
+    let without_the_field = line_after("ambiguous-person", "");
+    assert_holds_each(&without_the_field, &["more than one person"]);
+    let with_two = line_after("ambiguous-person", r#","persons":["Ada Park","Ada Lee"]"#);
+    assert_holds_each(&with_two, &["--for 'Ada Park'", "--for 'Ada Lee'"]);
+    for persons in [r#""Ada Park""#, "[7]"] {
+        assert_eq!(
+            line_after("ambiguous-person", &format!(r#","persons":{persons}"#)),
+            without_the_field
+        );
     }
 }
 

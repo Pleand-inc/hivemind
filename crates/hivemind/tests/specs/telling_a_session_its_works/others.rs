@@ -67,6 +67,64 @@ fn works_that_were_let_go_of() {
 }
 
 #[test]
+fn works_for_somebody_else() {
+    const FOR_BEN: &str = r#""opener":{"session":"0a1b2c3d","computer":"ada-laptop","person":"Ada Park"},"for":"Ben Lee""#;
+    let start = Start::answered_with(&format!(
+        r#"{{"yours":[],"others":[{{"name":"paint-the-door","holder":{{"session":"9f8e7d6c"}},{FOR_BEN}}}],"free":[{{"name":"air-the-attic",{FOR_BEN}}}]}}"#
+    ));
+
+    let reminder = start.reminder();
+
+    assert_eq!(
+        reminder.lines().last(),
+        Some(numbers_of(1, 1).as_str()),
+        "{reminder}"
+    );
+    for value in ["0a1b2c3d", "ada-laptop", "Ada Park", "Ben Lee"] {
+        assert!(!reminder.contains(value), "{value}: {reminder}");
+    }
+}
+
+#[test]
+fn works_for_a_person_beside_others() {
+    const HOLDER: &str = r#""holder":{"session":"0a1b2c3d"}"#;
+    let opened = format!(r#"{{"name":"oil-the-lift",{HOLDER},"youOpened":true}}"#);
+    let held_for_the_person = format!(r#"{{"name":"paint-the-door",{HOLDER},"forYou":true}}"#);
+    let of_others = format!("{opened},{held_for_the_person}");
+    let each_of_others = format!(r#"{of_others},{{"name":"wash-the-stairs",{HOLDER}}}"#);
+    let free = r#"{"name":"air-the-attic","forYou":true},{"name":"sweep-the-hall"}"#;
+    for (others, free, done, begin) in [
+        (
+            each_of_others.as_str(),
+            free,
+            r#"{"name":"move-the-button"}"#,
+            "Held by other sessions, beside the ones above: 2. Held by no session, beside the ones above: 1.",
+        ),
+        (
+            &of_others,
+            "",
+            "",
+            "Held by other sessions, beside the ones above: 1. Held by no session: 0.",
+        ),
+        (
+            "",
+            free,
+            "",
+            "Held by other sessions: 0. Held by no session, beside the ones above: 1.",
+        ),
+    ] {
+        let start = Start::answered_with(&format!(
+            r#"{{"yours":[],"others":[{others}],"free":[{free}],"done":[{done}]}}"#
+        ));
+
+        let reminder = start.reminder();
+
+        let line = reminder.lines().last().unwrap();
+        assert!(line.starts_with(begin), "{line}");
+    }
+}
+
+#[test]
 fn two_places_are_missing() {
     for (yours, under_the_label) in [
         ("", "  none that was read"),
