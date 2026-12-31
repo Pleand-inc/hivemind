@@ -1,22 +1,24 @@
 #![cfg(test)]
 
 use std::fs;
-use std::path::Path;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use crate::computer::{Computer, PROGRAM, text_of};
 use crate::hook_of_claude_code::hook_command_of;
-use crate::installing_the_program::{Origin, PATH_OF_THE_SYSTEM, SUMS};
+use crate::installing_the_program::{Origin, PATH_OF_THE_SYSTEM};
 use crate::repository::{lines_of_the_readme, section_of_the_readme, text_of_the_file};
 use crate::runs::{copy_of_hivemind_in, ran_with};
 
-const PACKAGE: &str = "hivemind-macos.pkg";
-const ON_MACOS: &str = "### Installing on macOS";
-const ON_LINUX: &str = "### Installing on Linux";
+const INSTALLING: &str = "## Installing";
+const ANOTHER_VERSION: &str = "### Installing another version";
+const THE_PACKAGE: &str = "### Leaving the package of an earlier release on a Mac";
 const OF_ANOTHER_BUILD: &str = "### When a hook names another build";
 const TAKING_AWAY: &str = "### Taking the program away";
 const FIRST: usize = 0;
 const SECOND: usize = 1;
+const THE_LINE_FOR_THE_HOOK: &str = "~/.local/bin/hivemind hook add\n";
 
 struct Page {
     origin: Origin,
@@ -24,73 +26,74 @@ struct Page {
 }
 
 impl Page {
-    fn new() -> Self {
-        let page = Self {
+    fn for_the(computer: Computer) -> Self {
+        Self {
             origin: Origin::new(),
-            computer: Computer::new(),
-        };
-        let latest = page.origin.path("served/latest/download");
-        fs::create_dir_all(&latest).unwrap();
-        fs::write(latest.join(PACKAGE), "the package").unwrap();
-        let sums = Command::new("shasum")
-            .args(["--algorithm", "256", PACKAGE])
-            .current_dir(&latest)
-            .output()
-            .unwrap();
-        let of_another_file = format!("{}  install.sh\n", "0".repeat(64));
-        fs::write(
-            latest.join(SUMS),
-            [of_another_file.as_bytes(), &sums.stdout].concat(),
-        )
-        .unwrap();
+            computer,
+        }
+    }
+
+    fn with_an_install_script() -> Self {
+        let page = Self::for_the(Computer::new());
         let script = format!(
             "#!/bin/sh\n: > '{}'\n{}",
             page.origin.path("script-ran").display(),
             "# a line of the script\n".repeat(20)
         );
-        fs::write(latest.join("install.sh"), script).unwrap();
-        page.origin.write_the_program("sudo", r#"exec "$@""#);
-        page.origin.write_the_program(
-            "installer",
-            r#"cat "$2" > "$here/package"; echo "$*" > "$here/installer-ran""#,
-        );
+        fs::create_dir_all(page.served_script().parent().unwrap()).unwrap();
+        fs::write(page.served_script(), script).unwrap();
         page
     }
 
-    fn runs(&self, lines: &str) -> Output {
+    fn served_script(&self) -> PathBuf {
+        self.origin.path("served/latest/download/install.sh")
+    }
+
+    fn loses_the_script(&self) {
+        fs::remove_file(self.served_script()).unwrap();
+    }
+
+    fn breaks_the_script_off(&self) {
+        let bytes = fs::read(self.served_script()).unwrap();
+        let most = &bytes[..bytes.len() - 5];
+        fs::write(
+            self.served_script().with_file_name("install.sh.broken-off"),
+            most,
+        )
+        .unwrap();
+    }
+
+    fn runs_with_the_path(&self, path: &str, lines: &str) -> Output {
         Command::new("sh")
             .args(["-c", lines])
             .env_clear()
             .env("HOME", self.computer.home())
             .env("TMPDIR", self.origin.path("temporary"))
-            .env("PATH", self.origin.path_for(&self.computer))
+            .env("PATH", path)
             .output()
             .unwrap()
     }
 
-    fn loses(&self, file: &str) {
-        fs::remove_file(self.origin.path("served/latest/download").join(file)).unwrap();
-    }
-
-    fn breaks_off(&self, file: &str) {
-        let served = self.origin.path("served/latest/download").join(file);
-        let bytes = fs::read(&served).unwrap();
-        let most = &bytes[..bytes.len() - 5];
-        fs::write(served.with_file_name(format!("{file}.broken-off")), most).unwrap();
-    }
-
-    fn assert_that_nothing_ran(&self) {
-        for mark in ["installer-ran", "script-ran"] {
-            assert!(!self.origin.path(mark).exists(), "{mark}");
-        }
+    fn runs(&self, lines: &str) -> Output {
+        self.runs_with_the_path(&self.origin.path_for(&self.computer), lines)
     }
 }
 
-fn installed_program_on(computer: &Computer) {
+fn own_folder_in_local(computer: &Computer) -> PathBuf {
+    computer.local().join("share/hivemind")
+}
+
+fn has_the_versions_installed(computer: &Computer, versions: &[&str]) {
     fs::create_dir_all(computer.folder_of_the_place()).unwrap();
-    copy_of_hivemind_in(&computer.folder_of_the_place());
-    fs::create_dir_all(computer.folder_of_the_notices()).unwrap();
-    fs::write(computer.place_of_the_notices(), "the notices").unwrap();
+    for version in versions {
+        let folder = own_folder_in_local(computer).join("versions").join(version);
+        fs::create_dir_all(&folder).unwrap();
+        let program = copy_of_hivemind_in(&folder);
+        fs::write(folder.join("THIRD-PARTY-NOTICES.txt"), "the notices").unwrap();
+        if version == versions.last().unwrap() {
+            symlink(program, computer.place()).unwrap();
+        }
+    }
 }
 
 fn adds_its_hook(hivemind: &Path, computer: &Computer) {
@@ -111,86 +114,51 @@ fn assert_that_it_says(section: &str, statements: &[&str]) {
 }
 
 #[test]
-fn the_lines_that_install_when_each_file_arrives_whole() {
-    let page = Page::new();
-    let on_macos = page.runs(&lines_of_the_readme(ON_MACOS, FIRST));
-    assert_eq!(on_macos.status.code(), Some(0), "{}", text_of(&on_macos));
-    assert_eq!(
-        fs::read_to_string(page.origin.path("installer-ran")).unwrap(),
-        "-pkg hivemind-macos.pkg -target /\n"
-    );
-    assert_eq!(
-        fs::read_to_string(page.origin.path("package")).unwrap(),
-        "the package"
-    );
-    assert!(!page.origin.path("script-ran").exists());
+fn the_lines_that_install_when_the_script_arrives_whole() {
+    let page = Page::with_an_install_script();
 
-    let on_linux = page.runs(&lines_of_the_readme(ON_LINUX, FIRST));
+    let ran = page.runs(&lines_of_the_readme(INSTALLING, FIRST));
 
-    assert_eq!(on_linux.status.code(), Some(0), "{}", text_of(&on_linux));
+    assert_eq!(ran.status.code(), Some(0), "{}", text_of(&ran));
     assert!(page.origin.path("script-ran").exists());
 }
 
 #[test]
-fn a_package_that_differs_from_its_checksum() {
-    let page = Page::new();
-    let package = page.origin.path("served/latest/download").join(PACKAGE);
-    fs::write(package, "the packagf").unwrap();
-
-    let ran = page.runs(&lines_of_the_readme(ON_MACOS, FIRST));
-
-    assert!(!ran.status.success());
-    page.assert_that_nothing_ran();
-}
-
-#[test]
 fn a_download_that_fails() {
-    for (heading, file) in [
-        (ON_MACOS, PACKAGE),
-        (ON_MACOS, SUMS),
-        (ON_LINUX, "install.sh"),
-    ] {
-        let lines = lines_of_the_readme(heading, FIRST);
-        let fails: fn(&Page, &str) = Page::loses;
-        for goes_wrong in [fails, Page::breaks_off] {
-            let page = Page::new();
-            goes_wrong(&page, file);
+    let lines = lines_of_the_readme(INSTALLING, FIRST);
+    for goes_wrong in [Page::loses_the_script, Page::breaks_the_script_off] {
+        let page = Page::with_an_install_script();
+        goes_wrong(&page);
 
-            let ran = page.runs(&lines);
+        let ran = page.runs(&lines);
 
-            assert!(!ran.status.success(), "{file}");
-            page.assert_that_nothing_ran();
-        }
+        assert!(!ran.status.success(), "{}", text_of(&ran));
+        assert!(!page.origin.path("script-ran").exists());
     }
 }
 
 #[test]
 fn what_the_section_says() {
     let readme = text_of_the_file("README.md");
-    let section = section_of_the_readme("## Installing");
 
     let installing = readme.find("\n## Installing\n").unwrap();
     let setting_up = readme.find("\n## Setting a computer up\n").unwrap();
     assert!(installing < setting_up);
-    for (heading, files) in [
-        (ON_MACOS, &[PACKAGE, SUMS][..]),
-        (ON_LINUX, &["install.sh"]),
-    ] {
-        let lines = lines_of_the_readme(heading, FIRST);
-        assert_eq!(lines.matches("https://").count(), files.len());
-        for file in files {
-            let address =
-                format!(" https://github.com/Pleand-inc/hivemind/releases/latest/download/{file} ");
-            assert!(lines.contains(&address), "{address}");
-        }
-    }
+    let lines = lines_of_the_readme(INSTALLING, FIRST);
+    assert_eq!(lines.matches("https://").count(), 1);
+    assert!(
+        lines.contains(
+            " https://github.com/Pleand-inc/hivemind/releases/latest/download/install.sh "
+        )
+    );
     assert_that_it_says(
-        &section,
+        &section_of_the_readme(INSTALLING),
         &[
-            "The same lines bring a newer version",
-            "releases/download/v0.1.0",
-            "The program needs macOS 11.0 or a newer one",
-            "The program needs the C library of Ubuntu 24.04 or a newer one",
+            "These lines install the newest release on macOS and on Linux",
+            "A version up to `0.4.0` has no `hivemind update`: where one is installed, the lines above bring a newer version",
+            "For one version write `releases/download/v0.5.0` in the place of `releases/latest/download`",
+            "The program for macOS needs macOS 11.0 or a newer one",
+            "the program for Linux needs the C library of Ubuntu 24.04 or a newer one",
             "There is no program for Windows",
             "`cargo build --release --locked` in a clone of this repository writes `target/release/hivemind`",
         ],
@@ -198,26 +166,62 @@ fn what_the_section_says() {
 }
 
 #[test]
-fn the_words_on_the_block() {
+fn the_words_on_the_update() {
     assert_that_it_says(
-        &section_of_the_readme(ON_MACOS),
+        &section_of_the_readme(ANOTHER_VERSION),
         &[
-            "carries no signature of Apple and is not notarized",
-            "macOS does not open it the first time when a browser downloaded it",
-            "After you tried to open it, go to the System Settings, open Privacy & Security, and press Open Anyway",
-            "download with `curl` and do not meet this",
+            "`hivemind update` installs the newest release, and `hivemind update <version>` that version, such as `hivemind update 0.5.0`, also an older one",
+            "The version that was in use before stays on the computer. `hivemind update` with its number puts it in use again without a download",
+            "Nothing looks for a new version by itself",
+            "A companion and a watcher that run go on with the version that they began with",
+            "On a Mac `hivemind update` cannot install a release up to `0.4.0`",
         ],
+    );
+    let readme = text_of_the_file("README.md");
+    let commands = readme
+        .lines()
+        .filter(|line| line.starts_with("| `hivemind update` | The person |"));
+    assert_eq!(commands.count(), 1);
+}
+
+#[test]
+fn the_words_on_the_signature() {
+    assert_that_it_says(
+        &section_of_the_readme(INSTALLING),
+        &[
+            "The program for macOS carries no signature of Apple and is not notarized, so macOS can block a copy that a browser downloaded",
+            "The lines of this section download with `curl` and do not meet this",
+        ],
+    );
+}
+
+#[test]
+fn the_words_on_the_package() {
+    assert_that_it_says(
+        &section_of_the_readme(THE_PACKAGE),
+        &[
+            "The releases up to `0.4.0` had a package for macOS",
+            "Its program stays at `/usr/local/bin/hivemind` after an installation",
+            "When the hook of Claude Code names that program, this line makes it name the new one",
+            "when no session of Claude Code is open that began before, because such a session goes on calling it",
+        ],
+    );
+    assert_eq!(
+        [FIRST, SECOND].map(|block| lines_of_the_readme(THE_PACKAGE, block)),
+        [
+            THE_LINE_FOR_THE_HOOK,
+            "sudo rm -r /usr/local/bin/hivemind /usr/local/share/doc/hivemind\n",
+        ]
     );
 }
 
 #[test]
 fn the_words_on_the_notices() {
     assert_that_it_says(
-        &section_of_the_readme("## Installing"),
+        &section_of_the_readme(INSTALLING),
         &[
             "`THIRD-PARTY-NOTICES.txt` holds the licences of the libraries in the program",
-            "`/usr/local/share/doc/hivemind` on macOS",
-            "`~/.local/share/doc/hivemind` on Linux",
+            "`~/.local/share/hivemind/versions/<version>`",
             "each release holds the file",
         ],
     );
@@ -225,18 +229,14 @@ fn the_words_on_the_notices() {
 
 #[test]
 fn the_words_on_the_hook() {
-    let section = section_of_the_readme(OF_ANOTHER_BUILD);
-
     assert_that_it_says(
-        &section,
+        &section_of_the_readme(OF_ANOTHER_BUILD),
         &["A hook that a build in another folder added goes on naming that build"],
     );
-    for (block, line) in [
-        (FIRST, "/usr/local/bin/hivemind hook add\n"),
-        (SECOND, "~/.local/bin/hivemind hook add\n"),
-    ] {
-        assert_eq!(lines_of_the_readme(OF_ANOTHER_BUILD, block), line);
-    }
+    assert_eq!(
+        lines_of_the_readme(OF_ANOTHER_BUILD, FIRST),
+        THE_LINE_FOR_THE_HOOK
+    );
 }
 
 #[test]
@@ -249,9 +249,9 @@ fn the_words_on_the_folder_that_stays() {
 
 #[test]
 fn the_line_for_a_hook_of_another_build() {
-    let page = Page::new();
+    let page = Page::for_the(Computer::new());
     let computer = &page.computer;
-    installed_program_on(computer);
+    has_the_versions_installed(computer, &["0.5.0"]);
     let build = page.origin.path("build");
     fs::create_dir(&build).unwrap();
     let of_the_build = copy_of_hivemind_in(&build);
@@ -259,21 +259,14 @@ fn the_line_for_a_hook_of_another_build() {
     let before = format!("hook\t{}", of_the_build.display());
     assert_eq!(hook_shown_on(computer), before);
 
-    let line = lines_of_the_readme(OF_ANOTHER_BUILD, SECOND);
-    let ran = Command::new("sh")
-        .args(["-c", &line])
-        .env_clear()
-        .env("HOME", computer.home())
-        .env(
-            "PATH",
-            format!(
-                "{}:{}:{PATH_OF_THE_SYSTEM}",
-                build.display(),
-                computer.folder_of_the_place().display()
-            ),
-        )
-        .output()
-        .unwrap();
+    let ran = page.runs_with_the_path(
+        &format!(
+            "{}:{}:{PATH_OF_THE_SYSTEM}",
+            build.display(),
+            computer.folder_of_the_place().display()
+        ),
+        &lines_of_the_readme(OF_ANOTHER_BUILD, FIRST),
+    );
 
     assert_eq!(ran.status.code(), Some(0), "{}", text_of(&ran));
     let settings = computer.text_of_the_settings_of_claude_code();
@@ -284,34 +277,32 @@ fn the_line_for_a_hook_of_another_build() {
 
 #[test]
 fn the_lines_that_take_the_program_away() {
-    let page = Page::new();
-    let computer = Computer::with_the_key("a-key");
-    installed_program_on(&computer);
-    adds_its_hook(&computer.place(), &computer);
-    let key = fs::read(computer.key_file()).unwrap();
-    let page = Page { computer, ..page };
-
-    let ran = page.runs(&lines_of_the_readme(TAKING_AWAY, SECOND));
-
+    let page = Page::for_the(Computer::with_the_key("a-key"));
     let computer = &page.computer;
+    has_the_versions_installed(computer, &["0.5.0", "0.6.0"]);
+    adds_its_hook(&computer.place(), computer);
+    let key = fs::read(computer.key_file()).unwrap();
+
+    let ran = page.runs_with_the_path(PATH_OF_THE_SYSTEM, &lines_of_the_readme(TAKING_AWAY, FIRST));
+
     assert_eq!(ran.status.code(), Some(0), "{}", text_of(&ran));
     assert_eq!(hook_shown_on(computer), "hook\tnone");
-    assert!(!computer.place().exists());
-    assert!(!computer.folder_of_the_notices().exists());
+    assert!(!computer.place().is_symlink());
+    assert!(!own_folder_in_local(computer).exists());
     assert_eq!(fs::read(computer.key_file()).unwrap(), key);
 }
 
 #[test]
 fn a_hook_that_cannot_be_taken_out() {
-    let page = Page::new();
+    let page = Page::for_the(Computer::new());
     let computer = &page.computer;
-    installed_program_on(computer);
+    has_the_versions_installed(computer, &["0.5.0"]);
     computer.keeps_as_settings_of_claude_code("[]");
     let before = computer.files_in_local();
 
-    let ran = page.runs(&lines_of_the_readme(TAKING_AWAY, SECOND));
+    let ran = page.runs(&lines_of_the_readme(TAKING_AWAY, FIRST));
 
     assert!(!ran.status.success());
     assert_eq!(computer.files_in_local(), before);
-    assert_eq!(before.len(), 2);
+    assert_eq!(before.len(), 3);
 }

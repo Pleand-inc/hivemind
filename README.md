@@ -13,6 +13,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work take` | The person | Takes one work from the server and starts a session for it |
 | `hivemind check take` | The person or `hivemind` itself | Takes one check that a member of an organization sent, and [runs it in a closed place](#the-checks-of-your-organization) |
 | `hivemind session list` | The person | Prints the sessions that live |
+| `hivemind update` | The person | Installs the newest release, or the version that is named after it, as [Installing another version](#installing-another-version) says |
 | `hivemind hook run` | Claude Code | Starts the companion of a session that a person opened, and tells a session at each start which works it holds. Tells the server when a person leaves a session at its prompt |
 | `hivemind question ask <identifier>` | Claude Code | Tells the server that the session of a work waits at a question for a permission, and hands an answer of the web to the session |
 | `hivemind question settle <identifier>` | Claude Code | Keeps that a call ran, so that its question ends after a yes at the terminal |
@@ -43,29 +44,9 @@ The specs are in `specs/`, one folder a part, and a change to them is a unit in 
 
 ## Installing
 
-A [release](https://github.com/Pleand-inc/hivemind/releases) holds a package for macOS and an archive for each of the two kinds of Linux, on x86-64 and on arm64. There is no program for Windows. The lines for each system install the newest release. The same lines bring a newer version later: they replace the program at its place, and a hook that names it stays as it is.
+A [release](https://github.com/Pleand-inc/hivemind/releases) holds an archive for macOS, on Apple silicon and Intel alike, and one for each of the two kinds of Linux, on x86-64 and on arm64. The program for macOS needs macOS 11.0 or a newer one, and the program for Linux needs the C library of Ubuntu 24.04 or a newer one. There is no program for Windows.
 
-`releases/latest/download` in the lines is the newest release. For one version write `releases/download/v0.1.0` in its place, with the number of that version. An older version is installed over a newer one in the same way.
-
-### Installing on macOS
-
-The program needs macOS 11.0 or a newer one. These lines compare the package with its checksum and install it as `/usr/local/bin/hivemind`, for Apple silicon and Intel alike:
-
-```sh
-(
-  cd "$(mktemp -d)" &&
-    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/hivemind-macos.pkg &&
-    curl -fsSLO https://github.com/Pleand-inc/hivemind/releases/latest/download/SHA256SUMS &&
-    grep ' hivemind-macos.pkg$' SHA256SUMS | shasum --algorithm 256 --check &&
-    sudo installer -pkg hivemind-macos.pkg -target /
-)
-```
-
-The package carries no signature of Apple and is not notarized. So macOS does not open it the first time when a browser downloaded it. After you tried to open it, go to the System Settings, open Privacy & Security, and press Open Anyway beside the name of the package. The lines above download with `curl` and do not meet this.
-
-### Installing on Linux
-
-The program needs the C library of Ubuntu 24.04 or a newer one. These lines save the install script and start it, and it puts the program at `~/.local/bin/hivemind`:
+These lines install the newest release on macOS and on Linux. They save the install script and start it when it arrived whole, and it puts the program at `~/.local/bin/hivemind`:
 
 ```sh
 (
@@ -75,7 +56,37 @@ The program needs the C library of Ubuntu 24.04 or a newer one. These lines save
 )
 ```
 
-The script needs no rights of an administrator. It compares the archive with its checksum and starts the program once before it replaces an earlier one. It says when `~/.local/bin` is not in your `PATH`.
+The script needs no rights of an administrator. It compares the archive with its checksum and starts the program once before it puts it in use. When `~/.local/bin` is not in your `PATH`, it gives the line that puts it there.
+
+For one version write `releases/download/v0.5.0` in the place of `releases/latest/download`, with the number of that version.
+
+### Installing another version
+
+`hivemind update` installs the newest release, and `hivemind update <version>` that version, such as `hivemind update 0.5.0`, also an older one. A version up to `0.4.0` has no `hivemind update`: where one is installed, the lines above bring a newer version.
+
+- The version that was in use before stays on the computer. `hivemind update` with its number puts it in use again without a download. Every other version is deleted.
+- Nothing looks for a new version by itself.
+- A companion and a watcher that run go on with the version that they began with.
+- A hook that names `~/.local/bin/hivemind` stays as it is and starts the version in use.
+- On a Mac `hivemind update` cannot install a release up to `0.4.0`, because these hold no archive for macOS.
+
+### Leaving the package of an earlier release on a Mac
+
+The releases up to `0.4.0` had a package for macOS. Its program stays at `/usr/local/bin/hivemind` after an installation. When the hook of Claude Code names that program, this line makes it name the new one:
+
+```sh
+~/.local/bin/hivemind hook add
+```
+
+Delete the program of the package when no session of Claude Code is open that began before, because such a session goes on calling it:
+
+```sh
+sudo rm -r /usr/local/bin/hivemind /usr/local/share/doc/hivemind
+```
+
+### A copy that a browser downloaded on a Mac
+
+The program for macOS carries no signature of Apple and is not notarized, so macOS can block a copy that a browser downloaded. The lines of this section download with `curl` and do not meet this.
 
 ### Building it where no file of a release fits
 
@@ -83,17 +94,11 @@ With Rust and a compiler of C, `cargo build --release --locked` in a clone of th
 
 ### The licences of the libraries
 
-`THIRD-PARTY-NOTICES.txt` holds the licences of the libraries in the program. An installation puts it into `/usr/local/share/doc/hivemind` on macOS and into `~/.local/share/doc/hivemind` on Linux, and each release holds the file under that name.
+`THIRD-PARTY-NOTICES.txt` holds the licences of the libraries in the program. An installation puts it beside the program into the folder of the version, `~/.local/share/hivemind/versions/<version>`, and each release holds the file under that name.
 
 ### When a hook names another build
 
-A hook that a build in another folder added goes on naming that build after an installation. This line makes it name the installed program, on macOS:
-
-```sh
-/usr/local/bin/hivemind hook add
-```
-
-and on Linux:
+A hook that a build in another folder added goes on naming that build after an installation. This line makes it name the installed program:
 
 ```sh
 ~/.local/bin/hivemind hook add
@@ -101,18 +106,11 @@ and on Linux:
 
 ### Taking the program away
 
-Take the hook out first, and delete the program only when that succeeded. Otherwise Claude Code shows a hook that failed at the start and at the end of each session. On macOS:
-
-```sh
-/usr/local/bin/hivemind hook remove &&
-  sudo rm -r /usr/local/bin/hivemind /usr/local/share/doc/hivemind
-```
-
-and on Linux:
+Take the hook out first, and delete the program only when that succeeded. Otherwise Claude Code shows a hook that failed at the start and at the end of each session. These lines do both, and delete every version:
 
 ```sh
 ~/.local/bin/hivemind hook remove &&
-  rm -r ~/.local/bin/hivemind ~/.local/share/doc/hivemind
+  rm -r ~/.local/bin/hivemind ~/.local/share/hivemind
 ```
 
 The folder `~/.hivemind` stays, with the settings, the key and the records in it.

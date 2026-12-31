@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::releases::{LOOK_AT_THE_VERSION, PUBLISHING};
+use crate::releases::{
+    INSTALLING_THE_ARCHIVE, LOOK_AT_THE_VERSION, PLACE_OF_THE_INSTALLED_PROGRAM, PUBLISHING,
+    STARTING_ON_LINUX, WRITING_THE_INSTALL_SCRIPT,
+};
 use crate::repository::{Event, Job, Workflow, root, text_of_the_file, workflow};
 
 const BUILDING: [&str; 3] = ["macos", "linux-arm64", "linux-amd64"];
@@ -154,28 +157,57 @@ fn what_holds_a_release_back() {
 fn where_each_program_is_tried() {
     let release = release();
 
-    for (job, archive) in [
-        ("linux-arm64", "hivemind-linux-arm64.tar.gz"),
-        ("linux-amd64", "hivemind-linux-amd64.tar.gz"),
+    for (name, starting, commands) in [
+        ("linux-arm64", STARTING_ON_LINUX, r#"$("$PLACE" --version)"#),
+        ("linux-amd64", STARTING_ON_LINUX, r#"$("$PLACE" --version)"#),
+        (
+            "macos",
+            "Start the installed program as one of each processor",
+            "for half in arm64 x86_64; do\n  said=$(arch \"-$half\" \"$PLACE\" --version)",
+        ),
     ] {
-        let job = &release.jobs[job];
-        assert_eq!(job.env["ARCHIVE"], archive);
-        let trial = job.step("Start the program of the archive").commands();
-        assert!(trial.contains(r#"tar -xzf "files/$ARCHIVE" -C unpacked"#));
-        assert!(trial.contains("unpacked/hivemind --version"));
+        let job = &release.jobs[name];
+        assert_eq!(job.env["ARCHIVE"], format!("hivemind-{name}.tar.gz"));
+        let installing = job.step(INSTALLING_THE_ARCHIVE);
+        assert_eq!(installing.id.as_deref(), Some("installed"));
+        let trial = r#"release/try-archive.sh files/install.sh "files/$ARCHIVE""#;
+        assert!(installing.commands().contains(trial), "{name}");
+        let start = job.step(starting);
+        assert_eq!(start.env["PLACE"], PLACE_OF_THE_INSTALLED_PROGRAM);
+        assert!(start.commands().contains(commands), "{name}");
+        let kept = job.steps.last().unwrap();
+        assert_eq!(kept.with["path"], "files/${{ env.ARCHIVE }}", "{name}");
     }
-    let macos = &release.jobs["macos"];
-    let installation = macos.step("Install the package as a browser would have left it");
-    assert!(
-        installation
-            .commands()
-            .contains("sudo installer -pkg files/hivemind-macos.pkg -target /")
-    );
-    let trial = macos
-        .step("Start the installed program as one of each processor")
-        .commands();
-    assert!(trial.contains("for half in arm64 x86_64"));
-    assert!(trial.contains(r#"arch "-$half" /usr/local/bin/hivemind --version"#));
+}
+
+#[test]
+fn one_way_to_write_the_install_script() {
+    let release = release();
+    let of_the_publishing = release.jobs[PUBLISHING].step(WRITING_THE_INSTALL_SCRIPT);
+
+    for job in BUILDING {
+        let writing = release.jobs[job].step(WRITING_THE_INSTALL_SCRIPT);
+        assert_eq!(writing, of_the_publishing, "{job}");
+    }
+}
+
+#[test]
+fn what_is_looked_at_in_the_signature_of_the_program_for_macos() {
+    let release = release();
+    let step =
+        "Fail when a half of the installed program has another signature than one made ad hoc";
+
+    let looking = release.jobs["macos"].step(step);
+
+    assert_eq!(looking.env["PLACE"], PLACE_OF_THE_INSTALLED_PROGRAM);
+    for part in [
+        r#"codesign --verify --strict --all-architectures "$PLACE""#,
+        "for half in arm64 x86_64",
+        "'Signature=adhoc'",
+        "'TeamIdentifier=not set'",
+    ] {
+        assert!(looking.commands().contains(part), "{part}");
+    }
 }
 
 #[test]

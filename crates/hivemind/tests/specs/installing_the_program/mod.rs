@@ -1,15 +1,13 @@
 #![cfg(test)]
 
-mod last_step;
-mod oldest_macos;
-#[cfg(target_os = "macos")]
-mod package;
 mod place;
 mod readme;
 mod refusals;
 mod replacing;
 mod script;
 mod shell;
+#[cfg(target_os = "macos")]
+mod signature;
 
 use std::collections::BTreeMap;
 use std::fs;
