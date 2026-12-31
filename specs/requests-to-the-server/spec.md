@@ -14,6 +14,11 @@ When a computer asks for a work:
 - It asks for one work at a time, and by itself for none while as many sessions are at work there as its person allows.
 - A computer that does not ask can be turned off, have no open session, or have enough to do. The server cannot tell which.
 
+What a server does with a key:
+
+- It answers each request whose key it does not know, and each one that has no key, with 401. It does so at every address of this spec, whatever else would speak against the request, and changes nothing.
+- It gives 401 for nothing else. What the person of a known key may not do has another status. So the computer can take 401 at each address as word that the key is to be set anew.
+
 What a server does:
 
 - It decides which work a computer gets, and gives a work to one computer at a time. It gives a computer no work of a kind that the computer did not name.
@@ -55,6 +60,7 @@ What a server does with a question:
 
 What a server does with the record:
 
+- When it keeps no record of works, it answers `GET /works` and each command with 404 and the body `{"error":{"code":"no-record","message":"<text>"}}`, and with 401 where it does not know the key. To a computer, a 404 to `GET /works` without that code says that the address is wrong.
 - It decides who holds a work, and gives a work one holder at a time. The computer keeps no rule on that and no copy of the record.
 - It knows from the key whose computer asks. It can keep works apart by organization: each organization of a person is a place, and works without an organization are one more. Two works in two places can have one name. The server has one place for each key, which is the default of its computer.
 - It takes `start`, `open` and `claim` to the place that the command names, and to the default when it names none.
@@ -1331,7 +1337,7 @@ A status from 200 to 299 says that the server took the leaving, and that the ses
 
 ### Requirement: The status of an answer to the hook says what a person can mend
 
-When the server answers the `GET /works` of the hook with 401, the computer reads that the server does not take the key with which the request came. After 404 and after each status from 300 to 399 it reads that no record of works stands at the address to which the request went. The person has to mend either one on the computer, and is told so as the spec `telling-a-person-what-to-mend` says. After any other answer that gives no list, and after none, the computer reads neither of the two, and the person is told nothing. An answer that is not whole within the 5 seconds counts as none, and one above 1,000,000 bytes as another one, whatever their status is. Else the computer goes by the status alone, and reads neither the body nor the headers for it.
+When the server answers the `GET /works` of the hook with 401, the computer reads that the server does not take the key with which the request came. After 404 without the code `no-record`, and after each status from 300 to 399, it reads that no record of works stands at the address to which the request went. The person has to mend either one on the computer, and is told so as the spec `telling-a-person-what-to-mend` says. After any other answer that gives no list, and after none, the computer reads neither of the two, and the person is told nothing of them. An answer that is not whole within the 5 seconds counts as none, and one above 1,000,000 bytes as another one, whatever their status is. Else the computer goes by the status alone, and reads neither the headers nor, but for that code, the body for it.
 
 #### Scenario: Each status
 
@@ -1345,7 +1351,7 @@ When the server answers the `GET /works` of the hook with 401, the computer read
 
 #### Scenario: An answer that is not there
 
-- **WHEN** the server closes the connection of the hook for S, in other cases answers with 200 and `{}`, with 401 and one byte of the body in each second, and with 401 and 1,000,001 bytes
+- **WHEN** the server closes the connection of the hook for S, in other cases answers with 200 and `{}`, with 401 and with 404 and one byte of the body in each second, with 401, 404 and 307 and 1,000,001 bytes, and with 404 and more than 1,000,000 bytes that begin with `{"error":{"code":"no-record"}}`
 - **THEN** the person is told nothing in any of them
 
 ### Requirement: The computer tells a following with `PATCH /sessions/<session>` and the earlier sessions
@@ -1503,3 +1509,17 @@ When a session gives `release` what comes next, the computer sends the request t
 
 - **WHEN** the server answers `release` of S with 200 and the work with the state `open` and no session, in further cases with 200 and no body, and with 202
 - **THEN** the computer counts the command in none of them as done or as refused
+
+### Requirement: The code `no-record` says that the server keeps no record of works
+
+When the server answers `GET /works` with 404 and the code `no-record`, the computer reads that the server keeps no record of works, at the start of a session and for `hivemind work list`, and says so in place of the status. It reads it from no other status and from no other code, and prints nothing of `message`.
+
+#### Scenario: The code
+
+- **WHEN** the server answers `GET /works` with 404 and `{"error":{"code":"no-record","message":"This server keeps no works."}}`, and in another case with 404 and `{"error":{"code":"no-record"}}`, and the hook runs for S, and `hivemind work list` runs
+- **THEN** the notice, the reminder and the standard error of the command say that the server keeps no record of works, and none of them holds `404` or `This server keeps no works`
+
+#### Scenario: Another answer
+
+- **WHEN** the server answers `GET /works` with 404 and `{"error":{"code":"missing"}}`, in other cases with 404 and `{"error":"no-record"}`, with 404 and `no-record`, and with 307, 403, 409 and 500 and `{"error":{"code":"no-record"}}`, and the hook runs for S, and `hivemind work list` runs
+- **THEN** the person is told after 404 and 307 that no record of works stands at the address, and nothing after the other three, and the standard error of the command names the status in each case and does not say that the server keeps no record

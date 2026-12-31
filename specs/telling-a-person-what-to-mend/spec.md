@@ -46,7 +46,8 @@ The notice is one line. It gives the time in UTC at which the hook met the cause
 | The settings cannot be read or used | The path of the file, and where one is, the key in it that is at fault or the cause that the system gives | Correct the file |
 | No key is set, or the file of the key cannot be read or holds none | The path of the file, and the cause that the system gives, where one is | Set the key with `hivemind key set` and a pipe before it |
 | The server answered with 401 | The status, and that the server does not take the key | The same |
-| The server answered with 404 or with a status from 300 to 399 | The status, the path of the settings file, and that no record of works stands at the address in it | Correct `server` there, or set `remind` to `false` when the server keeps no record |
+| The server said that it keeps no record of works | The path of the settings file, and that the server at the address in it keeps no record of works | Write `"remind": false` into it |
+| The server answered with 404 without saying so, or with a status from 300 to 399 | The status, the path of the settings file, and that no record of works stands at the address in it | Correct `server` there |
 | `CLAUDE_CODE_SESSION_ID` holds no id | The name of the variable | Install the newest release of `hivemind`, which may know this version of Claude Code |
 | The records of two works name the session | The identifiers of the two works | Begin a new session |
 | The records of works on the computer cannot be listed | The path of the folder, and the cause that the system gives | Make it a folder that the person can read |
@@ -65,7 +66,12 @@ At 2026-12-30T03:12:05Z hivemind did not reach the record of works. This session
 #### Scenario: No record at the address
 
 - **WHEN** the server answers with 404, and in other cases with 301, with 307 and with 308 and an address, and the hook runs for S
-- **THEN** the notice says that no record of works stands at the address in the settings file, holds the path of that file, `server`, `"remind": false` and the status, and does not hold `hivemind key set`
+- **THEN** the notice says that no record of works stands at the address in the settings file, with the path of that file and the status behind that sentence, then says `Correct "server" there.`, and holds neither `remind` nor `hivemind key set`
+
+#### Scenario: A server that keeps no record
+
+- **WHEN** the server answers with 404 and `{"error":{"code":"no-record","message":"This server keeps no works."}}`, and the hook runs for S
+- **THEN** the notice says that the server at the address in the settings file keeps no record of works, holds the path of that file and `"remind": false`, and holds neither `Correct` nor `This server keeps no works`
 
 #### Scenario: No settings file
 
@@ -86,6 +92,11 @@ At 2026-12-30T03:12:05Z hivemind did not reach the record of works. This session
 
 - **WHEN** neither the settings file nor a key is there, and the hook runs for S
 - **THEN** the notice and the reminder both name the settings file, and neither names the file of the key
+
+#### Scenario: The cause in the notice and in the reminder
+
+- **WHEN** the settings hold `"takes":true` beside the other keys, in other cases no key is set, the server answers with 401, with 404, with 307, and with 404 and the code `no-record`, `CLAUDE_CODE_SESSION_ID` is not set, the records of two works name S, and a file stands in the place of the folder of the records, and the hook runs for S
+- **THEN** the notice and the reminder both hold `takes`, the path of the file of the key, `401`, `404`, `307`, `keeps no record of works`, `CLAUDE_CODE_SESSION_ID`, the identifiers of the two works, and the path of the folder, in turn
 
 #### Scenario: How each notice begins
 
