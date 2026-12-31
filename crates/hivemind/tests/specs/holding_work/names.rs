@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use crate::session_on_the_record::{
-    CLAIM, COMPLETE, EACH_THAT_WRITES, S, SessionOnTheRecord, assert_done, assert_holds_each,
+    CLAIM, COMPLETE, EACH_WITH_A_NAME, S, SessionOnTheRecord, assert_done, assert_holds_each,
     line_of_a_failure,
 };
 use crate::work::W;
@@ -24,7 +24,7 @@ fn names() {
 #[test]
 fn words_that_are_no_name() {
     let session = SessionOnTheRecord::with(Vec::new());
-    for act in EACH_THAT_WRITES {
+    for act in EACH_WITH_A_NAME {
         if act.word == COMPLETE.word {
             continue;
         }
@@ -52,7 +52,7 @@ fn words_that_are_no_name() {
 #[test]
 fn the_identifier_of_a_work() {
     let session = SessionOnTheRecord::with(Vec::new());
-    for act in EACH_THAT_WRITES {
+    for act in EACH_WITH_A_NAME {
         if act.word == COMPLETE.word {
             continue;
         }

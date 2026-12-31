@@ -10,6 +10,7 @@ use hivemind::record::State;
 use super::without_a_path::EACH_THAT_TELLS;
 use super::{MOVE_IT, Printed, Tab, list_with, printed_by, the_work_with};
 use crate::agent::TestAgent;
+use crate::appending::{FREE, HELD, claim_done};
 use crate::companions::{OpenSession, companion_on, variables_of_a_hook};
 use crate::computer::{Computer, PROGRAM};
 use crate::hook_of_claude_code::hook_command_of;
@@ -20,7 +21,9 @@ use crate::runs::{
 use crate::server::{Replies, Reply};
 use crate::session::Session;
 use crate::session_at_a_question::{SessionAtAQuestion, event, event_of_a_call};
-use crate::session_on_the_record::{NOTE_WITH_A_BRANCH, OPEN, RELEASE_WITH_NEXT, refused_with};
+use crate::session_on_the_record::{
+    APPEND, NOTE_WITH_A_BRANCH, OPEN, RELEASE_WITH_NEXT, refused_with,
+};
 use crate::terminal::{HOLDER, TestTerminal};
 use crate::work::{ANOTHER_WORK, KEY, W};
 
@@ -82,6 +85,19 @@ fn commands_that_change_no_work_of_the_session() {
         printed,
         printed_by_commands_that_change_no_work_of_the_session(false)
     );
+}
+
+#[test]
+fn parts_that_are_appended() {
+    for list in [HELD, FREE] {
+        let after_the_list = vec![claim_done(""), APPEND.done(), Reply::taken()];
+        let tab = Tab::of(TestTerminal::new(), after_the_list, list.reply());
+
+        let printed = printed_by(&mut tab.act(APPEND));
+
+        assert_eq!(printed.status, Some(0), "{printed:?}");
+        assert_eq!(tab.terminal.starts(), [""; 0]);
+    }
 }
 
 fn in_a_tab_of(terminal: &TestTerminal, session: &Process, mut command: Command) -> Command {

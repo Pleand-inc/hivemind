@@ -136,7 +136,8 @@ const fn what_else_the_record_does_not_take(given: &Given) -> &'static str {
     }
 }
 
-fn held_by_another_session(holder: Option<&Holder>) -> String {
+#[must_use]
+pub fn held_by_another_session(holder: Option<&Holder>) -> String {
     format!(
         "Another session holds the work{}. This session does not hold it.",
         holder_after(", ", holder)
@@ -162,7 +163,7 @@ const fn how_the_work_is_taken_over(command: &Command) -> &'static str {
     }
 }
 
-fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
+pub fn why_it_was_refused(command: &Command, refusal: &Refusal) -> String {
     match refusal {
         Refusal::Exists(holder) => format!(
             "A work of this name is there{}. `hivemind work claim` takes one that nobody holds.",
@@ -397,7 +398,7 @@ fn session_that_asks(
     }
 }
 
-fn server_of(own: &OwnFolder) -> Result<Server, Failure> {
+pub fn server_of(own: &OwnFolder) -> Result<Server, Failure> {
     server_of_this_computer(own).map_err(|cause| Failure::NothingSent(Unsent::Server(cause)))
 }
 

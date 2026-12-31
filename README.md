@@ -29,6 +29,7 @@ What is built is these commands. No server comes with them.
 | `hivemind work add <name> --what <text>` | A session | Writes a work down that another session is to do, with the same two options or without, and with `--for <person>` one [for another person](#a-work-for-another-person) |
 | `hivemind work claim <name>` | A session | Has the session hold a work that nobody holds, and with `--said <text>` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` | A session | Writes what a person asked for with a work that the session holds: `--request <text>`, the whole list of `--part <text>`, or both |
+| `hivemind work append <name>` | A session | Writes one or more `--part <text>` behind those of a work that nobody holds or that the session holds, and leaves its holder and each other value as they were |
 | `hivemind work tick <name> <number>` | A session | Marks the part with this number as done |
 | `hivemind work untick <name> <number>` | A session | Marks the part with this number as not done |
 | `hivemind work note <name>` | A session | Writes how a work stands that the session holds: `--progress`, `--waits`, `--next`, and `--branch <repository>:<branch>` with or without `--pr <number>` |
@@ -293,6 +294,8 @@ With the hook, a session is told at its start [what it holds](#what-a-session-is
 - `hivemind` keeps nothing of these commands on the computer and sends none of them later.
 - The request is what the person asked for, in the words of the person, and a part is one thing of it that is done or not done. The list shows both, so that the next session sees what was asked and what of it is left.
 - `request` writes the request or the parts in place of those that the work has, such as when the person asks for one thing more. A part that is given again keeps its mark only with the same text. The list can show a long text shortened, and `claim` of a work that the session holds prints the texts whole.
+- `append` puts a part into a work that gathers things which nobody is at yet, without a claim of your own: `hivemind work append loose-screws --part 'The left door squeaks'`. It reads the works, claims the work, writes its parts with the new one behind them and gives it back, so other sessions see it as held for that moment. A work that the session held stays with it. A part that the work has already, to the character, is not written again. When the command ends with 1, its line says whether the parts are written and whether the session may still hold the work, which `hivemind work release` gives back.
+- Give several parts to `append` in one command. Two of these commands that one session runs at the same moment for one work can lose a part of one of them.
 - `complete` ends a work also while parts are not done, and then says how many.
 - A note replaces the values that it names and leaves the others, and the request and its parts too. An empty text empties a value, and a branch is added to those that the work has.
 - Put the words of a person between single quotes in a shell, and write a single quote in them as `'\''`. Between double quotes the shell runs what stands between backticks or in `$(…)`, and puts its output into the request.
@@ -353,6 +356,7 @@ A terminal can show in the row of a tab which work its session is at. The termin
 | --- | --- |
 | After `hivemind work start`, `claim`, `request`, `tick`, `untick` and `note` | The work of the command |
 | After `hivemind work release` and `complete` | No work, also when the session holds others |
+| After `hivemind work append` | Nothing. The row stays as it is |
 | At a start of the session, with the hook, when it holds one work | That work |
 | At a start, when it holds none | No work |
 | At a start, when it holds several, or its works were not read | Nothing. The row stays as it is |

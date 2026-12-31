@@ -2,6 +2,7 @@ pub mod accompanied_session;
 pub mod address;
 pub mod agent;
 pub mod answer_of_a_hook;
+pub mod appended_parts;
 pub mod asking;
 pub mod branches_of_the_remote;
 pub mod calls_that_ran;

@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod agent;
+mod appending;
 mod asking_while_a_session_is_open;
 mod bridges;
 mod checks_of_an_organization;

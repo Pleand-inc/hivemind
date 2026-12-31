@@ -4,7 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 
 use crate::session_on_the_record::{
-    Act, CLAIM, COMPLETE, EACH_THAT_WRITES, NAME, NOTE, OPEN, RELEASE, REQUEST, START,
+    APPEND, Act, CLAIM, COMPLETE, EACH_WITH_A_NAME, NAME, NOTE, OPEN, RELEASE, REQUEST, START,
     SessionOnTheRecord, TICK, UNTICK,
 };
 use crate::work::W;
@@ -48,7 +48,7 @@ fn typed_without_values(act: Act, more: &[&str]) -> Vec<OsString> {
 
 #[test]
 fn each_kind_of_word() {
-    let mut cases: Vec<_> = EACH_THAT_WRITES
+    let mut cases: Vec<_> = EACH_WITH_A_NAME
         .iter()
         .flat_map(|act| {
             [
@@ -110,7 +110,7 @@ fn the_same_faults_at_the_other_commands() {
 #[test]
 fn an_option_that_a_command_does_not_take() {
     let mut cases = vec![typed(&["list", "--color", SECRET])];
-    for act in EACH_THAT_WRITES {
+    for act in EACH_WITH_A_NAME {
         cases.push(typed_with(act, &["--color", SECRET]));
     }
     for option in [
@@ -120,7 +120,7 @@ fn an_option_that_a_command_does_not_take() {
         ["--pr", "12"],
     ] {
         cases.push(typed(&[&["list"][..], &option].concat()));
-        for act in EACH_THAT_WRITES {
+        for act in EACH_WITH_A_NAME {
             if act.word != NOTE.word {
                 cases.push(typed_with(act, &option));
             }
@@ -158,7 +158,7 @@ fn an_option_of_a_note_that_stands_twice_or_without_its_value() {
 
 #[test]
 fn a_text_that_is_not_utf_8() {
-    let mut cases: Vec<_> = EACH_THAT_WRITES
+    let mut cases: Vec<_> = EACH_WITH_A_NAME
         .iter()
         .map(|act| [typed(&[act.word]), vec![no_text()], typed(act.values)].concat())
         .collect();
@@ -221,6 +221,33 @@ fn faults_of_a_request_and_its_parts() {
 }
 
 #[test]
+fn faults_of_the_parts_that_are_appended() {
+    let mut cases = vec![
+        typed(&["append", "--part", SECRET]),
+        typed_without_values(APPEND, &["another-name", "--part", SECRET]),
+        typed_without_values(APPEND, &[]),
+        typed_without_values(APPEND, &["--organization", SECRET]),
+        typed_without_values(APPEND, &["--part"]),
+        [typed_without_values(APPEND, &["--part"]), vec![no_text()]].concat(),
+    ];
+    for white_space in ["", " ", "\n\n", "\t", "\u{a0}", "\u{3000}"] {
+        cases.push(typed_without_values(APPEND, &["--part", white_space]));
+        cases.push(typed_without_values(
+            APPEND,
+            &["--part", SECRET, "--part", white_space],
+        ));
+    }
+    for option in ["--request", "--what", "--next"] {
+        cases.push(typed_without_values(
+            APPEND,
+            &["--part", SECRET, option, SECRET],
+        ));
+    }
+
+    assert_each_sends_nothing(cases);
+}
+
+#[test]
 fn faults_of_the_number_of_a_part() {
     let mut cases = Vec::new();
     for act in [TICK, UNTICK] {
@@ -247,7 +274,7 @@ fn faults_of_the_words_of_a_person() {
         [typed_with(CLAIM, &["--said"]), vec![no_text()]].concat(),
         typed(&["list", "--said", SECRET]),
     ];
-    for act in EACH_THAT_WRITES {
+    for act in EACH_WITH_A_NAME {
         if act.word != CLAIM.word {
             cases.push(typed_with(act, &["--said", SECRET]));
         }
@@ -268,7 +295,7 @@ fn faults_of_the_person_that_a_work_is_for() {
         [add(&[]), vec![no_text()]].concat(),
         typed(&["list", "--for", SECRET]),
     ];
-    for act in EACH_THAT_WRITES {
+    for act in EACH_WITH_A_NAME {
         if act.word != OPEN.word {
             cases.push(typed_with(act, &["--for", SECRET]));
         }
@@ -288,7 +315,7 @@ fn faults_of_the_two_options_on_the_organization() {
         typed(&["list", "--without-organization"]),
         typed(&["complete", W, "--organization", SECRET]),
     ];
-    for act in EACH_THAT_WRITES {
+    for act in EACH_WITH_A_NAME {
         for options in [
             vec!["--organization"],
             vec!["--organization", ""],

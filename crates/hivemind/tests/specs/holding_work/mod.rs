@@ -1,5 +1,9 @@
 #![cfg(test)]
 
+mod appended_parts;
+mod appending_done_in_part;
+mod appending_to_a_place;
+mod appending_without_a_claim;
 mod beside_a_run;
 mod commands;
 mod compared_words;

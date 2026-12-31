@@ -5,6 +5,7 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::process::Command;
 
+use crate::appending;
 use crate::computer::{Computer, PROGRAM};
 use crate::conversation::{ASKED, WORDS, conversation_of, keep, typed};
 use crate::runs::{Ran, computer_with, in_the_environment_of_a_test, ran_with, settings_with};
@@ -23,7 +24,7 @@ pub const NOT_HELD: &str = "This session does not hold the work move-the-button.
 const NOT_KNOWN: &str = "It is not known whether";
 const WROTE_NOTHING: &str = "This command wrote nothing";
 
-const LEFT_IS_NOT_DONE_AND_RIGHT_IS: &str =
+pub const LEFT_IS_NOT_DONE_AND_RIGHT_IS: &str =
     r#","request":"Move it","parts":[{"text":"Left","done":false},{"text":"Right","done":true}]"#;
 
 pub const START: Act = Act {
@@ -107,12 +108,24 @@ pub const COMPLETE: Act = Act {
     session: Some(S),
     request: "",
 };
+pub const APPEND: Act = Act {
+    word: "append",
+    values: &["--part", "Oil it"],
+    state: "held",
+    session: Some(S),
+    request: r#","request":"Move it","parts":[{"text":"Left","done":false},{"text":"Right","done":true},{"text":"Oil it","done":false}]"#,
+};
 pub const ON_A_REQUEST: [Act; 3] = [REQUEST, TICK, UNTICK];
 pub const EACH_BUT_RELEASE: [Act; 8] = [START, OPEN, CLAIM, REQUEST, TICK, UNTICK, NOTE, COMPLETE];
 pub const EACH_THAT_WRITES: [Act; 9] = [
     START, OPEN, CLAIM, REQUEST, TICK, UNTICK, NOTE, RELEASE, COMPLETE,
 ];
-pub const COMMANDS: usize = EACH_THAT_WRITES.len() + 1;
+pub const EACH_WITH_A_NAME: [Act; 10] = [
+    START, OPEN, CLAIM, REQUEST, APPEND, TICK, UNTICK, NOTE, RELEASE, COMPLETE,
+];
+pub const COMMANDS: usize = EACH_WITH_A_NAME.len() + 1;
+const REQUESTS_OF_AN_APPEND: usize = 4;
+pub const REQUESTS_OF_THE_COMMANDS: usize = EACH_THAT_WRITES.len() + REQUESTS_OF_AN_APPEND + 1;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Act {
@@ -257,19 +270,29 @@ impl Act {
 }
 
 pub fn words_of_each_command() -> Vec<Vec<String>> {
-    EACH_THAT_WRITES
+    EACH_WITH_A_NAME
         .map(Act::words)
         .into_iter()
         .chain([vec!["list".to_owned()]])
         .collect()
 }
 
-pub fn done_each() -> Vec<Reply> {
-    EACH_THAT_WRITES
-        .map(Act::done)
+pub fn done_each_for(name: &str, session: &str) -> Vec<Reply> {
+    EACH_WITH_A_NAME
         .into_iter()
+        .flat_map(|act| {
+            if act.word == APPEND.word {
+                appending::done_for(name, session)
+            } else {
+                vec![act.done_for(name, session)]
+            }
+        })
         .chain([Reply::of(200, EMPTY_LIST)])
         .collect()
+}
+
+pub fn done_each() -> Vec<Reply> {
+    done_each_for(NAME, S)
 }
 
 pub fn address_at_which_nothing_listens() -> String {

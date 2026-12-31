@@ -4,9 +4,10 @@ use std::fs;
 
 use hivemind::record::State;
 
+use crate::appending::{FREE, done_after, the_list};
 use crate::runs::ran_with;
 use crate::session_on_the_record::{
-    EACH_THAT_WRITES, NOTE, START, SessionOnTheRecord, assert_done, patched, put,
+    APPEND, EACH_THAT_WRITES, NOTE, START, SessionOnTheRecord, assert_done, patched, put,
 };
 use crate::work::W;
 
@@ -30,16 +31,22 @@ fn each_command_with_each_option() {
         ),
         (vec![], "", ""),
     ] {
-        let session =
-            SessionOnTheRecord::with(EACH_THAT_WRITES.map(|act| act.done_with(answered)).to_vec());
-        for act in EACH_THAT_WRITES {
+        let session = SessionOnTheRecord::with(
+            [
+                EACH_THAT_WRITES.map(|act| act.done_with(answered)).to_vec(),
+                done_after(FREE, answered),
+            ]
+            .concat(),
+        );
+        for act in EACH_THAT_WRITES.into_iter().chain([APPEND]) {
             assert_done(&session.runs(act.words_with(&options)));
         }
 
         let said = session.said();
 
-        assert_eq!(said.len(), EACH_THAT_WRITES.len());
-        for said in said {
+        assert_eq!(said.len(), EACH_THAT_WRITES.len() + 4);
+        assert!(said.contains(&the_list()), "{said:?}");
+        for said in said.into_iter().filter(|said| *said != the_list()) {
             assert_eq!(said.contains("organization"), !named.is_empty(), "{said}");
             assert!(said.contains(&format!("{named} ")), "{said}");
         }
