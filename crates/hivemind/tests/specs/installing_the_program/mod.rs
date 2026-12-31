@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+mod ending_early;
 mod old_place_of_the_notices;
 mod on_the_computer;
 mod one_at_a_time;
