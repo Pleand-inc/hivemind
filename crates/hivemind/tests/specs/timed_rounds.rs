@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hivemind::accompanied_session::AccompaniedSession;
 use hivemind::last_round::LastRound;
+use hivemind::load::Load;
 use hivemind::moment::Moment;
 use hivemind::round::Rounds;
 
@@ -52,10 +53,15 @@ impl TimedRounds {
                     lock_of_the_companion: File::open(PROGRAM).unwrap(),
                 },
                 hivemind: hivemind.to_owned(),
+                load: || None,
             },
             session,
             _open: open,
         }
+    }
+
+    pub const fn have_the_load(&mut self, load: fn() -> Option<Load>) {
+        self.rounds.load = load;
     }
 
     pub fn makes_a_round_at(&self, second: u64) -> bool {

@@ -32,3 +32,8 @@ pub fn arguments_of(number: u32) -> Option<Vec<OsString>> {
         .map(|process| process.cmd().to_vec())
         .filter(|arguments| !arguments.is_empty())
 }
+
+#[must_use]
+pub fn load_of_the_last_minute() -> Option<f64> {
+    System::load_average().ok().map(|load| load.one)
+}

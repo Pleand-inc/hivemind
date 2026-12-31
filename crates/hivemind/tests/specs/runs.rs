@@ -40,7 +40,7 @@ pub struct Ran {
 
 pub fn settings_with(server: &str, agent: &[&str], folder: &Path) -> String {
     format!(
-        r#"{{"server":"{server}","folder":{folder:?},"take":true,"signs":false,"agent":{agent:?}}}"#
+        r#"{{"server":"{server}","folder":{folder:?},"take":true,"load":1000,"signs":false,"agent":{agent:?}}}"#
     )
 }
 

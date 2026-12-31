@@ -50,3 +50,14 @@ pub fn arguments_in(processes: &Path, number: u32) -> Option<Vec<OsString>> {
 pub fn arguments_of(number: u32) -> Option<Vec<OsString>> {
     arguments_in(Path::new(FOLDER_OF_THE_PROCESSES), number)
 }
+
+#[must_use]
+pub fn load_of_the_last_minute_in(processes: &Path) -> Option<f64> {
+    let line = fs::read_to_string(processes.join("loadavg")).ok()?;
+    line.split_ascii_whitespace().next()?.parse().ok()
+}
+
+#[must_use]
+pub fn load_of_the_last_minute() -> Option<f64> {
+    load_of_the_last_minute_in(Path::new(FOLDER_OF_THE_PROCESSES))
+}

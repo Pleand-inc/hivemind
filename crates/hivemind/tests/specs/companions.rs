@@ -111,6 +111,7 @@ fn a_companion_whose_clock_is_five_times_as_quick() {
             .unwrap(),
         own,
         hivemind: env::var_os(PROGRAM_OF_THE_COMPANION).unwrap().into(),
+        load: || None,
     };
     companion::accompany(&rounds, &clock).unwrap();
 }

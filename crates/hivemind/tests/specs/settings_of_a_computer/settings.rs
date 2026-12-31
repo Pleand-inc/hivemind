@@ -36,7 +36,7 @@ fn every_key() {
     ));
     let projects = TempDir::new().unwrap();
     let text = format!(
-        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"answers":true,"remind":false,"signs":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
+        r#"{{"server":"{}/hivemind","folder":{:?},"take":true,"concurrent":100,"load":1000,"answers":true,"remind":false,"signs":false,"agent":[{:?},"--in"],"sessions":[{:?},"list","a $HOME b"]}}"#,
         server.address(),
         projects.path(),
         agent.program(),
@@ -138,6 +138,7 @@ fn a_key_that_does_not_exist() {
         "folder",
         "take",
         "concurrent",
+        "load",
         "answers",
         "remind",
         "signs",
@@ -163,6 +164,13 @@ fn assert_that_the_key_cannot_have(key: &str, value: &str) {
 fn a_number_of_another_form() {
     for number in ["0", "101", "-1", "1.5", r#""2""#] {
         assert_that_the_key_cannot_have("concurrent", number);
+    }
+}
+
+#[test]
+fn a_load_of_another_form() {
+    for load in ["0", "1001", "-1", "1.5", r#""2""#, "null"] {
+        assert_that_the_key_cannot_have("load", load);
     }
 }
 
