@@ -196,6 +196,7 @@ bring_the_version() {
 put_in_use() {
   mv -f "$folder_of_the_new_link/hivemind" "$place" ||
     fail "the folder $folder_of_the_place cannot be written"
+  brought=
 }
 
 delete_what_is_no_longer_used() {
@@ -248,6 +249,7 @@ install_hivemind() {
   trap leave_nothing_of_the_try EXIT
   trap 'exit 129' HUP
   trap 'exit 130' INT
+  trap 'exit 141' PIPE
   trap 'exit 143' TERM
   open_the_try
   look_which_version_is_in_use
