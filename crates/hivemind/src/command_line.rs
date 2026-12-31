@@ -8,6 +8,7 @@ use crate::check_on_another_computer;
 use crate::command_on_the_record::Order;
 use crate::identifier::Identifier;
 use crate::name_of_a_work::NameOfAWork;
+use crate::newest_commit::{Branch, Repository};
 use crate::record_of_works::{Act, Place};
 use crate::update::Version;
 use crate::words_of_a_check;
@@ -18,8 +19,14 @@ const ADDRESS: &str = "address";
 const NUMBER: &str = "number";
 const VERSION: &str = "version";
 const UPDATE: &str = "update";
+const REPOSITORY: &str = "repository";
+const BRANCH: &str = "branch";
 
 pub enum Command {
+    BranchShow {
+        repository: Repository,
+        branch: Branch,
+    },
     CheckRun(check_on_another_computer::Order),
     CheckTake,
     HookAdd,
@@ -35,7 +42,10 @@ pub enum Command {
     Update(Option<Version>),
     WorkComplete(OsString),
     WorkFail(OsString),
-    WorkLink { work: OsString, address: OsString },
+    WorkLink {
+        work: OsString,
+        address: OsString,
+    },
     WorkList,
     WorkOnTheRecord(Box<Order>),
     WorkShow(OsString),
@@ -57,6 +67,30 @@ fn group(name: &'static str) -> clap::Command {
     clap::Command::new(name)
         .subcommand_required(true)
         .arg_required_else_help(true)
+}
+
+fn commands_of_the_branches() -> clap::Command {
+    group("branch")
+        .about("The branches of which the server knows the newest commit")
+        .subcommand(
+            clap::Command::new("show")
+                .about("Print the newest commit that the server knows of a branch")
+                .arg(
+                    Arg::new(REPOSITORY)
+                        .value_name("owner>/<repository")
+                        .help("The owner and the name of the repository, such as ada/engine")
+                        .required(true)
+                        .value_parser(|word: &str| {
+                            Repository::of(word).ok_or("no owner and name of a repository")
+                        }),
+                )
+                .arg(
+                    Arg::new(BRANCH)
+                        .help("The name of the branch, such as develop")
+                        .required(true)
+                        .value_parser(|word: &str| Branch::of(word).ok_or("no name of a branch")),
+                ),
+        )
 }
 
 fn commands_of_the_checks() -> clap::Command {
@@ -85,6 +119,7 @@ fn commands() -> clap::Command {
     group("hivemind")
         .version(env!("CARGO_PKG_VERSION"))
         .about(env!("CARGO_PKG_DESCRIPTION"))
+        .subcommand(commands_of_the_branches())
         .subcommand(commands_of_the_checks())
         .subcommand(command_of_the_update())
         .subcommand(
@@ -213,6 +248,10 @@ fn command_of(words: &ArgMatches) -> Option<Command> {
     let (act, words) = words.subcommand()?;
     let given = |name| words.get_one::<OsString>(name).cloned();
     match (group, act) {
+        ("branch", "show") => Some(Command::BranchShow {
+            repository: words.get_one::<Repository>(REPOSITORY).cloned()?,
+            branch: words.get_one::<Branch>(BRANCH).cloned()?,
+        }),
         ("check", "run") => words_of_a_check::order_in(words).map(Command::CheckRun),
         ("check", "take") => Some(Command::CheckTake),
         ("hook", "add") => Some(Command::HookAdd),
