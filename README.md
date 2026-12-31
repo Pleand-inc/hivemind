@@ -225,6 +225,7 @@ The hook also asks the server which works of [the record](#the-record-of-works) 
 When you end a session at its prompt, such as with `/exit`, the hook tells the server that you left, and the server lets go of each work that the session holds. Another session can then claim it, and yours can when you resume it.
 
 - `/background` is such an end too. The session goes on under a new id and holds none of these works until it claims them.
+- A session that you reach from another device, such as with Remote Control of Claude Code, has no prompt there. You leave it by archiving it. Its works are let go of 10 to 20 seconds after its process ended, or a little later. They stay held when the program that runs these sessions is stopped, because the sessions can come back then. For this the hook writes a note with the id of the session into `~/.hivemind/ended`, which goes after that time or when the session begins again.
 - The works stay held when the terminal is closed or the process is stopped, and the session holds them still when it is resumed. After `/clear` they [pass on to the session that follows](#what-happens-to-the-works-after-clear).
 - When works did not pass on after a `/clear` in that window, the hook tells the server that you left the earlier session too, and its works are let go of as well.
 - Told are the sessions that you opened. The session of a work is left out, because its watcher tells of its end.

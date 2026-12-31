@@ -4,7 +4,7 @@ use std::fs;
 use std::process::{self, Command};
 
 use hivemind::process::Process;
-use hivemind::process_on_linux::{arguments_in, process_in};
+use hivemind::process_on_linux::{arguments_in, parent_in, process_in};
 use tempfile::TempDir;
 
 use crate::companions::OpenSession;
@@ -129,4 +129,16 @@ fn a_process_is_read_from_the_files_of_linux() {
         assert_eq!(with_the_state(state), None, "{state}");
     }
     assert_eq!(process_in(processes.path(), 4712), None);
+    assert_eq!(parent_in(processes.path(), 4711), Some(1));
+    assert_eq!(parent_in(processes.path(), 4712), None);
+}
+
+#[test]
+fn the_parent_of_a_process_is_the_one_that_started_it() {
+    let mut open = OpenSession::new();
+
+    assert_eq!(open.process.parent(), Some(of_this_test()));
+
+    open.ends();
+    assert_eq!(open.process.parent(), None);
 }

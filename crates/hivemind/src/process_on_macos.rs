@@ -10,14 +10,22 @@ use crate::process::{Process, variable_that_names_the_home};
 
 const MICROSECONDS_OF_A_SECOND: u64 = 1_000_000;
 
+fn information_on(number: u32) -> Option<BSDInfo> {
+    pidinfo(i32::try_from(number).ok()?, 0).ok()
+}
+
 #[must_use]
 pub fn process_with(number: u32) -> Option<Process> {
-    let info = pidinfo::<BSDInfo>(i32::try_from(number).ok()?, 0).ok()?;
-    Some(Process {
+    information_on(number).map(|info| Process {
         number,
         began: info.pbi_start_tvsec * MICROSECONDS_OF_A_SECOND + info.pbi_start_tvusec,
         boot: None,
     })
+}
+
+#[must_use]
+pub fn parent_of(number: u32) -> Option<u32> {
+    information_on(number).map(|info| info.pbi_ppid)
 }
 
 #[must_use]

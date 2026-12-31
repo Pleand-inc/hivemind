@@ -14,6 +14,7 @@ use hivemind::command_line::{self, Command};
 use hivemind::command_on_the_record;
 use hivemind::companion;
 use hivemind::detached;
+use hivemind::ended_sessions;
 use hivemind::event_of_a_hook::{self, Event};
 use hivemind::following::{Followed, ReadWorks};
 use hivemind::hook::{self, Opened};
@@ -328,35 +329,48 @@ fn telling_of_the_session(
     telling
 }
 
-const fn go_on_also_when_it_failed(done: &Result<(), cleared_sessions::Failure>) {
+const fn go_on_also_when_it_failed<Cause>(done: &Result<(), Cause>) {
     match done {
         Ok(()) | Err(_) => {}
     }
 }
 
 fn take_notes_away_at(start: Start, own: &OwnFolder) {
+    let session = session_of_claude_code(|name| env::var_os(name)).ok();
+    if let Some(session) = &session {
+        go_on_also_when_it_failed(&ended_sessions::take_away_those_of(session, own));
+    }
     let done = match start {
         Start::AfterAClear => cleared_sessions::take_away_those_of_processes_that_are_gone(own),
-        Start::AfterACompaction | Start::Another => {
-            session_of_claude_code(|name| env::var_os(name)).map_or(Ok(()), |session| {
-                cleared_sessions::take_away_those_of(&session, own)
-            })
-        }
+        Start::AfterACompaction | Start::Another => session.map_or(Ok(()), |session| {
+            cleared_sessions::take_away_those_of(&session, own)
+        }),
     };
     go_on_also_when_it_failed(&done);
 }
 
-fn keep_a_note_of_the_cleared_session(own: &OwnFolder) {
+fn session_that_a_person_opened(own: &OwnFolder) -> Option<(Process, Identifier)> {
     let opened = hook::how_the_session_was_opened(|name| env::var_os(name));
-    let session = session_that_runs_it(own, |name| env::var_os(name));
-    if let (Ok(Opened::ByAPerson(process)), Ok(session)) = (opened, session)
-        && session.work.is_none()
+    let session = session_that_runs_it(own, |name| env::var_os(name)).ok()?;
+    match opened {
+        Ok(Opened::ByAPerson(process)) if session.work.is_none() => {
+            Some((process, session.of_claude_code))
+        }
+        Ok(_) | Err(_) => None,
+    }
+}
+
+fn keep_a_note_of_the_cleared_session(own: &OwnFolder) {
+    if let Some((process, session)) = session_that_a_person_opened(own) {
+        go_on_also_when_it_failed(&cleared_sessions::keep(own, process, &session));
+    }
+}
+
+fn keep_a_note_of_an_end_through_a_bridge(own: &OwnFolder) {
+    if let Some((process, session)) = session_that_a_person_opened(own)
+        && hook::is_reached_through_a_bridge(&process).is_ok_and(|is_so| is_so)
     {
-        go_on_also_when_it_failed(&cleared_sessions::keep(
-            own,
-            process,
-            &session.of_claude_code,
-        ));
+        go_on_also_when_it_failed(&ended_sessions::keep(own, &process, &session));
     }
 }
 
@@ -575,6 +589,12 @@ fn run(command: &Command) -> Result<(), Failure> {
             WhatHappened::ThePersonClearedIt => {
                 if let Ok(own) = own_folder() {
                     keep_a_note_of_the_cleared_session(&own);
+                }
+                Ok(())
+            }
+            WhatHappened::ItWasEndedFromOutside => {
+                if let Ok(own) = own_folder() {
+                    keep_a_note_of_an_end_through_a_bridge(&own);
                 }
                 Ok(())
             }
