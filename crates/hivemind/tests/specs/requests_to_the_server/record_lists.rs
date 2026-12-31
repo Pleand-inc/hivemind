@@ -224,7 +224,7 @@ fn a_holder_of_which_little_is_known() {
     for (holder, told) in [
         (r#"{"session":"0a1b2c3d"}"#, "0a1b2c3d"),
         (
-            r#"{"session":"0a1b2c3d","computer":null,"state":null,"workedAt":null}"#,
+            r#"{"session":"0a1b2c3d","computer":null,"state":null,"workedAt":null,"person":null}"#,
             "0a1b2c3d",
         ),
         (
@@ -236,6 +236,32 @@ fn a_holder_of_which_little_is_known() {
             &output_of(&list_with_the_holder(holder)),
             &[&format!("    holder: {told}\n")],
         );
+    }
+}
+
+#[test]
+fn the_person_of_a_holder() {
+    assert_holds_each(
+        &output_of(&list_with_the_holder(
+            r#"{"session":"0a1b2c3d","person":"Ada Park"}"#,
+        )),
+        &["    holder: 0a1b2c3d of Ada Park\n"],
+    );
+    assert_no_list(&listed(&list_with_the_holder(
+        r#"{"session":"0a1b2c3d","person":7}"#,
+    )));
+}
+
+#[test]
+fn a_holder_of_another_form() {
+    for holder in [
+        "{}",
+        r#"{"session":7}"#,
+        r#"{"session":"0a1b2c3d","computer":7}"#,
+        r#"{"session":"0a1b2c3d","state":7}"#,
+        r#"{"session":"0a1b2c3d","workedAt":7}"#,
+    ] {
+        assert_no_list(&listed(&list_with_the_holder(holder)));
     }
 }
 

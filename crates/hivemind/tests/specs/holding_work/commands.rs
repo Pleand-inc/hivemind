@@ -230,6 +230,46 @@ fn a_request_for_another_session() {
 }
 
 #[test]
+fn a_work_for_a_person() {
+    const LIFT: &str = "oil-the-lift";
+    for (options, answered, query, body) in [
+        (
+            &["--what", "Oil the lift", "--for", "Ada Park"][..],
+            r#","for":"Ada Park""#,
+            "",
+            r#"{"state":"open","what":"Oil the lift","for":"Ada Park"}"#,
+        ),
+        (
+            &[
+                "--for",
+                "-ada",
+                "--what",
+                "Oil the lift",
+                "--request",
+                "It squeaks",
+                "--part",
+                "Oil it",
+                "--organization",
+                "Acme",
+            ],
+            r#","for":"-ada","organization":"Acme","request":"It squeaks","parts":[{"text":"Oil it","done":false}]"#,
+            "&organization=Acme",
+            r#"{"state":"open","what":"Oil the lift","request":"It squeaks","parts":["Oil it"],"for":"-ada"}"#,
+        ),
+    ] {
+        let answer = OPEN.answer_with(answered).replace(NAME, LIFT);
+        let session = SessionOnTheRecord::with(vec![Reply::of(200, &answer)]);
+
+        assert_done(&session.runs([&["add", LIFT], options].concat()));
+
+        assert_eq!(
+            session.said(),
+            [format!("PUT {}{query} {body}", path_of("")).replace(NAME, LIFT)]
+        );
+    }
+}
+
+#[test]
 fn nobody_at_the_terminal() {
     let session = SessionOnTheRecord::with(done_each());
     for words in words_of_each_command() {

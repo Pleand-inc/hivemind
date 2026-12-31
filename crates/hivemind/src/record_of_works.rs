@@ -30,7 +30,7 @@ impl fmt::Display for Failure {
             }
             Self::Request(cause) => cause.fmt(formatter),
             Self::OfAnotherCommand => formatter.write_str(
-                "The server answered with a work, but its name, its state, its session, its organization, its request or a part of the request is not the one that this command leads to.",
+                "The server answered with a work, but its name, its state, its session, its organization, its person, its request or a part of the request is not the one that this command leads to.",
             ),
         }
     }
@@ -77,6 +77,8 @@ pub struct Given {
     pub request: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<String>,
+    #[serde(rename = "for", skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     #[serde(skip)]
     pub number_of_a_part: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -155,14 +157,36 @@ pub struct Work {
 
 #[derive(Debug, Deserialize)]
 #[serde(expecting = "an object")]
-pub struct Holder {
+pub struct SessionOfAPerson {
     pub session: String,
+    pub person: Option<String>,
     pub computer: Option<String>,
+    #[serde(flatten)]
+    _others: IgnoredAny,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
+pub struct Holder {
     pub state: Option<String>,
     #[serde(rename = "workedAt")]
     pub worked_at: Option<String>,
     #[serde(flatten)]
-    _others: IgnoredAny,
+    pub who: SessionOfAPerson,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(expecting = "an object")]
+pub struct ListedWork {
+    pub opener: Option<SessionOfAPerson>,
+    #[serde(rename = "for")]
+    pub person: Option<String>,
+    #[serde(rename = "forYou")]
+    for_you: Option<bool>,
+    #[serde(rename = "youOpened")]
+    you_opened: Option<bool>,
+    #[serde(flatten)]
+    pub work: Work,
 }
 
 #[derive(Debug, Deserialize)]
@@ -170,7 +194,7 @@ pub struct Holder {
 pub struct WorkOfAnotherSession {
     pub holder: Holder,
     #[serde(flatten)]
-    pub work: Work,
+    pub listed: ListedWork,
 }
 
 #[derive(Debug, Deserialize)]
@@ -179,15 +203,16 @@ pub struct WorkOfNoSession {
     #[serde(rename = "wasYours")]
     was_yours: Option<bool>,
     #[serde(flatten)]
-    pub work: Work,
+    pub listed: ListedWork,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(expecting = "an object")]
 pub struct Works {
-    pub yours: Vec<Work>,
+    pub yours: Vec<ListedWork>,
     pub others: Vec<WorkOfAnotherSession>,
     pub free: Vec<WorkOfNoSession>,
+    pub done: Option<Vec<ListedWork>>,
     #[serde(rename = "notRead")]
     pub not_read: Option<Vec<Place>>,
     #[serde(flatten)]
@@ -196,10 +221,10 @@ pub struct Works {
 
 #[derive(Debug)]
 pub enum Refusal {
-    Exists(Option<Holder>),
-    HeldByAnotherSession(Option<Holder>),
+    Exists(Option<Box<Holder>>),
+    HeldByAnotherSession(Option<Box<Holder>>),
     NameNotSaid,
-    NotTheHolder(Option<Holder>),
+    NotTheHolder(Option<Box<Holder>>),
     HeldByNoSession,
     Done,
     Missing,
@@ -211,12 +236,17 @@ pub enum Refusal {
     AmbiguousOrganization(Vec<Place>),
     HeldInSeveralPlaces(Vec<Place>),
     SessionOfAnotherComputer,
+    UnknownPerson,
+    AmbiguousPerson(Vec<String>),
     ForAnotherReason(String),
 }
 
 #[derive(Debug)]
 pub enum Answer {
-    Done(Work),
+    Done {
+        work: Box<Work>,
+        person: Option<String>,
+    },
     NotHeldByTheSession,
     Refused(Refusal),
 }
@@ -239,6 +269,8 @@ struct WorkAfterACommand {
     state: String,
     #[serde(deserialize_with = "Option::deserialize")]
     session: Option<String>,
+    #[serde(default, rename = "for")]
+    person: Field<String>,
     #[serde(flatten)]
     work: Work,
 }
@@ -256,11 +288,13 @@ struct AnswerWithAWork {
 struct Reason {
     code: String,
     #[serde(default)]
-    holder: Field<Holder>,
+    holder: Field<Box<Holder>>,
     #[serde(default)]
     work: Field<String>,
     #[serde(default)]
     organizations: Field<Vec<Place>>,
+    #[serde(default)]
+    persons: Field<Vec<String>>,
     #[serde(flatten)]
     _others: IgnoredAny,
 }
@@ -350,6 +384,18 @@ impl Works {
     }
 }
 
+impl ListedWork {
+    #[must_use]
+    pub fn is_for_the_person_of_the_computer(&self) -> bool {
+        self.for_you == Some(true)
+    }
+
+    #[must_use]
+    pub fn was_opened_by_the_session(&self) -> bool {
+        self.you_opened == Some(true)
+    }
+}
+
 impl WorkOfNoSession {
     #[must_use]
     pub fn was_let_go_of(&self) -> bool {
@@ -428,6 +474,10 @@ impl Reason {
                 self.organizations.read().unwrap_or_default(),
             )),
             "session-of-another-computer" => Some(Refusal::SessionOfAnotherComputer),
+            "unknown-person" => Some(Refusal::UnknownPerson),
+            "ambiguous-person" => Some(Refusal::AmbiguousPerson(
+                self.persons.read().unwrap_or_default(),
+            )),
             word => {
                 is_a_word_of_a_refusal(word).then(|| Refusal::ForAnotherReason(word.to_owned()))
             }
@@ -451,6 +501,14 @@ impl Command {
             && answered.session.as_deref() == session
             && self.given.place.is_answered_with(&answered.work.place)
             && self.has_written_into(&answered.work)
+    }
+
+    fn person_named_with(&self, answered: Field<String>) -> Option<String> {
+        self.given
+            .person
+            .as_ref()
+            .and_then(|_| answered.read())
+            .filter(|person| !person.is_empty())
     }
 
     fn path(&self) -> String {
@@ -508,8 +566,13 @@ impl Command {
             StatusCode::NO_CONTENT if self.act == Act::Release => Ok(Answer::NotHeldByTheSession),
             StatusCode::OK if self.act != Act::Release => {
                 let answered: AnswerWithAWork = answer.read().map_err(Failure::Request)?;
-                if self.is_done_in(&answered.work) {
-                    Ok(Answer::Done(answered.work.work))
+                let is_done = self.is_done_in(&answered.work);
+                let person = self.person_named_with(answered.work.person);
+                if is_done && person.is_some() == self.given.person.is_some() {
+                    Ok(Answer::Done {
+                        work: Box::new(answered.work.work),
+                        person,
+                    })
                 } else {
                     Err(Failure::OfAnotherCommand)
                 }
@@ -579,7 +642,7 @@ impl Command {
             };
         };
         let answer = first.send_in_one_request_to(server);
-        if matches!(answer, Ok(Answer::Done(_))) {
+        if matches!(answer, Ok(Answer::Done { .. })) {
             Outcome {
                 written_before: Some(part),
                 answer: rest.send_in_one_request_to(server),

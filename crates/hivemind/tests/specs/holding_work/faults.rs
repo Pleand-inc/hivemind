@@ -257,6 +257,27 @@ fn faults_of_the_words_of_a_person() {
 }
 
 #[test]
+fn faults_of_the_person_that_a_work_is_for() {
+    let add = |values: &[&str]| {
+        typed_without_values(OPEN, &[&["--what", SECRET, "--for"], values].concat())
+    };
+    let mut cases = vec![
+        add(&[""]),
+        add(&[]),
+        add(&[SECRET, "--for", SECRET]),
+        [add(&[]), vec![no_text()]].concat(),
+        typed(&["list", "--for", SECRET]),
+    ];
+    for act in EACH_THAT_WRITES {
+        if act.word != OPEN.word {
+            cases.push(typed_with(act, &["--for", SECRET]));
+        }
+    }
+
+    assert_each_sends_nothing(cases);
+}
+
+#[test]
 fn faults_of_the_two_options_on_the_organization() {
     let mut cases = vec![
         typed_without_values(NOTE, &["--organization", SECRET]),

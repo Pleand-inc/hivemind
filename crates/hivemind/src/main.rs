@@ -274,10 +274,10 @@ fn telling_to(
             .map_err(Cause::OwnPathNotKnown)
     }) {
         Ok(read) => Telling {
-            reminder: reminder::with_the_works(&line_before, &read.works, read.read_at),
-            notice: None,
             to_the_terminal: Told::of_the_one_held_in(&read.works)
                 .and_then(|told| told.unless_a_work_has(session)),
+            reminder: reminder::with_the_works(&line_before, read.works, read.read_at),
+            notice: None,
         },
         Err(cause) => telling_without_the_works(&line_before, &cause),
     }
