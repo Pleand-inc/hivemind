@@ -11,6 +11,7 @@ pub mod companion;
 pub mod conversation;
 pub mod decision;
 pub mod detached;
+pub mod ended_sessions;
 pub mod ends_of_questions;
 pub mod entry_of_a_hook;
 pub mod event_of_a_hook;

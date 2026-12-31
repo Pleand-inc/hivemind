@@ -6,6 +6,8 @@ use nix::errno::Errno;
 
 use crate::accompanied_session::AccompaniedSession;
 use crate::detached::{self, Detached, collect_those_that_ended, detach};
+use crate::ended_sessions;
+use crate::leaving;
 use crate::moment::Moment;
 use crate::own_folder::{self, LockThatWasMade, OwnFolder};
 use crate::process::Process;
@@ -93,11 +95,26 @@ pub fn begin_while_the_hook_wants_it(
         .map_err(Failure::NotLocked)?;
     match lock {
         LockThatWasMade::Taken(lock_of_the_companion) => Ok(Some(AccompaniedSession {
+            started_by: process.parent(),
             process,
             lock_of_the_companion,
         })),
         LockThatWasMade::IsHeld => Err(Failure::AccompaniedAlready(process.number)),
         LockThatWasMade::IsGone => Ok(None),
+    }
+}
+
+fn let_go_of_the_works_when_it_was_archived(rounds: &Rounds) {
+    let Rounds { own, session, .. } = rounds;
+    let noted = ended_sessions::that_ended_in(&session.process, own);
+    let was_archived = session.ended_before_the_one_that_started_it();
+    match ended_sessions::take_away_that_of(&session.process, own) {
+        Ok(()) | Err(_) => {}
+    }
+    if let Some(archived) = noted.filter(|_| was_archived) {
+        match leaving::tell_that_it_was_archived(&archived, &session.process, own) {
+            Ok(()) | Err(_) => {}
+        }
     }
 }
 
@@ -119,6 +136,10 @@ pub fn accompany(
     }
     if session.has_ended() {
         signs.tell_the_end(session, &clock.now);
+        if ended_sessions::that_ended_in(&session.process, &rounds.own).is_some() {
+            (clock.pause)(TIME_BETWEEN_LOOKS);
+            let_go_of_the_works_when_it_was_archived(rounds);
+        }
     }
     if session.lost_its_companion() {
         Ok(())

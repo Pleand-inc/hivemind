@@ -2,6 +2,7 @@
 
 mod agent;
 mod asking_while_a_session_is_open;
+mod bridges;
 mod companions;
 mod computer;
 mod conversation;

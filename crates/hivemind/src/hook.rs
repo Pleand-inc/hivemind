@@ -57,7 +57,7 @@ fn is_the_option_of_a_bridge(argument: &OsString) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(b"="))
 }
 
-fn is_reached_through_a_bridge(process: &Process) -> Result<bool, Failure> {
+pub fn is_reached_through_a_bridge(process: &Process) -> Result<bool, Failure> {
     process
         .arguments()
         .map(|arguments| arguments.iter().any(is_the_option_of_a_bridge))

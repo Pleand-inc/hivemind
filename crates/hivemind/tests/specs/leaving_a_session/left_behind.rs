@@ -11,6 +11,7 @@ use super::{
     THE_PERSON_LEFT, assert_ends_without_a_word, ended_for, left_with, told_the_leaving_of,
 };
 use crate::agent::TestAgent;
+use crate::bridges::{OTHER, opened_through_a_bridge};
 use crate::companions::{Accompanied, OpenSession, hook_of, hook_on};
 use crate::holding_work::left_behind::files_in;
 use crate::hook_of_claude_code::assert_done;
@@ -38,7 +39,11 @@ fn files_of_an_end_for(
     let hivemind = copy_of_hivemind_in(around.path());
     let temporary = TempDir::new().unwrap();
     fs::write(temporary.path().join("file"), "before").unwrap();
-    let open = OpenSession::new();
+    let open = if reason == OTHER {
+        opened_through_a_bridge()
+    } else {
+        OpenSession::new()
+    };
     let hook = || -> Command {
         let mut hook = hook_of(&hivemind, computer, &open.process);
         hook.env("TMPDIR", temporary.path());
@@ -104,6 +109,24 @@ fn an_end_by_clear() {
         assert_eq!(the_folder, &folder);
         assert_eq!(note.parent(), Some(&*folder));
         assert!(note.to_str().unwrap().ends_with(S), "{files:?}");
+        assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
+    }
+}
+
+#[test]
+fn an_end_through_a_bridge() {
+    for has_a_companion in [false, true] {
+        let session = session_answered(vec![Reply::without_a_work()]);
+
+        let (hook, files) = files_of_an_end_for(OTHER, &session, has_a_companion);
+
+        assert_ends_without_a_word(&hook);
+        let folder = session.computer.folder().join("ended");
+        let [the_folder, note] = &files[..] else {
+            panic!("{files:?}")
+        };
+        assert_eq!(the_folder, &folder);
+        assert_eq!(note.parent(), Some(&*folder));
         assert_eq!(session.server.arrivals_since_the_last_look(), [""; 0]);
     }
 }
