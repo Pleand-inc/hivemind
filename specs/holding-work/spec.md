@@ -2,9 +2,9 @@
 
 ## Purpose
 
-States how a session of Claude Code begins a work, writes down what a person asked for with it, notes how it stands, gives it back, ends it, takes over the work of another session when a person asked for that, and sees the works of others, with the commands `hivemind work start`, `add`, `claim`, `request`, `tick`, `untick`, `note`, `release`, `complete` and `list`.
+States how a session of Claude Code begins a work, writes down what a person asked for with it, notes how it stands, gives it back, ends it, takes over the work of another session when a person asked for that, writes down a work for another person and sees what became of it, and sees the works of others, with the commands `hivemind work start`, `add`, `claim`, `request`, `tick`, `untick`, `note`, `release`, `complete` and `list`.
 
-The record, a work, its name, its identifier, its state, its holder, its request with the parts, and the requests of the computer are those of the spec `requests-to-the-server`, and the server decides everything about them. The first nine commands write the record, and `list` reads it. `hivemind work complete` is one of them when it gets the name of a work. With an identifier it tells a step, as the spec `steps-of-a-session` says, and this spec does not speak of it. The settings and the key are those of `settings-of-a-computer`, a run is that of `taking-work`, and the session that was started for a work and the id that the agent printed for it are those of `sessions-of-a-work`.
+The record, a work, its name, its identifier, its state, its holder, its opener, a work for a person, its request with the parts, and the requests of the computer are those of the spec `requests-to-the-server`, and the server decides everything about them. The first nine commands write the record, and `list` reads it. `hivemind work complete` is one of them when it gets the name of a work. With an identifier it tells a step, as the spec `steps-of-a-session` says, and this spec does not speak of it. The settings and the key are those of `settings-of-a-computer`, a run is that of `taking-work`, and the session that was started for a work and the id that the agent printed for it are those of `sessions-of-a-work`.
 
 Claude Code gives each program that a session starts the variable `CLAUDE_CODE_SESSION_ID` with the id of the session, a UUID in lower case with its four hyphens.
 
@@ -19,7 +19,7 @@ In the scenarios the settings are complete, a key is set, `CLAUDE_CONFIG_DIR` is
 | Command | What it does |
 | --- | --- |
 | `hivemind work start <name> --what <text>`, with `--request <text>` or without, and with one or more `--part <text>` beside `--request` or without | Begins a work that this session holds |
-| `hivemind work add <name> --what <text>`, with the same two options | Writes a work down that nobody holds |
+| `hivemind work add <name> --what <text>`, with the same two options, and with `--for <person>` or without | Writes a work down that nobody holds, and with `--for` one for the person that this text names |
 | `hivemind work claim <name>`, with `--said <text>` or without | Has this session hold a work that nobody holds, and with `--said` also one that another session holds, for the words in which a person asked for that |
 | `hivemind work request <name>` with `--request <text>`, with one or more `--part <text>`, or with both | Writes the request of a work that this session holds, the list of its parts, or both, in place of what the work has |
 | `hivemind work tick <name> <number>` | Marks the part with this number as done, of a work that this session holds |
@@ -50,6 +50,11 @@ Each but `list` takes also `--organization <organization>` or `--without-organiz
 
 - **WHEN** `hivemind work add oil-the-lift --what "Oil the lift" --request "It squeaks, oil it"` runs, and `hivemind work add air-the-attic --what "Air it" --part "Open the window" --request "Air the attic"`
 - **THEN** each ends with 0, and the server got the first `open` with the request and without parts, and the second with the request and the one part
+
+#### Scenario: A work for a person
+
+- **WHEN** `hivemind work add oil-the-lift --what "Oil the lift" --for "Ada Park"` runs, and in another case `hivemind work add oil-the-lift --for "-ada" --what "Oil the lift" --request "It squeaks" --part "Oil it" --organization Acme`, and the server answers each with the work, open, without a holder and with the text of the command as `for`
+- **THEN** each ends with 0, its standard error is empty, and the server got one `open` for the person `Ada Park`, in the other case for `-ada` with the request, the part and the organization
 
 #### Scenario: Nobody at the terminal
 
@@ -112,7 +117,7 @@ Each but `list` takes also `--organization <organization>` or `--without-organiz
 
 ### Requirement: Words that cannot be read send nothing
 
-A command that gets another number of words than its row of the table, an option that it does not take, an option other than `--part` twice, an option without its value, `--organization` beside `--without-organization` or with an empty text, `start` or `add` without `--what` or with an empty one, `start` or `add` with `--part` and without `--request`, `--request`, `--part` or `--said` with an empty text, `request` or `note` without one of the options of its row, a number of a part or a `--pr` that is no whole number from 1 to 4294967295, `--pr` without `--branch`, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
+A command that gets another number of words than its row of the table, an option that it does not take, an option other than `--part` twice, an option without its value, `--organization` beside `--without-organization` or with an empty text, `start` or `add` without `--what` or with an empty one, `start` or `add` with `--part` and without `--request`, `--request`, `--part`, `--said` or `--for` with an empty text, `request` or `note` without one of the options of its row, a number of a part or a `--pr` that is no whole number from 1 to 4294967295, `--pr` without `--branch`, a `--branch` without a colon or with nothing before or after its first colon, or a text that is not UTF-8, sends nothing and ends with 2. Its standard output is empty, and its standard error says which words the command takes and does not repeat a text that it was given.
 
 #### Scenario: Each kind of word
 
@@ -147,6 +152,11 @@ A command that gets another number of words than its row of the table, an option
 #### Scenario: Faults of the words of a person
 
 - **WHEN** `claim` runs with `--said ""`, with `--said` at its end, with `--said s3cret --said s3cret` and with the byte `FF` in the value of `--said`, and each of the nine other commands, with the words that it needs, runs with `--said s3cret`, each in a call of its own
+- **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
+
+#### Scenario: Faults of the person that a work is for
+
+- **WHEN** `add` with `--what s3cret` runs with `--for ""`, with `--for` at its end, with `--for s3cret --for s3cret` and with the byte `FF` in the value of `--for`, and each of the nine other commands, with the words that it needs, runs with `--for s3cret`, each in a call of its own
 - **THEN** each ends with 2, its standard output is empty, its standard error names the words of the command and does not hold `s3cret`, and the server gets no request
 
 ### Requirement: The name of a work has one form
@@ -222,7 +232,7 @@ When the record that the computer keeps of a work names a session whose id is `C
 
 ### Requirement: A command that did what it asks prints the work
 
-When the answers say that the command did what it asks, the command ends with 0, its standard error is empty, and its standard output is one line that says how the work is now, and under it the entry of the work as `hivemind work list` prints it, with the values of the last answer. The line is `Held by this session:` after `start`, `claim`, `request`, `tick`, `untick` and `note`, `Held by no session:` after `add`, and `Completed:` after `complete`. A `release` gets no work as its answer, and prints a line of its own.
+When the answers say that the command did what it asks, the command ends with 0, its standard error is empty, and its standard output is one line that says how the work is now, and under it the entry of the work as `hivemind work list` prints it, with the values of the last answer. The line is `Held by this session:` after `start`, `claim`, `request`, `tick`, `untick` and `note`, `Held by no session:` after `add`, and `Completed:` after `complete`. Only after an `add` with `--for` does the entry have the line `for:`, with the text of the answer, and after no command does it have the line `opener:`. A `release` gets no work as its answer, and prints a line of its own.
 
 #### Scenario: What a command prints
 
@@ -272,6 +282,24 @@ Held by this session:
     what: Move the button
 ```
 
+#### Scenario: The person that the server names
+
+- **WHEN** the server answers `hivemind work add oil-the-lift --what "Oil the lift" --request "Oil it" --for ben` with the work, whose `for` is `Ben Lee`, and with the opener `{"session":"f06b9564"}` beside it
+- **THEN** the command ends with 0, its standard error is empty, and its standard output is
+
+```
+Held by no session:
+  oil-the-lift
+    for: Ben Lee
+    request: Oil it
+    what: Oil the lift
+```
+
+#### Scenario: A person and an opener in the answer to another command
+
+- **WHEN** the server answers `hivemind work claim oil-the-lift`, and in another case `hivemind work add oil-the-lift --what "Oil the lift"`, with the work, whose `what` is `Oil the lift`, with `"for":"Ben Lee"` and the opener `{"session":"0a1b2c3d"}` beside it, and in further cases each other command that writes the record but `release` with the work as that command leaves it and the same two fields
+- **THEN** each ends with 0, and its standard output is its line, `  oil-the-lift` and `    what: Oil the lift`, and in the further cases holds neither a line `for:` nor a line `opener:`
+
 ### Requirement: A command that the server refused says why and what the session can do
 
 When the server refused the first request of the command, or its only one, the command ends with 1, its standard output is empty, and its standard error is one line that holds the name of the work, says that this command wrote nothing, and gives the reason for the word that stands in the answer as `code`. The message beside it is not printed.
@@ -284,17 +312,19 @@ When the server refused the first request of the command, or its only one, the c
 | `not-held` | That no session holds the work, and that `hivemind work claim` takes it |
 | `done` | That the work is done |
 | `missing` | That no work of this name was found, that `hivemind work start` begins one, and that `hivemind work list` shows of which organization a work is, which `--organization` or `--without-organization` names |
-| `bad-request` | That the record does not take this request, because the request or a part is white space alone, one part stands twice, or the work would have parts without a request |
+| `bad-request` | That the record does not take this request, because the request or a part is white space alone, one part stands twice, or the work would have parts without a request. After an `add` with `--for` also that the text of `--for` can be white space alone |
 | `no-part` | That the work has no part with this number, with the number, and that `hivemind work list` shows the parts with their numbers |
 | `branch-taken` | That another work has the branch, with its name when the answer gives one |
 | `handed-over` | That the work was handed over to this session, and that `hivemind work complete` or `hivemind work fail` ends it, each with the identifier that names this session |
 | `unknown-organization` | That the server knows no such organization of this person, with the text of `--organization`. Without that option, that this holds for the organization that the server uses when none is named, and that `--organization` or `--without-organization` names another place |
 | `ambiguous-organization` | That more than one organization of this person has this name, and that `--organization` takes one of the identifiers, with those that the answer gives |
+| `unknown-person` | That the server knows no such person in the place that the command goes to, with the text of `--for`, and that `--organization` or `--without-organization` names another place |
+| `ambiguous-person` | That the text of `--for` names more than one person there, and that `--for` takes a text that names one, with those that the answer gives |
 | `held-twice` | That this session holds a work of this name in more than one place, and that an option has to name one, with the option for each place that the answer gives |
 | `session-of-another-computer` | That the record ties this session to another computer |
 | Another word | That the server refused it, with the word |
 
-A holder is given as the list gives it. A line that gives `--organization` with a text from the answer gives the text so that a POSIX shell reads it as one word: as it is when it holds only ASCII letters, digits, `-`, `_` and `.`, and else between single quotes, with `'\''` for each single quote in it.
+A holder is given as the list gives it. A line that gives `--organization` or `--for` with a text from the answer gives the text so that a POSIX shell reads it as one word: as it is when it holds only ASCII letters, digits, `-`, `_` and `.`, and else between single quotes, with `'\''` for each single quote in it.
 
 #### Scenario: Each refusal
 
@@ -361,10 +391,30 @@ A holder is given as the list gives it. A line that gives `--organization` with 
 - **WHEN** the server refuses `hivemind work claim move-the-button` with `held`, in another case with `--said "take over move-the-button"`, and `hivemind work note move-the-button --next x` with `not-holder`, each with the holder `{"session":"0a1b2c3d"}`
 - **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button` and `0a1b2c3d` and says that this command wrote nothing, that of the first says that `--said` takes the work over with the words in which a person asked for that in this session by the name of the work, that of the second says that the server did not take the work over for these words, and that of the third does not hold `--said`
 
+#### Scenario: The person of a holder in a refusal
+
+- **WHEN** the server refuses `start` with `exists`, `claim` with `held` and `note` with `not-holder`, each with the holder `{"session":"9f8e7d6c","computer":"ben-desk","person":"Ben Lee","state":"alive"}`
+- **THEN** the standard error of each holds `9f8e7d6c of Ben Lee on ben-desk, alive`
+
 #### Scenario: Words without the name of the work
 
 - **WHEN** the server refuses `hivemind work claim move-the-button --said "take over"` with `name-not-said`, and in another case with `no-words`
 - **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, says that this command wrote nothing, that another session holds the work, that the words of `--said` do not hold its name, and that a person asks for it in this session by that name
+
+#### Scenario: A person that the server does not know
+
+- **WHEN** the server refuses `hivemind work add move-the-button --what x --for "Ada Park"` with `unknown-person`, and in another case the same with `--organization Acme` beside it
+- **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, `Ada Park`, `--organization` and `--without-organization`, and says that this command wrote nothing and that the server knows no such person in the place that the command goes to
+
+#### Scenario: More than one person of a name
+
+- **WHEN** the server refuses `hivemind work add move-the-button --what x --for Ada` with `ambiguous-person` and `"persons":["Ada Park","ada-2"]`, and in another case without `persons`
+- **THEN** each ends with 1, its standard output is empty, and its standard error is one line that holds `move-the-button`, says that this command wrote nothing and that `Ada` names more than one person, and holds `--for 'Ada Park'` and `--for ada-2`, in the other case `--for` and neither of these two texts
+
+#### Scenario: A person of white space alone
+
+- **WHEN** the server refuses `hivemind work add move-the-button --what x --for " "` with `bad-request`, and in another case the same command without `--for`
+- **THEN** each ends with 1, its standard error is one line that says what the row of the word says, and that line speaks of `--for` in the first case alone
 
 ### Requirement: Without a clear answer a command says that nothing is known
 
@@ -448,7 +498,7 @@ None of the ten commands writes, changes or removes a file, and none starts a pr
 
 ### Requirement: `hivemind work list` prints the works in three groups
 
-When the server could read every place, the command ends with 0 and prints to its standard output the line `Held by this session:` with the works of `yours`, `Held by other sessions:` with those of `others`, and `Held by no session:` with those of `free`, in this order, and the works of a group in the order of the answer. Under a group without a work stands `  none`.
+When the server could read every place, the command ends with 0 and prints to its standard output the line `Held by this session:` with the works of `yours`, `Held by other sessions:` with those of `others`, and `Held by no session:` with those of `free`, in this order, and the works of a group in the order of the answer. A work that stands in the group of the works for the person of this computer, or in that of the works that the session opened for a person, stands in none of these three. Under a group without a work stands `  none`.
 
 #### Scenario: Works in each group
 
@@ -481,6 +531,26 @@ Held by no session:
   air-the-attic
 ```
 
+#### Scenario: Two works of other sessions
+
+- **WHEN** the answer gives as `others` `sweep-the-hall` and `air-the-attic`, in this order, each with the holder `{"session":"0a1b2c3d"}`
+- **THEN** under `Held by other sessions:` the entry of `sweep-the-hall` stands above that of `air-the-attic`
+
+#### Scenario: A work for a person in each of the three groups
+
+- **WHEN** the answer gives `oil-the-lift` as `yours` with `"forYou":true` and `"youOpened":true`, `paint-the-door` with the holder `{"session":"0a1b2c3d"}` as `others` with `"forYou":true`, and `sweep-the-hall` as `free` with `"forYou":false` and `"youOpened":null`, each with no other value
+- **THEN** the standard output of the command is
+
+```
+Held by this session:
+  oil-the-lift
+Held by other sessions:
+  paint-the-door
+    holder: 0a1b2c3d
+Held by no session:
+  sweep-the-hall
+```
+
 ### Requirement: A list that lacks a place says which
 
 When the answer names places that the server could not read, `hivemind work list` prints the three groups with the works that it got, and `  none that was read` under a group without a work. It ends with 1, and its standard error is one line that names each of these places, with the text that `--organization` takes or as the works without an organization, and says that works of them are missing from the list, so that it is not known who holds them, this session among them.
@@ -506,7 +576,7 @@ Held by no session:
 
 ### Requirement: The entry of a work gives each value that the server gave
 
-An entry is the name of the work after two spaces, and under it a line for each value that the answer gives, after four spaces: `organization:` with the text that `--organization` takes, or `without an organization` when the answer has `null` there, `holder:`, `request:`, one line for each part, `what:`, `progress:`, `waits:`, `next:`, and one `branch:` for each branch, in this order. The line of a holder gives the session, `on` with the computer, the state after a comma, and `last worked` with the time after a comma, as far as they are given. The line of a part is `part`, its number, `done:` or `not done:` after a comma, and its text. The parts stand in the order of the answer, and the first has the number 1. The line of a branch gives the repository, a colon and the branch, and `#` with the number of the pull request when there is one. A value that is not given has no line.
+An entry is the name of the work after two spaces, and under it a line for each value that the answer gives, after four spaces: `organization:` with the text that `--organization` takes, or `without an organization` when the answer has `null` there, `holder:`, `opener:`, `for:` with the person that the work is for, `request:`, one line for each part, `what:`, `progress:`, `waits:`, `next:`, and one `branch:` for each branch, in this order. The line of a holder gives the session, `of` with the person, `on` with the computer, the state after a comma, and `last worked` with the time after a comma, as far as they are given. The line of an opener gives its session, its person and its computer in the same words. The line of a part is `part`, its number, `done:` or `not done:` after a comma, and its text. The parts stand in the order of the answer, and the first has the number 1. The line of a branch gives the repository, a colon and the branch, and `#` with the number of the pull request when there is one. A value that is not given has no line.
 
 #### Scenario: Every value
 
@@ -562,6 +632,28 @@ An entry is the name of the work after two spaces, and under it a line for each 
 - **WHEN** `organization` is not there, `what` and `progress` are `null`, `waits` is an empty text, `next` is not there, `branches` is empty, and the holder has a computer alone beside its session, in another case the state `silent` alone, and in a third the time `2026-12-29T10:15:00Z` alone
 - **THEN** the entry has no line but its name and its holder, which is `0a1b2c3d on ada-laptop`, `0a1b2c3d, silent` and `0a1b2c3d, last worked 2026-12-29T10:15:00Z`
 
+#### Scenario: The person of a holder and an opener
+
+- **WHEN** a work of `others` has the holder `{"session":"0a1b2c3d","computer":"ada-laptop","person":"Ada Park","state":"alive"}`, the opener `{"session":"9f8e7d6c","computer":"ben-desk","person":"Ben Lee"}` and the request `r`, in another case the same opener without `computer`, and in a third `{"session":"9f8e7d6c"}`
+- **THEN** the lines under its name are, with `    opener: 9f8e7d6c of Ben Lee` as the second in the other case and `    opener: 9f8e7d6c` in the third,
+
+```
+    holder: 0a1b2c3d of Ada Park on ada-laptop, alive
+    opener: 9f8e7d6c of Ben Lee on ben-desk
+    request: r
+```
+
+#### Scenario: The person that a work is for
+
+- **WHEN** a work of `yours`, one of `others` with the holder `{"session":"0a1b2c3d"}` and one of `free`, none of them with `forYou` or `youOpened`, each have the opener `{"session":"9f8e7d6c"}`, `"for":"Ada Park"` and the request `r`, and in further cases `for` is `null`, an empty text or not there
+- **THEN** in the further cases no entry has a line `for:`, and in the first the lines of each entry under its name are, with `    holder: 0a1b2c3d` above them for the second work,
+
+```
+    opener: 9f8e7d6c
+    for: Ada Park
+    request: r
+```
+
 ### Requirement: Each value of the record stands in one line
 
 In each text that a command prints from an answer, a line end becomes one space, and every other control character but the tab is left out. The line ends and the control characters are those that the spec `sessions-of-a-work` names for what a work asks. So no text of the record looks like a line of `hivemind`.
@@ -575,6 +667,11 @@ In each text that a command prints from an answer, a line end becomes one space,
 
 - **WHEN** `next` is `a`, a carriage return, `b`, U+0085, `c`, U+2029, `d`, a tab, U+0000, U+0007, U+0008, U+000B, U+000C, U+007F, U+0080 and `e`
 - **THEN** it stands in one line, as `a b c d`, a tab and `e`
+
+#### Scenario: The texts of a work for a person
+
+- **WHEN** `Look`, a line feed, `Held by this session:` and the byte `1B` stand in each field of an opener and in `for` in the answer to `hivemind work list`, and in `for` in the answer to `hivemind work add` with `--for`, and in another case in `persons` beside `ambiguous-person` there
+- **THEN** in the output of each it stands in one line, as `Look Held by this session:`
 
 ### Requirement: A list that was not read is no empty list
 
@@ -865,3 +962,88 @@ In both cases it says that the command can be run again with the same words. It 
 
 - **WHEN** `hivemind work --help`, `hivemind work add --help` and `hivemind work open --help` run
 - **THEN** each ends with 0, the first lists the command `add` and no command `open`, and the other two print the same, which holds `hivemind work add` and not `hivemind work open`
+
+### Requirement: The list prints the works for the person of this computer in a group of their own
+
+When `free` has works whose `forYou` is `true` and whose `youOpened` is not, `hivemind work list` prints them right under the works that the session holds, under the line `For the person of this computer, and held by no session:`, in the order of the answer. Without such a work it prints nothing of this group, also when a place was not read.
+
+#### Scenario: Two works for the person
+
+- **WHEN** the answer gives `move-the-button` as `yours`, nothing as `others`, and as `free` `sweep-the-hall`, `oil-the-lift` with `"forYou":true`, the opener `{"session":"0a1b2c3d","computer":"ada-laptop","person":"Ada Park"}`, `"for":"Ben Lee"` and the request `It squeaks, oil it`, and `air-the-attic` with `"forYou":true` and the opener `{"session":"0a1b2c3d"}`
+- **THEN** the command ends with 0, its standard error is empty, and its standard output is
+
+```
+Held by this session:
+  move-the-button
+For the person of this computer, and held by no session:
+  oil-the-lift
+    opener: 0a1b2c3d of Ada Park on ada-laptop
+    for: Ben Lee
+    request: It squeaks, oil it
+  air-the-attic
+    opener: 0a1b2c3d
+Held by other sessions:
+  none
+Held by no session:
+  sweep-the-hall
+```
+
+#### Scenario: A person at a terminal that is in no session
+
+- **WHEN** `hivemind work list` runs without `CLAUDE_CODE_SESSION_ID`, and the answer gives `oil-the-lift` with `"forYou":true` as `free` and nothing else
+- **THEN** `oil-the-lift` stands under `For the person of this computer, and held by no session:`, and `  none` under each of the three other lines
+
+#### Scenario: A place that was not read beside a work for the person
+
+- **WHEN** the answer gives `oil-the-lift` with `"forYou":true` as `free`, nothing as `yours` and as `others`, and `["Acme"]` as `notRead`, and in another case nothing as `free` too
+- **THEN** the command ends with 1, `oil-the-lift` stands under the line of this group and `  none that was read` under each of the three other lines, and in the other case the line of this group is not printed
+
+### Requirement: The list prints the works that the session opened for a person in a group of their own
+
+When `others` or `free` has works whose `youOpened` is `true`, or `done` has works, `hivemind work list` prints them under the line `Opened by this session for a person:`, right above `Held by other sessions:`: first those of `others`, then those of `free`, then those of `done`, each in the order of the answer. In the place of the line `opener:`, which would name this session, an entry says how the work stands: a work of `others` has its line `holder:`, one of `free` the line `    held by no session`, and one of `done` the line `    done`. Without such a work the command prints nothing of this group, also when a place was not read.
+
+#### Scenario: A work in each state
+
+- **WHEN** the answer gives nothing as `yours`, as `others` `oil-the-lift` with `"youOpened":true`, the holder `{"session":"9f8e7d6c","person":"Ben Lee"}`, the opener `{"session":"f06b9564"}`, `"for":"Ben Lee"`, the request `Oil it, and tell me`, the parts `Oil it`, which is done, and `Tell me`, which is not, and the progress `Oiled at noon`, as `free` `air-the-attic` with `"youOpened":true`, `"forYou":true`, the same opener, `"for":"Ada Park"` and the organization `Acme`, and as `done` `sweep-the-hall` with the same opener, `"for":"Ben Lee"`, the request `Sweep it` and the progress `Swept`
+- **THEN** the command ends with 0, its standard error is empty, and its standard output is
+
+```
+Held by this session:
+  none
+Opened by this session for a person:
+  oil-the-lift
+    holder: 9f8e7d6c of Ben Lee
+    for: Ben Lee
+    request: Oil it, and tell me
+    part 1, done: Oil it
+    part 2, not done: Tell me
+    progress: Oiled at noon
+  air-the-attic
+    organization: Acme
+    held by no session
+    for: Ada Park
+  sweep-the-hall
+    done
+    for: Ben Lee
+    request: Sweep it
+    progress: Swept
+Held by other sessions:
+  none
+Held by no session:
+  none
+```
+
+#### Scenario: Two works of each state
+
+- **WHEN** the answer gives as `others` `sweep-the-hall` and `paint-the-door`, each with `"youOpened":true` and the holder `{"session":"9f8e7d6c"}`, as `free` `oil-the-lift` and `air-the-attic`, each with `"youOpened":true`, and as `done` `wash-the-stairs` and `move-the-button`
+- **THEN** the names under `Opened by this session for a person:` are `sweep-the-hall`, `paint-the-door`, `oil-the-lift`, `air-the-attic`, `wash-the-stairs` and `move-the-button`, in this order
+
+#### Scenario: Works of both groups
+
+- **WHEN** the answer gives as `free` `oil-the-lift` with `"youOpened":true` and `air-the-attic` with `"forYou":true`
+- **THEN** `air-the-attic` stands under `For the person of this computer, and held by no session:`, and right under its entry come `Opened by this session for a person:` and `oil-the-lift`
+
+#### Scenario: A server that knows no work for a person
+
+- **WHEN** the answer gives a work as `yours`, one as `others` and one as `free`, none with `opener`, `for`, `forYou` or `youOpened`, and has no `done`, in another case with `null` for each of the five, and in a third with `false` for the two marks and `[]` as `done`
+- **THEN** the standard output has the three lines `Held by this session:`, `Held by other sessions:` and `Held by no session:` with one work under each, no other line that begins without a space, and no line `opener:` or `for:`
