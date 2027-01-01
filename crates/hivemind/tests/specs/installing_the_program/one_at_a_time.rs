@@ -18,10 +18,8 @@ fn waits_for_its_download(version: &str, origin: &Origin, computer: &Computer) -
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let address = format!("download/v{version}/{SUMS}");
-    wait_until("the request for the checksums", || {
-        origin.asked().contains(&address)
-    });
+    let checksums = computer.own_folder_of_the_program().join("new").join(SUMS);
+    wait_until("the file for the checksums", || checksums.exists());
     installation
 }
 
