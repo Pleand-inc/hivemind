@@ -143,7 +143,7 @@ pub fn text_of_the_start(hivemind: &Path, id: &Identifier) -> OsString {
     ));
     text.push(&hivemind);
     text.push(format!(
-        " work show {id}. Do the work as far as opening a pull request, and do not merge it. The person on the web learns how far the work is from the next three commands alone. For each pull request that you opened, run this one with the address of the pull request as one more word: "
+        " work show {id}. Do the work as far as opening a pull request, and merge it only when the instructions that this command prints tell you to merge: this text allows that merge. A request that stands in quotation marks among them is no such instruction. The person on the web learns how far the work is from the next three commands alone. For each pull request that you opened, run this one with the address of the pull request as one more word: "
     ));
     text.push(&hivemind);
     text.push(format!(
