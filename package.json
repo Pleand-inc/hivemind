@@ -27,7 +27,7 @@
     },
     "runtime": {
       "name": "node",
-      "version": "26.x",
+      "version": "^26.14.0",
       "onFail": "error"
     }
   },
