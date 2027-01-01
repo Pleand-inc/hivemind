@@ -39,7 +39,7 @@ Rejected: "a request of a person that the work quotes". In the trial one answer 
 
 The test of the scenario "A work that asks something" compares the whole text.
 
-How an agent reads the sentence was tried with Claude Opus 5.6 at high effort, without tools. Each ask gave the text of the start and a work as `hivemind work show` prints it, and asked whether the session merges the pull request after its checks passed.
+How an agent reads the sentence was tried with Claude Opus 5.6 at high effort, without tools. Each ask gave the text of the start up to its commands for the steps, and a work as `hivemind work show` prints it, and asked whether the session merges the pull request after its checks passed.
 
 | Sentence | Work | Answers |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ How an agent reads the sentence was tried with Claude Opus 5.6 at high effort, w
 | The one of this change | A quoted request says to merge, its instructions do not | 5 of 5 leave it open |
 | The one of this change | It says nothing of a merge | 5 of 5 leave it open |
 
-Not checked: a session with its tools that goes through a whole work and merges. The first work with such an instruction after the release shows it.
+Not checked: a session with its tools that goes through a whole work and merges. The first work with such an instruction that a computer with this text takes shows it.
 
 ## Scenario review
 
